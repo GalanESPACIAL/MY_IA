@@ -163,14 +163,15 @@ app.post('/api/generators/minecraft', async (req, res) => {
     health: Math.min(500, Math.max(1, Number(b.health) || 20)), damage: Math.min(100, Math.max(0, Number(b.damage) || 3)),
     color: String(b.color || '#4080ff'), hostile: b.hostile !== false,
   });
-  const zipName = `${SLUG(name)}.mcaddon`;
+  const asPack = b.format === 'mcpack';
+  const zipName = `${SLUG(name)}${asPack ? '.mcpack' : '.mcaddon'}`;
   res.setHeader('Content-Disposition', `attachment; filename="${zipName}"`);
   res.setHeader('Content-Type', 'application/zip');
-  res.send(mcaddon);
+  res.send(asPack ? mcpack : mcaddon);
 });
 app.post('/api/generators/skeleton', async (req, res) => {
   const b = req.body || {};
-  const { buffer } = await buildSkeleton({ projectName: String(b.projectName || 'Proyecto MY_IA').slice(0, 80), engine: b.engine === 'web' ? 'web' : 'unity', genre: String(b.genre || '2d'), controls: Array.isArray(b.controls) ? b.controls.slice(0, 8) : [], players: Math.min(4, Math.max(1, Number(b.players) || 1)) });
+  const { buffer } = await buildSkeleton({ projectName: String(b.projectName || 'Proyecto MY_IA').slice(0, 80), engine: b.engine === 'web' ? 'web' : b.engine === 'android' ? 'android' : 'unity', genre: String(b.genre || '2d'), controls: Array.isArray(b.controls) ? b.controls.slice(0, 8) : [], players: Math.min(4, Math.max(1, Number(b.players) || 1)) });
   res.setHeader('Content-Disposition', `attachment; filename="${SLUG(b.projectName || 'proyecto')}-esqueleto.zip"`);
   res.send(buffer);
 });

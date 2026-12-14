@@ -116,6 +116,19 @@ export async function detectTools() {
         { timeout: 12000, windowsHide: true }, (err, stdout) => err ? reject(err) : resolve(String(stdout || '')));
     }).then((s) => s.split(/\r?\n/).map((x) => x.trim()).filter(Boolean));
   } catch { comPorts = []; }
+  // Android: ADB/Fastboot solo si están en PATH; dispositivos solo por comandos de lectura (getprop/devices).
+  const adbV = await execTool('adb', ['--version']);
+  const fbV = await execTool('fastboot', ['--version']);
+  let androidDevices = [];
+  if (adbV.ok) {
+    const devs = await execTool('adb', ['devices']);
+    const m = devs.out.match(/([A-Za-z0-9:_.\-]+)\s+device\b/);
+    if (m) {
+      const serial = m[1];
+      const gp = async (k) => { const r = await execTool('adb', ['-s', serial, 'shell', 'getprop', k]); return r.out.trim(); };
+      androidDevices = [{ serial, state: 'device', manufacturer: await gp('ro.product.manufacturer'), model: await gp('ro.product.model'), android: await gp('ro.build.version.release'), arch: await gp('ro.product.cpu.abi') }];
+    }
+  }
   return {
     unity: { available: Boolean(unityEditor), path: unityEditor, version: unityEditor ? (unityEditor.match(/Editor\\([^\\]+)/)?.[1] || '') : '' },
     blender: { available: Boolean(blenderExe), path: blenderExe, version: blenderVer.ok ? blenderVer.out.split('\n')[0] : '' },
@@ -124,6 +137,7 @@ export async function detectTools() {
     arduinoCli: { available: Boolean(firstExisting(CANDIDATES.arduinoCli)), path: firstExisting(CANDIDATES.arduinoCli) },
     node: nodeV, git: gitV, python: pyV,
     comPorts,
+    android: { adb: { available: adbV.ok, version: adbV.ok ? adbV.out.split('\n')[0] : '' }, fastboot: { available: fbV.ok }, devices: androidDevices },
     checkedAt: nowISO(),
   };
 }

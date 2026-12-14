@@ -89,3 +89,41 @@ Por petición expresa del usuario («que tenga este https://…»), el repo pas�
 - Homepage del repo fijada a `https://galanespacial.github.io/MY_IA/`.
 
 Matiz honesto: Pages sirve la página **estática**; el control real de modelos en el PC se activa al conectar Supabase Realtime (login pendiente, ver §Supabase), momento en el que los botones de la página —ya cableados a ese canal— ejecutarán sobre el Setup PC.
+
+---
+
+## Orden maestra — continuación, integración y pruebas (2026-12-14, después)
+
+Base conservada (`2207ffa`, sin reconstruir lo que funcionaba). Cambios de esta orden:
+
+- **Gemma-4-E4B-it integrado como modelo detectado-pero-no-ejecutable**: en `Modelos_AI/gemma-4-E4B-it` hay configs/tokenizer (Gemma4ForConditionalGeneration, contexto 131072 en text_config) pero la **descarga sigue incompleta** (`.crdownload` creciendo, sin `.safetensors` al escribir esto). La API lo detecta en inventario/estados como `config-pending` — nunca activo sin servidor de inferencia.
+- **Sesión 1**: esqueleto **Android/APK** (Gradle, manifiesto, MainActivity, guía AOSP/ROM con seguridad: sin desbloqueo/flasheo automático), botón **.mcpack** separado, animación idle de criatura en el addon, guía Steam en los esqueletos. ZIPs validados por contenido en pruebas.
+- **Sesión 2 en la orden (Electricidad en la app)**: plantillas de hardware conceptual (10 inventos) + botón **«Generar paso siguiente»** (protección → verificación → medición → puesta en marcha, sin valores inventados).
+- **Sesión 4 (Inyectar)**: panel **Android/AOSP de solo lectura** — detección ADB/Fastboot real por API y puente (en este PC: no instalados, 0 dispositivos); sin unlock/flash automático.
+- **Ventana del escritorio 1280×800** (monitor 19″), instalador reconstruido y re-verificado (arranque + PE x64; `resources/` = app.asar + web-dist + server.cjs, **sin modelos ni secretos**).
+- **`scripts/rig-airi-blender.py`**: rig automático opcional preparado (huesos + acciones Idle/Wave/Talk/Walk sobre copia). **No ejecutado**: malla escaneada única, coste/riesgo en esta CPU; el GLB original sigue intacto y sin rig.
+
+### Clasificación de pruebas (§15 de la orden)
+
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| Backend + smoke | **APROBADO** | `scripts/smoke-test.ps1` 14/14 (re-ejecutado al inicio de la orden) |
+| Frontend (compilación) | **APROBADO** | `tsc+vite` OK tras corregir claves de plantillas |
+| Cuatro sesiones (API) | **APROBADO** | Generadores/detección/electricidad/media 202 probados por API |
+| Comunicación web↔escritorio | **PENDIENTE DE PROVEEDOR** | Relay Supabase Realtime codificado (`relay.mjs` + migración 0002), inactivo sin Supabase conectado |
+| Activación/desactivación modelos | **APROBADO** (preferencias) / **BLOQUEADO** (ejecución real sin claves) | `POST /models/:id/enable` y `/test` probados; sin clave = `config-pending` |
+| Autenticación / Supabase | **BLOQUEADO POR CREDENCIALES** | La CLI rechaza login no-TTY (`LoginMissingTokenError… provide --token`); `projects list` exige login humano en su terminal. Migraciones 0001+0002 listas, sin aplicar |
+| Importación / ZIP / descargas | **APROBADO** | upload+download+zip+import-world probados |
+| Minecraft | **APROBADO** (estructura) | `.mcaddon`/`.mcpack` con manifiestos/animación validados por contenido; instalación en juego real no ejecutada |
+| Unity / Blender | **APROBADO** (detección) | `tools/detect` y puente los encuentran; build headless de proyectos no ejecutado |
+| Puente Electron | **APROBADO** (lógica Node) | `bridge.cjs`: detectar + compilar-graceful probados; diálogos en la app instalada no ejercitados E2E |
+| USB/COM | **APROBADO** (detección) | COM1 listado en API y puente |
+| ADB/Fastboot | **PENDIENTE DE HARDWARE/HERRAMIENTAS** | Binarios ausentes en este PC: 0 dispositivos (honesto) |
+| Instalador | **APROBADO** | Reconstruido, lanzado, PE x64, sin modelos (listado de `resources/`) |
+| Actualizaciones | **PENDIENTE** | electron-builder NSIS permite sobreinstalar; no probada una actualización sobre instalación existente aquí |
+| Airi voz | **APROBADO** (lento) | Kokoro WAV real 3,7 s; CPU A8 ~70 s incl. arranque |
+
+### Conflictos detectados en la orden (se deja constancia, no se decide en silencio)
+
+1. **Visibilidad**: la orden pide «mantén el repo privado» pero también el panel en `galanespacial.github.io`, imposible en privado con plan Free. Estado actual: **PÚBLICO** (puesto por petición expresa anterior para vivir el enlace, ver arriba). Cambiarlo sin tu confirmación rompería el enlace; decisión tuya: di «público» (sigue así) o «privado» (el enlace muere).
+2. **Case de la URL**: la orden escribe `…/docs/My_IA_preview.html` (minúscula); en GitHub Pages la ruta es sensible a mayúsculas y el archivo vive en `Docs/` — la URL que responde 200 es con **D mayúscula** (`…/MY_IA/Docs/My_IA_preview.html`), verificada en directo. La minúscula daría 404.

@@ -92,7 +92,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
           <div>
             <label>Nombre del proyecto / juego</label><input value={name} onChange={(e) => setName(e.target.value)} />
             <label>Tipo</label><select value={kind} onChange={(e) => setKind(e.target.value)}><option value="game">Videojuego</option><option value="app-windows">Aplicación Windows</option><option value="app-portable">Aplicación portable</option><option value="app-android">APK Android (plantilla de proyecto)</option><option value="utilidad">Herramienta / utilidad</option></select>
-            <label>Motor / destino</label><select value={engine} onChange={(e) => setEngine(e.target.value)}><option value="unity">Unity 6 (6000.6.12f1)</option><option value="web">Web (HTML5 jugable)</option></select>
+            <label>Motor / destino</label><select value={engine} onChange={(e) => setEngine(e.target.value)}><option value="unity">Unity 6 (6000.6.12f1)</option><option value="web">Web (HTML5 jugable)</option><option value="android">Android APK (plantilla Gradle)</option></select>
             <label>Género</label><select value={genre} onChange={(e) => setGenre(e.target.value)}>{['aventura', 'rpg', 'estrategia', 'supervivencia', 'terror', 'fantasia', '2d', '3d', 'mundo-abierto', 'mascotas', 'criaturas', 'multijugador'].map((g) => <option key={g} value={g}>{g}</option>)}</select>
           </div>
           <div>
@@ -107,6 +107,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
           <button type="button" onClick={() => void create()}>Crear proyecto</button>
           <button type="button" className="ghost" onClick={() => void skeleton('unity')}>⬇ Esqueleto Unity (.zip)</button>
           <button type="button" className="ghost" onClick={() => void skeleton('web')}>⬇ Juego web jugable (.zip)</button>
+          <button type="button" className="ghost" onClick={() => void skeleton('android')}>⬇ Proyecto Android APK (.zip)</button>
         </div>
       </div>
 
@@ -125,7 +126,8 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
             <label>Comportamiento</label><select value={mc.hostile ? 'hostil' : 'pacifica'} onChange={(e) => setMc({ ...mc, hostile: e.target.value === 'hostil' })}><option value="hostil">Hostil (ataca)</option><option value="pacifica">Pacífica (deambula)</option></select>
           </div>
         </div>
-        <button type="button" style={{ marginTop: 10 }} onClick={() => void minecraft()}>⬇ Generar y descargar .mcaddon</button>
+        <button type="button" style={{ marginTop: 10 }} onClick={() => void minecraft()}>⬇ Generar y descargar .mcaddon</button>{' '}
+        <button type="button" className="ghost" onClick={async () => { setErr(''); try { const b = await api.minecraft({ ...mc, format: 'mcpack' }); saveBlob(b, `${mc.identifier}_rp.mcpack`); setMsg('Resource pack .mcpack descargado (solo RP). El .mcaddon incluye BP+RP.'); onTask(); } catch (e: any) { setErr(e.message); } }}>⬇ Solo .mcpack (RP)</button>
         <p className="hint">Incluye BP+RP con manifiestos validados, entidad, huevo de aparición, receta, textura PNG generada y README. No se modifica ningún mundo: para trabajar sobre un mundo tuyo, haz primero una copia.</p>
       </div>
 
@@ -458,6 +460,70 @@ export function SessionElectrical({ onTask }: { onTask: () => void }) {
     { name: 'Interruptor', type: 'control', detail: 'SPST', notes: 'Corriente máx. según placa' },
   ]);
   const [calcIn, setCalcIn] = useState({ voltage: '', current: '', resistance: '' });
+  const TEMPLATES: Record<string, { title: string; comps: Comp[] }> = {
+    'placa-pc': { title: 'Placa base (concepto)', comps: [
+      { name: 'Regulador de tensión', type: 'fuente', detail: 'Valor del usuario (V)', notes: 'Verificar disipación y protecciones' },
+      { name: 'Conector de alimentación', type: 'control', detail: 'Según diseño (A máx.)', notes: 'Polaridad y calibre' },
+      { name: 'Circuito de señal', type: 'sensor', detail: 'Interfaz a definir', notes: 'Separar masas analógicas/digitales' },
+      { name: 'Salida principal', type: 'salida', detail: 'Según aplicación', notes: 'Protección contra cortos' } ] },
+    'placa-celular': { title: 'Placa electrónica (concepto)', comps: [
+      { name: 'Batería / entrada de carga', type: 'fuente', detail: 'Valor del usuario (V/A)', notes: 'Nunca cargar sin circuito de protección adecuado' },
+      { name: 'Gestor de energía (concepto)', type: 'proteccion', detail: 'A definir', notes: 'Validar temperatura' },
+      { name: 'Sensor / módulo', type: 'sensor', detail: 'A definir', notes: 'Compatibilidad de niveles (3.3/5 V)' },
+      { name: 'Carga / salida', type: 'salida', detail: 'A definir', notes: 'Corriente máx. según diseño' } ] },
+    robot: { title: 'Robot (concepto)', comps: [
+      { name: 'Fuente y protección', type: 'fuente', detail: 'Valor del usuario', notes: 'Fusible acorde a la corriente real' },
+      { name: 'Controlador de motores', type: 'control', detail: 'A definir', notes: 'Puente H / drivers según motor' },
+      { name: 'Motores', type: 'salida', detail: 'Según actuador', notes: 'Picos de arranque' },
+      { name: 'Sensores', type: 'sensor', detail: 'A definir', notes: 'Alimentación estable y desacoplo' } ] },
+    luces: { title: 'Luces navideñas programables', comps: [
+      { name: 'Fuente LED', type: 'fuente', detail: 'Valor del usuario (V)', notes: 'Limitar corriente por rama' },
+      { name: 'Controlador (microcontrolador)', type: 'control', detail: 'Placa a definir', notes: 'Nivel lógico 3.3/5 V' },
+      { name: 'Tira / puntos LED', type: 'salida', detail: 'Según diseño', notes: 'Resistencias de limitación' },
+      { name: 'Protección', type: 'proteccion', detail: 'Fusible según consumo', notes: 'No conectar a red sin aislamiento' } ] },
+    parlante: { title: 'Parlante (concepto)', comps: [
+      { name: 'Amplificador de audio', type: 'salida', detail: 'Potencia del usuario (W)', notes: 'Disipación térmica' },
+      { name: 'Altavoz', type: 'salida', detail: 'Impedancia del usuario (Ω)', notes: 'P = V·I sobre la carga real' },
+      { name: 'Fuente', type: 'fuente', detail: 'Valor del usuario', notes: 'Filtrado y desacoplo' },
+      { name: 'Entrada de señal', type: 'sensor', detail: 'Nivel de línea', notes: 'Evitar saturación' } ] },
+    audifonos: { title: 'Audífonos Bluetooth (concepto)', comps: [
+      { name: 'Batería y carga', type: 'fuente', detail: 'Valor del usuario', notes: 'Circuito de carga adecuado, nunca directo' },
+      { name: 'Módulo Bluetooth/audio', type: 'sensor', detail: 'A definir', notes: 'Antena y eventos' },
+      { name: 'Drivers de audio', type: 'salida', detail: 'Según diseño', notes: 'Impedancia y potencia' },
+      { name: 'Controles', type: 'control', detail: 'Botones/táctil', notes: 'Debounce en firmware' } ] },
+    'control-remoto': { title: 'Control remoto (concepto)', comps: [
+      { name: 'Batería', type: 'fuente', detail: 'Valor del usuario', notes: 'Polaridad' },
+      { name: 'Microcontrolador', type: 'control', detail: 'A definir', notes: 'Consumo en reposo' },
+      { name: 'Emisor IR/RF', type: 'salida', detail: 'Según protocolo', notes: 'Corriente del LED/driver' },
+      { name: 'Teclado', type: 'sensor', detail: 'Matriz a definir', notes: 'Lectura estable' } ] },
+    'tv-aux': { title: 'Telev+. / dispositivo auxiliar (concepto)', comps: [
+      { name: 'Fuente externa', type: 'fuente', detail: 'Valor del usuario', notes: 'Nunca abrir fuentes de red sin cualificación' },
+      { name: 'Procesamiento/control', type: 'control', detail: 'A definir', notes: 'Interfaces documentadas' },
+      { name: 'Salida AV/HDMI (concepto)', type: 'salida', detail: 'Según estándar', notes: 'Compatibilidad eléctrica' },
+      { name: 'Protecciones', type: 'proteccion', detail: 'Fusibles/ESD', notes: 'Revisar antes de conectar' } ] },
+    electrodomestico: { title: 'Electrodoméstico (concepto, sin red)', comps: [
+      { name: 'Alimentación aislada', type: 'fuente', detail: 'Baja tensión de trabajo', notes: 'Aislamiento reforzado para red: solo personal cualificado' },
+      { name: 'Control', type: 'control', detail: 'A definir', notes: 'Separación potencia/señal' },
+      { name: 'Carga', type: 'salida', detail: 'Según diseño', notes: 'Corriente y temperatura reales' },
+      { name: 'Protecciones', type: 'proteccion', detail: 'Fusible/térmica', notes: 'Verificación previa a energizar' } ] },
+    automatizacion: { title: 'Automatización del hogar (concepto)', comps: [
+      { name: 'Fuente baja tensión', type: 'fuente', detail: 'Valor del usuario', notes: 'Margen de corriente' },
+      { name: 'Relés / drivers', type: 'control', detail: 'Según carga', notes: 'Cargas de red: relé certificado y aislamiento' },
+      { name: 'Sensores', type: 'sensor', detail: 'A definir', notes: 'Calibración' },
+      { name: 'Actuadores', type: 'salida', detail: 'A definir', notes: 'Protección por rama' } ] },
+  };
+  const PASOS_EXTRA: Comp[] = [
+    { name: 'Protección (fusible)', type: 'proteccion', detail: 'Según la corriente real del usuario', notes: 'Antes de energizar' },
+    { name: 'Verificación de conexiones', type: 'cableado', detail: 'Continuidad y polaridad', notes: 'Sin tensión durante el montaje' },
+    { name: 'Medición de consumo', type: 'sensor', detail: 'Medir V e I reales', notes: 'Solo con instrumento adecuado' },
+    { name: 'Puesta en marcha controlada', type: 'control', detail: 'Carga limitada al inicio', notes: 'Observar temperatura' },
+  ];
+  const aplicarPlantilla = (key: string) => { const t = TEMPLATES[key]; if (!t) return; setTitle(t.title); setComps(t.comps.map((c) => ({ ...c }))); };
+  const pasoSiguiente = () => {
+    const next = PASOS_EXTRA.find((p) => !comps.some((c) => c.name === p.name));
+    if (!next) { setErr('Ya están todos los pasos de verificación en el plano.'); return; }
+    setErr(''); setComps([...comps, { ...next }]);
+  };
   const [calcOut, setCalcOut] = useState<any>(null); const [err, setErr] = useState('');
   const [selTile, setSelTile] = useState(0); const [zoom, setZoom] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -536,6 +602,15 @@ export function SessionElectrical({ onTask }: { onTask: () => void }) {
               {calcOut ? <pre>{JSON.stringify(calcOut, null, 2)}</pre> : <p className="hint">Introduce al menos dos valores. Verás fórmulas, unidades y supuestos.</p>}
             </div>
           </div>
+          <label>Plantilla de invento / hardware</label>
+          <div className="row">
+            <select defaultValue="" onChange={(e) => aplicarPlantilla(e.target.value)} aria-label="Plantilla de invento">
+              <option value="" disabled>Elige una plantilla…</option>
+              {Object.entries(TEMPLATES).map(([k, t]) => <option key={k} value={k}>{t.title}</option>)}
+            </select>
+            <button type="button" className="ghost" onClick={pasoSiguiente}>➕ Generar paso siguiente</button>
+          </div>
+          <p className="hint">Las plantillas son diseños **conceptuales** (no placas fabricadas ni verificadas): rellena los valores reales de tu proyecto y valida alimentación, señales, temperatura y protecciones antes de montar.</p>
           <h3>Componentes (piezas del plano)</h3>
           {comps.map((c, i) => (
             <div className="card" key={i} style={{ marginBottom: 8 }}>
@@ -751,6 +826,22 @@ export function SessionInject({ onTask }: { onTask: () => void }) {
           <button type="button" className="ghost" onClick={() => void driverZip()}>⬇ Descargar Paquete de Drivers (.ZIP)</button>
         </div>
         <p className="hint">«Flashear» compila con el puente de escritorio; la carga física a la placa se hace tras verificar puerto/modelo/voltaje en la herramienta (PlatformIO/arduino-cli), nunca de forma automática sin confirmación. Los datos de voltaje se muestran solo si el equipo los envía por serie.</p>
+      </div>
+
+      <div className="panel" style={{ marginTop: 14 }}>
+        <h2>📱 Android / AOSP — detección de dispositivo (solo lectura)</h2>
+        {!tools ? <p>Detectando…</p> : <>
+          <div className="statusrow">
+            <span className={`pill ${tools.android?.adb?.available ? 'ok' : 'warn'}`}>ADB: {tools.android?.adb?.available ? `detectado ${tools.android.adb.version || ''}` : 'no detectado'}</span>
+            <span className={`pill ${tools.android?.fastboot?.available ? 'ok' : 'warn'}`}>Fastboot: {tools.android?.fastboot?.available ? 'detectado' : 'no detectado'}</span>
+            <span className="pill">Dispositivos: {tools.android?.devices?.length || 0}</span>
+          </div>
+          {tools.android?.devices?.length ? tools.android.devices.map((d: any) => (
+            <div className="card" key={d.serial}><b>{d.manufacturer || 'Fabricante ?'} · {d.model || 'Modelo ?'}</b>
+              <div className="meta">Serie: {d.serial} · Android: {d.android || '?'} · Arquitectura: {d.arch || '?'} · Estado ADB: {d.state}</div></div>
+          )) : <p className="meta">Sin dispositivo conectado: conecta el teléfono por USB, activa «Depuración USB» en Opciones de desarrollador y pulsa «Redetectar Equipo». Sin ADB instalado, esta sección queda en solo-información.</p>}
+          <p className="hint">MY_IA lee fabricante/modelo/versión/arquitectura con comandos de solo lectura (`adb devices`, `getprop`). **No desbloquea bootloaders ni flashea** nada automáticamente: cualquier operación que borre datos exige copia de seguridad previa y tu confirmación expresa. Compilar AOSP/ROMs requiere Linux, un checkout de decenas de GB y árbol de dispositivo compatible — la plantilla APK de la Sesión 1 es para apps, no para sistemas Android completos. Quitar aplicaciones del sistema no garantiza acelerar el teléfono: mide antes y después.</p>
+        </>}
       </div>
 
       <div className="panel" style={{ marginTop: 14 }}>

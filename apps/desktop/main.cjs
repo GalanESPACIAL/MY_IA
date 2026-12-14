@@ -62,7 +62,7 @@ function startApi() {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1440, height: 920, minWidth: 900, minHeight: 600,
+    width: 1280, height: 800, minWidth: 900, minHeight: 600,
     title: 'MY_IA',
     backgroundColor: '#050b1a',
     autoHideMenuBar: true,

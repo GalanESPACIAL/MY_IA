@@ -33,6 +33,22 @@ async function comPorts() {
   return r.ok ? r.out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : [];
 }
 
+async function androidInfo() {
+  const adbV = await run('adb', ['--version'], 8000);
+  const fbV = await run('fastboot', ['--version'], 8000);
+  const devices = [];
+  if (adbV.ok) {
+    const devs = await run('adb', ['devices'], 15000);
+    const m = devs.out.match(/([A-Za-z0-9:_.\-]+)\s+device\b/);
+    if (m) {
+      const serial = m[1];
+      const gp = async (k) => { const r = await run('adb', ['-s', serial, 'shell', 'getprop', k], 15000); return r.out.trim().split(/\r?\n/)[0] || ''; };
+      devices.push({ serial, state: 'device', manufacturer: await gp('ro.product.manufacturer'), model: await gp('ro.product.model'), android: await gp('ro.build.version.release'), arch: await gp('ro.product.cpu.abi') });
+    }
+  }
+  return { adb: { available: adbV.ok }, fastboot: { available: fbV.ok }, devices };
+}
+
 async function detectTools() {
   const home = process.env.USERPROFILE || '';
   const pio = firstExisting([path.join(home, '.platformio', 'penv', 'Scripts', 'pio.exe')]);
@@ -47,6 +63,7 @@ async function detectTools() {
     platformio: { available: Boolean(pio), path: pio },
     arduinoCli: { available: Boolean(arduino), path: arduino },
     comPorts: await comPorts(),
+    android: await androidInfo(),
     checkedAt: new Date().toISOString(),
   };
 }
