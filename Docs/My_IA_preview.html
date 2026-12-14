@@ -152,7 +152,10 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   <div class="modalcard" role="dialog" aria-modal="true" aria-labelledby="keyModalTitle">
     <h3 id="keyModalTitle">Editar Clave API — <span id="keyModalModel"></span></h3>
     <p class="meta">Escribe la nueva clave de este modelo. Se guarda en este navegador y, si el relay está conectado, se registra su huella SHA-256 en tu Setup PC (nunca la compartas por chat).</p>
-    <input id="keyModalInput" type="password" placeholder="Nueva clave API (mínimo 8 caracteres)" autocomplete="off">
+    <div style="display:flex;gap:8px;align-items:center">
+      <input id="keyModalInput" type="password" placeholder="Nueva clave API (mínimo 8 caracteres)" autocomplete="off" style="flex:1;width:auto;margin:10px 0">
+      <button type="button" class="minibtn" id="keyModalShow" aria-pressed="false">👁 Mostrar clave</button>
+    </div>
     <div class="modalbtns">
       <button type="button" class="save" id="keyModalSave">Guardar clave</button>
       <button type="button" class="minibtn" id="keyModalCancel">Cancelar</button>
@@ -271,6 +274,9 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     modalModel.textContent = m ? m.name : id;
     var cur = getKey(id) || '';
     modalInput.value = cur;
+    modalInput.type = 'password';
+    var showBtn0 = document.getElementById('keyModalShow');
+    if(showBtn0){ showBtn0.textContent = '👁 Mostrar clave'; showBtn0.setAttribute('aria-pressed','false'); }
     modalState.textContent = cur ? ('Actual: configurada ····' + cur.slice(-4)) : 'Sin clave guardada todavía.';
     modal.hidden = false;
     try { modalInput.focus(); modalInput.select(); } catch(e){}
@@ -288,6 +294,12 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     if(btn) feedback(btn, '✓ Guardada');
   }
   document.getElementById('keyModalSave').addEventListener('click', saveEdit);
+  document.getElementById('keyModalShow').addEventListener('click', function(){
+    var show = modalInput.type === 'password';
+    modalInput.type = show ? 'text' : 'password';
+    this.textContent = show ? '🙈 Ocultar clave' : '👁 Mostrar clave';
+    this.setAttribute('aria-pressed', String(show));
+  });
   document.getElementById('keyModalCancel').addEventListener('click', closeEdit);
   modal.addEventListener('click', function(e){ if(e.target === modal) closeEdit(); });
 
