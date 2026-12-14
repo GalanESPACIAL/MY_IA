@@ -145,7 +145,7 @@ export async function detectTools() {
 
 let inventoryCache = null;
 export function modelInventory() {
-  if (inventoryCache && Date.now() - inventoryCache.at < 60000) return inventoryCache.data;
+  if (inventoryCache && Date.now() - inventoryCache.at < 300000) return inventoryCache.data; // 5 min: el inventario de modelos apenas cambia
   const out = [];
   if (fs.existsSync(MODELS_DIR)) {
     for (const entry of fs.readdirSync(MODELS_DIR, { withFileTypes: true })) {

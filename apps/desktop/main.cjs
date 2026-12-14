@@ -41,7 +41,7 @@ function healthCheck() {
 }
 async function waitHealthy(ms = 45000) {
   const end = Date.now() + ms;
-  while (Date.now() < end) { if (await healthCheck()) return true; await new Promise((r) => setTimeout(r, 600)); }
+  while (Date.now() < end) { if (await healthCheck()) return true; await new Promise((r) => setTimeout(r, 200)); }
   return false;
 }
 function startApi() {
