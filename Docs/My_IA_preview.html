@@ -51,14 +51,11 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
 <header class="topbar">
   <div class="logo"><span class="cube">⬡</span> My_AI <span class="ver">v1.4.0</span></div>
   <span class="sp"></span>
-  <span class="pill warn" id="pillPuente">● Puente Local: <b>SIN CONECTAR</b> (relay)</span>
-  <span class="pill">🖥️ GPU: NVIDIA GeForce GT 730 | <b style="color:var(--cyan)">IA externa</b></span>
-  <span class="pill">⚡ Latencia: <b id="pillLatencia">—</b> | Enlace Web–Local: pendiente</span>
+  <!-- píldoras de estado eliminadas a petición del usuario -->
 </header>
 <main class="wrap">
   <h1>Control de Modelos IA Locales | Ejecución Setup PC</h1>
-  <p class="sub">Activa y desactiva los modelos de inteligencia artificial en tu PC desde este panel web de control, mediante un canal seguro (Supabase Realtime). Sin conexión al Setup PC, los botones no ejecutan nada.</p>
-  <div class="notice on" id="aviso">Puente Setup PC sin conectar todavía: este panel se activará en cuanto tu PC se suscriba al canal seguro (Supabase Realtime). Mientras tanto, ningún botón ha ejecutado ni detenido nada.</div>
+  <!-- subtítulo y aviso eliminados a petición del usuario -->
   <div class="grid" id="grid"></div>
 
 </main>
@@ -116,7 +113,7 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
       });
     });
   }
-  function notice(msg){ avisoEl.textContent = msg; avisoEl.classList.add('on'); }
+  function notice(msg){ if(!avisoEl) return; avisoEl.textContent = msg; avisoEl.classList.add('on'); }
   function applyStates(list){
     if(!Array.isArray(list)) return;
     list.forEach(function(s){
@@ -132,7 +129,7 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     relay.client = mod.createClient(relay.url, relay.anon);
     relay.channel = relay.client.channel('myia-control', { config:{ broadcast:{ self:false } } });
     relay.channel.on('broadcast', { event:'state' }, function(e){ applyStates(e.payload && e.payload.models); document.getElementById('footSync').textContent = 'Sincronizado con Setup PC: ' + new Date().toLocaleTimeString('es-ES'); });
-    await new Promise(function(resolve){ relay.channel.subscribe(function(status){ if(status === 'SUBSCRIBED'){ document.getElementById('pillPuente').innerHTML = '● Puente Local: <b>CONECTADO</b> (relay)'; document.getElementById('pillPuente').classList.remove('warn'); avisoEl.classList.remove('on'); resolve(true); } }); });
+    await new Promise(function(resolve){ relay.channel.subscribe(function(status){ if(status === 'SUBSCRIBED'){ if(avisoEl) avisoEl.classList.remove('on'); resolve(true); } }); });
     return relay.channel;
   }
   async function toggleModel(id, btn){
