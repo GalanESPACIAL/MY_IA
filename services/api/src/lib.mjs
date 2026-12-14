@@ -94,7 +94,9 @@ const CANDIDATES = {
   arduinoCli: [path.join(process.env.USERPROFILE || '', 'AppData', 'Local', 'Programs', 'arduino-cli', 'arduino-cli.exe')],
 };
 
-export async function detectTools() {
+let toolsCache = { at: 0, data: null };
+export async function detectTools(force = false) {
+  if (!force && toolsCache.data && Date.now() - toolsCache.at < 30000) return toolsCache.data;
   const firstExisting = (list) => list.find((p) => p && fs.existsSync(p)) || null;
   const unityDir = String.raw`C:\Program Files\Unity\Hub\Editor`;
   let unityEditor = null;
@@ -129,7 +131,9 @@ export async function detectTools() {
       androidDevices = [{ serial, state: 'device', manufacturer: await gp('ro.product.manufacturer'), model: await gp('ro.product.model'), android: await gp('ro.build.version.release'), arch: await gp('ro.product.cpu.abi') }];
     }
   }
-  return {
+  const gpuR = await execTool('powershell.exe', ['-NoProfile', '-Command', '(Get-CimInstance Win32_VideoController | Select-Object -First 1 -ExpandProperty Name)'], 10000);
+  const result = {
+    gpu: { name: gpuR.ok ? gpuR.out.trim() : '' },
     unity: { available: Boolean(unityEditor), path: unityEditor, version: unityEditor ? (unityEditor.match(/Editor\\([^\\]+)/)?.[1] || '') : '' },
     blender: { available: Boolean(blenderExe), path: blenderExe, version: blenderVer.ok ? blenderVer.out.split('\n')[0] : '' },
     visualStudio: { available: Boolean(firstExisting(CANDIDATES.vs2026)), path: firstExisting(CANDIDATES.vs2026) },
@@ -141,6 +145,8 @@ export async function detectTools() {
     kicad: (() => { const base = String.raw`C:\Program Files\KiCad`; try { if (!fs.existsSync(base)) return { available: false, path: null }; const vers = fs.readdirSync(base); for (const v of vers) { const p = path.join(base, v, 'bin', 'kicad-cli.exe'); if (fs.existsSync(p)) return { available: true, path: p }; } } catch { /* noop */ } return { available: false, path: null }; })(),
     checkedAt: nowISO(),
   };
+  toolsCache = { at: Date.now(), data: result };
+  return result;
 }
 
 let inventoryCache = null;

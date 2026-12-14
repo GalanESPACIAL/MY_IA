@@ -23,6 +23,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
     const onMove = (e: MouseEvent) => {
       stateRef.current.mouseX = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
       stateRef.current.mouseY = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+      (stateRef.current as any).lastMove = Date.now();
     };
     window.addEventListener('pointermove', onMove);
     return () => window.removeEventListener('pointermove', onMove);
@@ -52,7 +53,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         if (disposed || !mountRef.current) return;
         const el = mountRef.current;
         const w = el.clientWidth || 300, h = el.clientHeight || 380;
-        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
         renderer.setSize(w, h); renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
         el.appendChild(renderer.domElement);
         const scene = new THREE.Scene();
@@ -116,6 +117,9 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
           const dt = Math.min(0.05, clock.getDelta());
           const t = clock.elapsedTime;
           const s = stateRef.current;
+          // Sin lag en reposo: si nadie se mueve, no habla y no rota solo, no se renderiza (pose congelada).
+          const activeNow = s.speaking || apiRef.current.autoRotate || apiRef.current.moveMode || dragging || Date.now() - ((s as any).lastMove || 0) < 2000;
+          if (!activeNow || document.hidden) return;
           if (s.mood === 'greet' && !greeted) { greeted = true; playClip(['wave', 'greet', 'hello', 'saludar']); setTimeout(() => { greeted = false; }, 3500); }
           if (s.speaking) playClip(['talk', 'speaking', 'hablar']);
           mixer.update(dt);

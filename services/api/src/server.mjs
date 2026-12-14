@@ -373,7 +373,7 @@ app.post('/api/tts', async (req, res) => {
   } catch (e) { res.status(503).json({ code: 'tts-unavailable', fallback: 'speechSynthesis', error: e.message }); }
 });
 app.get('/api/models/inventory', (_req, res) => res.json(modelInventory()));
-app.get('/api/tools/detect', async (_req, res) => res.json(await detectTools()));
+app.get('/api/tools/detect', async (req, res) => res.json(await detectTools(req.query.fresh === '1')));
 
 // Webhook de GitHub (preparado: solo registra eventos; no ejecuta nada por sí solo).
 // GitHub no puede alcanzar un localhost sin túnel público: requiere GITHUB_WEBHOOK_SECRET

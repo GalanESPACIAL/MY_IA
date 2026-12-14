@@ -23,6 +23,7 @@ export default function App() {
   const [showTasks, setShowTasks] = useState(false);
   const [tasks, setTasks] = useState<any[]>([]);
   const [models, setModels] = useState<any[]>([]);
+  const [gpuName, setGpuName] = useState('');
   const [welcomeDraft, setWelcomeDraft] = useState(settings.welcome);
   const [voiceDraft, setVoiceDraft] = useState(settings.voice);
   const [email, setEmail] = useState(''); const [pass, setPass] = useState(''); const [loginMsg, setLoginMsg] = useState('');
@@ -35,6 +36,7 @@ export default function App() {
       try { setHealth(await api.health()); } catch { setHealth({ ok: false }); }
       try { const c = await api.config(); setCfg(c); if (c.settings) { setSettings(c.settings); setWelcomeDraft(c.settings.welcome || WELCOME_DEFAULT); setVoiceDraft(c.settings.voice || 'ef_dora'); } } catch { /* offline */ }
       try { setModels(await api.models()); } catch { setModels([]); }
+      try { const t = await api.tools(); if (t?.gpu?.name) setGpuName(t.gpu.name); } catch { /* noop */ }
     })();
   }, []);
   useEffect(() => { if (showTasks || tick) void loadTasks().then(setTasks); }, [showTasks, tick]);
@@ -48,7 +50,7 @@ export default function App() {
   const signIn = async () => {
     setLoginMsg('');
     const sb = cfg?.supabase?.url && cfg?.supabase?.anonKey;
-    if (!sb) { setLoginMsg('Supabase no configurado: rellena SUPABASE_URL y SUPABASE_ANON_KEY en D:\\My_AI\\.env (ver Docs/03_SUPABASE.md).'); return; }
+    if (!sb) { setLoginMsg('Supabase no configurado: rellena SUPABASE_URL y SUPABASE_ANON_KEY en el .env de tu instalación de MY_IA (ver Docs/03_SUPABASE.md).'); return; }
     try {
       const { createClient } = await import('@supabase/supabase-js');
       const client = createClient(cfg.supabase.url, cfg.supabase.anonKey);
@@ -70,7 +72,7 @@ export default function App() {
         <span className="spacer" />
         <span className={`pill ${health?.ok ? 'ok' : 'warn'}`} title="Backend local de MY_IA">{health?.ok ? '● Backend ✓' : '● Backend apagado'}</span>
         <span className={`pill ${health?.supabaseConfigured ? 'ok' : 'warn'}`} title="Supabase MY-IA vía .env">{health?.supabaseConfigured ? '● Supabase MY-IA' : '● Modo local'}</span>
-        <span className="pill" title="Datos reales de este equipo (la inferencia pesada va a tu servidor externo)">GPU local: GT 730 · IA externa</span>
+        <span className="pill" title="GPU detectada en esta computadora (la inferencia pesada va a tu servidor externo)">GPU local: {gpuName || 'detectando…'} · IA externa</span>
         <span className={`pill ${bridgeOn ? 'ok' : 'warn'}`} title="Puente local de la app de escritorio (IPC, sin puertos a Internet)">{bridgeOn ? '● Escritorio conectado' : '● Escritorio desconectado'}</span>
         <button type="button" className="ghost mini" onClick={() => setShowTasks((v) => !v)}>Tareas ({tasks.length})</button>
         <button type="button" className="mini" onClick={() => setShowSettings(true)}>⚙️ Ajustes</button>

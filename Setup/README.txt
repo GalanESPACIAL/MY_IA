@@ -15,3 +15,9 @@ Requisitos: Windows 10/11 64-bit. Opcional: Unity 6, Blender 5.3,
 PlatformIO/arduino-cli (la app los detecta y usa si están presentes).
 Actualizaciones: ejecuta el nuevo instalador; tu configuración y
 Proyectos\ no se borran.
+
+Compatibilidad: Windows 10/11 de 64 bits (x64) con procesador AMD o Intel
+(la arquitectura x64 es la misma en ambos fabricantes). No requiere rutas
+concretas de este equipo: detecta GPU, Unity, Blender y herramientas en
+cada computadora. Recomendado: 8 GB de RAM o más y SSD para arrancar rápido;
+en equipos modestos funciona con 4 GB (los modelos grandes se ejecutan fuera).

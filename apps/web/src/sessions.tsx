@@ -34,7 +34,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
 
   const create = async () => {
     setErr(''); setMsg('');
-    try { const p = await api.createProject({ name, kind, engine, genre, controls, players, sessionKind: 'build' }); setMsg(`Proyecto creado: ${p.name} en D:\\My_AI\\Proyectos\\${p.folder}`); await refresh(); onTask(); }
+    try { const p = await api.createProject({ name, kind, engine, genre, controls, players, sessionKind: 'build' }); setMsg(`Proyecto creado: ${p.name} en tu carpeta Proyectos\\${p.folder}`); await refresh(); onTask(); }
     catch (e: any) { setErr(e.message); }
   };
   const skeleton = async (eng: string) => {
@@ -682,7 +682,7 @@ export function SessionInject({ onTask }: { onTask: () => void }) {
   const detect = async (first = false) => {
     if (!first) logLine('>> Redetectando equipo y herramientas…');
     try {
-      const t = bridge?.detectTools ? await bridge.detectTools() : await api.tools();
+      const t = bridge?.detectTools ? await bridge.detectTools() : await api.tools(!first);
       setTools(t);
       logLine(`>> Herramientas: Unity ${t.unity?.available ? 'detectado' : 'NO'} · Blender ${t.blender?.available ? t.blender.version || 'detectado' : 'NO'} · VS ${t.visualStudio?.available ? 'sí' : 'NO'} · PlatformIO ${t.platformio?.available ? 'sí' : 'NO'} · arduino-cli ${t.arduinoCli?.available ? 'sí' : 'NO'}`);
       logLine(`>> Puertos COM: ${t.comPorts?.length ? t.comPorts.join(' | ') : 'ninguno detectado'}`);

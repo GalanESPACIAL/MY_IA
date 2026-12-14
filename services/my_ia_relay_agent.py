@@ -1,6 +1,6 @@
 """MY_IA · Agente residente del Setup PC (Windows x64).
 
-- Lee D:\\My_AI\\.env (SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY) sin imprimir secretos.
+- Lee el .env de la instalación (SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY) sin imprimir secretos.
 - Latido cada 5 s a my_ia_setup_heartbeat (CPU, RAM, GPU detectada por nombre).
 - Sincroniza is_active de my_ia_models -> services/api/data/settings.json (preferencias del backend).
 - Cola my_ia_inference_jobs: valida huella de clave + modelo activo; Kokoro se ejecuta
@@ -160,7 +160,7 @@ def main():
     url = (env.get('SUPABASE_URL') or '').rstrip('/')
     key = env.get('SUPABASE_SERVICE_ROLE_KEY') or ''
     if not url or not key:
-        print('[MY_IA agente] Supabase sin configurar: faltan SUPABASE_URL y/o SUPABASE_SERVICE_ROLE_KEY en D:\\My_AI\\.env')
+        print('[MY_IA agente] Supabase sin configurar: faltan SUPABASE_URL y/o SUPABASE_SERVICE_ROLE_KEY en el .env de esta instalación')
         print('[MY_IA agente] Guía: aplica Docs/SUPABASE_SQL_LISTO_PARA_PEGAR.sql en el SQL Editor de tu proyecto MY-IA')
         print('               y copia la clave service_role en .env (nunca en el repo ni en la página pública).')
         if once:

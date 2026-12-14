@@ -41,7 +41,7 @@ export const api = {
     throw new Error(d.error || e.message);
   }),
   threeDGenerate: (p: any) => json('/api/three-d/generate', { method: 'POST', body: JSON.stringify(p) }),
-  tools: () => json('/api/tools/detect'),
+  tools: (fresh = false) => json('/api/tools/detect' + (fresh ? '?fresh=1' : '')),
   models: () => json('/api/models/inventory'),
   modelsStates: () => json('/api/models/states'),
   testModel: (id: string) => json(`/api/models/${id}/test`, { method: 'POST', body: '{}' }),
