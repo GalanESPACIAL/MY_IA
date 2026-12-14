@@ -7,7 +7,7 @@ import path from 'node:path';
 import { cfg, providers, store, nowISO, newId, SLUG, safeJoin, detectTools, modelInventory, PROJECTS_ROOT, ROOT, supabaseSync } from './lib.mjs';
 import { buildMinecraftAddon, buildSkeleton, electricalCalc, arduinoSketch } from './generators.mjs';
 import { spawn } from 'node:child_process';
-import { llmCandidates, chatWithFallback, generateImage, generateVideo, generateThreeD, providerSummary, kokoroLocalInfo, imageCandidates, videoCandidates, threeDCandidates, modelStates, testModel, setModelEnabled } from './providers.mjs';
+import { llmCandidates, chatWithFallback, generateImage, generateVideo, generateThreeD, providerSummary, kokoroLocalInfo, imageCandidates, videoCandidates, threeDCandidates, modelStates, testModel, setModelEnabled, registerModelKey, generateModelKey, getKeyStatus, verifyModelKey } from './providers.mjs';
 import crypto from 'node:crypto';
 import { createRelay } from './relay.mjs';
 let relay = null;
@@ -100,6 +100,17 @@ app.post('/api/providers/keys', (req, res) => {
   if (key.length < 8 || /[\s'";]/.test(key)) return res.status(400).json({ error: 'Clave no válida (mínimo 8 caracteres, sin espacios ni comillas).' });
   writeEnvVar(envName, key); // solo en el .env local del servidor; jamás se devuelve por la API
   res.json({ ok: true, provider: req.body.provider, configured: true });
+});
+app.get('/api/models/:id/key', (req, res) => res.json(getKeyStatus(req.params.id)));
+app.post('/api/models/:id/key', (req, res) => {
+  try {
+    const b = req.body || {};
+    if (b.generate) { const plain = generateModelKey(req.params.id); return res.json({ ...getKeyStatus(req.params.id), generatedKey: plain, note: 'Clave generada: se muestra una sola vez en esta máquina; guárdala en tu gestor de contraseñas.' }); }
+    if (b.keyHash) registerModelKey(req.params.id, { keyHash: String(b.keyHash) });
+    else if (b.key) registerModelKey(req.params.id, { key: String(b.key) });
+    else return res.status(400).json({ error: 'Falta key, keyHash o generate:true' });
+    res.json(getKeyStatus(req.params.id));
+  } catch (e) { res.status(400).json({ error: e.message }); }
 });
 app.delete('/api/providers/keys/:provider', (req, res) => {
   const envName = KEYMAP[req.params.provider];
@@ -296,6 +307,8 @@ app.post('/api/files/zip-folder', async (req, res) => {
 app.post('/api/media/generate', async (req, res) => {
   const b = req.body || {};
   const kind = b.kind === 'video' ? 'video' : 'image';
+  const presentedKey = String(req.headers['x-myia-api-key'] || '');
+  if (presentedKey && !verifyModelKey(kind, presentedKey)) return res.status(401).json({ error: 'Clave API no válida para este modelo (X-MYIA-API-Key).' });
   const candidates = kind === 'video' ? videoCandidates() : imageCandidates();
   const task = addTask({ type: `generate-${kind}`, sessionKind: 'media', prompt: String(b.prompt || '').slice(0, 2000), params: b.params || {}, status: candidates.length ? 'running' : 'needs-provider' });
   if (!candidates.length) return res.status(202).json({ task, error: 'needs-provider: MY_IA no tiene clave de proveedor para esto todavía. Añade FAL_KEY, DEEPINFRA_API_KEY, REPLICATE_API_TOKEN o IMAGE_API_URL/VIDEO_API_URL en .env (decisión en Docs/05; crear la cuenta/clave es tu paso, sin pagos hasta que generes). El prompt quedó guardado.' });
@@ -315,6 +328,8 @@ app.post('/api/media/generate', async (req, res) => {
 });
 app.post('/api/three-d/generate', async (req, res) => {
   const b = req.body || {};
+  const presentedKey3d = String(req.headers['x-myia-api-key'] || '');
+  if (presentedKey3d && !verifyModelKey('threeD', presentedKey3d)) return res.status(401).json({ error: 'Clave API no válida para TRELLIS.2 (X-MYIA-API-Key).' });
   const candidates = threeDCandidates();
   const task = addTask({ type: 'generate-3d', sessionKind: 'build', prompt: String(b.prompt || ''), params: b.params || {}, status: candidates.length ? 'running' : 'needs-provider' });
   if (!candidates.length) return res.status(202).json({ task, error: 'needs-provider: TRELLIS.2 requiere FAL_KEY, RUNWARE_API_KEY o THREE_D_API_URL en .env (ver Docs/05).' });
@@ -384,7 +399,12 @@ if (fs.existsSync(webDist)) {
 
 app.use((err, _req, res, _next) => { console.error('[MY_IA API]', err.message); res.status(err.status || 500).json({ error: err.message || 'Error interno' }); });
 relay = createRelay({
-  onCommand: ({ modelId, enabled }) => { if (modelId && typeof enabled === 'boolean') { try { setModelEnabled(modelId, enabled); } catch { /* noop */ } } },
+  onCommand: ({ modelId, enabled, keyHash }) => {
+    try {
+      if (keyHash && modelId) registerModelKey(modelId, { keyHash: String(keyHash) });
+      else if (modelId && typeof enabled === 'boolean') setModelEnabled(modelId, enabled);
+    } catch { /* noop */ }
+  },
   getState: () => modelStates(),
 });
 app.listen(cfg.port, '127.0.0.1', () => console.log(`[MY_IA API] interna del Setup (loopback, sin acceso web) · Supabase: ${providers.supabase ? 'configurado' : 'modo local'} · LLM: ${providerSummary().llm?.label || 'sin proveedor (Airi local)'} · Voz: ${providerSummary().tts.label} · Relay: ${relay.state.configured ? (relay.state.connected ? 'conectando…' : 'configurado') : 'sin configurar'}`));

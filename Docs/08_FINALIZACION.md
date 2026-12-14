@@ -163,3 +163,14 @@ Base conservada (`2207ffa`, sin reconstruir lo que funcionaba). Cambios de esta 
 
 1. **Visibilidad**: la orden pide «mantén el repo privado» pero también el panel en `galanespacial.github.io`, imposible en privado con plan Free. Estado actual: **PÚBLICO** (puesto por petición expresa anterior para vivir el enlace, ver arriba). Cambiarlo sin tu confirmación rompería el enlace; decisión tuya: di «público» (sigue así) o «privado» (el enlace muere).
 2. **Case de la URL**: la orden escribe `…/docs/My_IA_preview.html` (minúscula); en GitHub Pages la ruta es sensible a mayúsculas y el archivo vive en `Docs/` — la URL que responde 200 es con **D mayúscula** (`…/MY_IA/Docs/My_IA_preview.html`), verificada en directo. La minúscula daría 404.
+
+---
+
+## Panel público funcional (corrección posterior): tarjetas permanentes + claves por modelo
+
+La página oficial se rehízo para que las 6 tarjetas sean **HTML estático** (visibles siempre, sin depender de que el JS acierte a cargar): si el script fallara, se ven igualmente y el pie muestra el total por defecto. Encima, el JS hidrata interruptores/claves desde `localStorage` (persisten entre visitas) y sincroniza por el relay cuando está conectado:
+
+- **Interruptores locales primero** (cambio instantáneo + contador + persistencia) y orden al Setup por relay si hay sesión.
+- **Clave API por modelo**: se genera automáticamente en el navegador (`myia_<modelo>_<hex>`) si no existe; «Editar Clave API» abre un modal para cambiarla (mín. 8 caracteres) guardada en `localStorage`; «Copiar Clave API» copia la clave con su identificador/endpoint (`myia-setup/<modelo>`) vía `navigator.clipboard.writeText` con confirmación visual en el botón. Al guardar, la página envía solo la **huella SHA-256** al Setup por el relay (`register-key`), y el backend guarda únicamente esa huella en `data/keys.json` (nunca texto plano de claves pegadas; la generada en backend se muestra una sola vez solo en local).
+- **Consumo con clave**: los endpoints de generación aceptan cabecera `X-MYIA-API-Key`; si hay huella registrada para ese modelo y la clave no coincide → **401** (probado: generar/guardar huella/clave errónea 401/clave correcta 202). Sin huella registrada, la app local sigue abierta como hasta ahora.
+- Sin panel de configuración en la página (quitado a petición del usuario) y sin referencias loopback en la superficie pública: la config del relay vive en el código del proyecto y se activará al conectar Supabase.

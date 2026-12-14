@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MY_IA v1.4.0 | Control de Modelos IA Locales</title>
-<meta name="description" content="MY_IA · Panel web de control de modelos: activa o desactiva los modelos en tu PC (Setup) mediante canal seguro Supabase Realtime.">
+<meta name="description" content="MY_IA · Panel web de control de modelos: activa o desactiva los modelos en tu PC (Setup) mediante un canal seguro.">
 <style>
 :root{--bg:#04141c;--panel:#07202b;--line:#0f6f63;--cyan:#19e3c2;--green:#00e68a;--green2:#00c853;--text:#e8fff8;--muted:#8fc7ba;--amber:#fbbf24}
 *{box-sizing:border-box}
@@ -15,13 +15,7 @@ button{font:inherit;cursor:pointer}
 .logo{display:flex;align-items:center;gap:10px;font-size:24px;font-weight:800}
 .logo .cube{color:var(--cyan);font-size:28px;text-shadow:0 0 14px var(--cyan)}
 .logo .ver{font-size:11px;border:1px solid var(--line);border-radius:7px;padding:2px 7px;color:var(--muted)}
-.pill{font-size:12.5px;padding:7px 13px;border:1px solid var(--line);border-radius:9px;color:var(--muted);background:rgba(7,32,43,.8);white-space:nowrap}
-.pill b{color:var(--green)} .pill.warn b{color:var(--amber)}
-.topbar .sp{flex:1}
-h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
-.sub{color:var(--muted);font-size:16px;margin:0 0 20px}
-.notice{display:none;border:1px solid #92400e;background:rgba(251,191,36,.1);color:#fde68a;border-radius:12px;padding:12px 16px;margin:14px 0;font-size:14px;line-height:1.55}
-.notice.on{display:block}
+h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
 @media(max-width:1000px){.grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:660px){.grid{grid-template-columns:1fr}}
 .card{background:linear-gradient(180deg,#082733,#041a23);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 0 0 1px rgba(25,227,194,.06),0 10px 34px rgba(0,0,0,.4)}
@@ -29,8 +23,9 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
 .tag{display:inline-block;font-size:11.5px;border:1px solid var(--line);border-radius:8px;padding:3px 9px;color:var(--cyan);background:rgba(25,227,194,.07);margin-bottom:12px}
 .card h2{margin:0 0 8px;font-size:21px}
 .card p{color:var(--muted);font-size:14px;line-height:1.55;min-height:44px;margin:0 0 10px}
-.meta{font-size:12.5px;color:var(--muted);line-height:1.6;margin-bottom:14px}
+.meta{font-size:12.5px;color:var(--muted);line-height:1.6;margin-bottom:12px}
 .meta b{color:var(--text)}
+.keystatus{color:var(--cyan);font-weight:700}
 .cardfoot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .switch{width:54px;height:27px;border-radius:999px;border:1px solid var(--line);background:#0a2e3d;position:relative;flex:0 0 auto;padding:0}
 .switch .knob{position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:50%;background:#5b7a72;transition:left .25s}
@@ -44,82 +39,187 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
 .footer{display:flex;gap:22px;flex-wrap:wrap;align-items:center;justify-content:center;color:var(--muted);font-size:13px;padding:26px 0 34px;border-top:1px solid #0d4a42;margin-top:26px}
 .footer button{background:none;border:none;color:var(--cyan);font-size:13px}
 .footer button:hover{text-decoration:underline}
-/* (configuración del relay: sin panel en la página pública) */
+.modalbg{position:fixed;inset:0;background:rgba(2,10,14,.74);display:grid;place-items:center;z-index:50;padding:16px}
+.modalbg[hidden]{display:none}
+.modalcard{width:min(480px,100%);background:linear-gradient(180deg,#082733,#041a23);border:1px solid var(--cyan);border-radius:16px;padding:20px;box-shadow:0 0 26px rgba(25,227,194,.35)}
+.modalcard h3{margin:0 0 8px;font-size:18px}
+.modalcard input{width:100%;background:#04141c;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:11px 12px;margin:10px 0}
+.modalbtns{display:flex;gap:10px;align-items:center}
+.modalbtns .save{background:linear-gradient(90deg,var(--green),var(--green2));border:none;color:#02261a;font-weight:800;border-radius:9px;padding:10px 16px}
 </style>
 </head>
 <body>
 <header class="topbar">
   <div class="logo"><span class="cube">⬡</span> My_AI <span class="ver">v1.4.0</span></div>
-  <span class="sp"></span>
-  <!-- píldoras de estado eliminadas a petición del usuario -->
 </header>
 <main class="wrap">
   <h1>Control de Modelos IA Locales | Ejecución Setup PC</h1>
-  <!-- subtítulo y aviso eliminados a petición del usuario -->
-  <div class="grid" id="grid"></div>
-
+  <div class="grid" id="grid">
+    <section class="card" data-model="gemma">
+      <span class="tag">💬 Texto &amp; Visión Multimodal</span>
+      <h2>Gemma-4-E4B-it</h2>
+      <p>Chat, razonamiento, análisis visual, síntesis y audio conversacional.</p>
+      <div class="meta">Local: gemma-4-E4B-it · COMPLETO (model.safetensors 15,25 GB · 2130 tensores BF16 · ~8B params) · Estado: Configuración pendiente (sin motor viable en esta GPU/RAM)</div>
+      <div class="meta" style="margin-top:-6px">Clave API: <b class="keystatus" data-keystatus="gemma">sin configurar</b></div>
+      <div class="cardfoot">
+        <button type="button" role="switch" aria-checked="false" aria-label="Activar o desactivar Gemma-4-E4B-it" class="switch" data-toggle="gemma"><span class="knob"></span></button>
+        <span class="swlabel">DESACTIVADO</span>
+        <span style="flex:1"></span>
+        <button type="button" class="minibtn" data-copy="gemma">⧉ Copiar Clave API</button>
+        <button type="button" class="minibtn" data-edit="gemma">✎ Editar Clave API</button>
+      </div>
+    </section>
+    <section class="card on" data-model="llm">
+      <span class="tag">💻 Programación &amp; Código</span>
+      <h2>Qwen3-Coder-Next-GGUF</h2>
+      <p>Generación, depuración, refactorización y auditoría de código avanzada.</p>
+      <div class="meta">Local: QwenQwen3-Coder-Next-GGUF · 437.64 GB · Apache-2.0 · Estado: Configuración pendiente (sin clave)</div>
+      <div class="meta" style="margin-top:-6px">Clave API: <b class="keystatus" data-keystatus="llm">sin configurar</b></div>
+      <div class="cardfoot">
+        <button type="button" role="switch" aria-checked="true" aria-label="Activar o desactivar Qwen3-Coder-Next-GGUF" class="switch on" data-toggle="llm"><span class="knob"></span></button>
+        <span class="swlabel on">ACTIVADO</span>
+        <span style="flex:1"></span>
+        <button type="button" class="minibtn" data-copy="llm">⧉ Copiar Clave API</button>
+        <button type="button" class="minibtn" data-edit="llm">✎ Editar Clave API</button>
+      </div>
+    </section>
+    <section class="card on" data-model="image">
+      <span class="tag">🎨 Generación de Imágenes</span>
+      <h2>FLUX.1-schnell</h2>
+      <p>Generación fotorrealista ultrarrápida y diseño gráfico vectorial por IA.</p>
+      <div class="meta">Local: black-forest-labsFLUX.1-schnell · 53.87 GB · Apache-2.0 · Estado: Configuración pendiente (sin clave)</div>
+      <div class="meta" style="margin-top:-6px">Clave API: <b class="keystatus" data-keystatus="image">sin configurar</b></div>
+      <div class="cardfoot">
+        <button type="button" role="switch" aria-checked="true" aria-label="Activar o desactivar FLUX.1-schnell" class="switch on" data-toggle="image"><span class="knob"></span></button>
+        <span class="swlabel on">ACTIVADO</span>
+        <span style="flex:1"></span>
+        <button type="button" class="minibtn" data-copy="image">⧉ Copiar Clave API</button>
+        <button type="button" class="minibtn" data-edit="image">✎ Editar Clave API</button>
+      </div>
+    </section>
+    <section class="card on" data-model="video">
+      <span class="tag">🎬 Generación de Vídeo</span>
+      <h2>LTX-2.3 Video</h2>
+      <p>Creación y animación de vídeo cinematográfico de alta fidelidad 60fps.</p>
+      <div class="meta">Local: LTX-2.3 · 145.29 GB · Licencia LTX-2 Community · Estado: Configuración pendiente (sin clave)</div>
+      <div class="meta" style="margin-top:-6px">Clave API: <b class="keystatus" data-keystatus="video">sin configurar</b></div>
+      <div class="cardfoot">
+        <button type="button" role="switch" aria-checked="true" aria-label="Activar o desactivar LTX-2.3 Video" class="switch on" data-toggle="video"><span class="knob"></span></button>
+        <span class="swlabel on">ACTIVADO</span>
+        <span style="flex:1"></span>
+        <button type="button" class="minibtn" data-copy="video">⧉ Copiar Clave API</button>
+        <button type="button" class="minibtn" data-edit="video">✎ Editar Clave API</button>
+      </div>
+    </section>
+    <section class="card on" data-model="tts">
+      <span class="tag">🔊 Síntesis de Voz (TTS)</span>
+      <h2>Kokoro-82M</h2>
+      <p>Voz sintética hiperrealista y locución de audio (Airi Voice Core).</p>
+      <div class="meta">Local: Kokoro-82M · CPU ~0.4 GB · Estado: En ejecución (probado) · Audio listo</div>
+      <div class="meta" style="margin-top:-6px">Clave API: <b class="keystatus" data-keystatus="tts">sin configurar</b></div>
+      <div class="cardfoot">
+        <button type="button" role="switch" aria-checked="true" aria-label="Activar o desactivar Kokoro-82M" class="switch on" data-toggle="tts"><span class="knob"></span></button>
+        <span class="swlabel on">ACTIVADO</span>
+        <span style="flex:1"></span>
+        <button type="button" class="minibtn" data-copy="tts">⧉ Copiar Clave API</button>
+        <button type="button" class="minibtn" data-edit="tts">✎ Editar Clave API</button>
+      </div>
+    </section>
+    <section class="card on" data-model="threeD">
+      <span class="tag">⬡ Generación 3D</span>
+      <h2>TRELLIS.2-4B</h2>
+      <p>Conversión de imágenes a mallas, nubes de puntos y modelos 3D.</p>
+      <div class="meta">Local: microsoftTRELLIS.2-4B · 15.12 GB · MIT · Estado: Configuración pendiente (sin clave; requiere imagen)</div>
+      <div class="meta" style="margin-top:-6px">Clave API: <b class="keystatus" data-keystatus="threeD">sin configurar</b></div>
+      <div class="cardfoot">
+        <button type="button" role="switch" aria-checked="true" aria-label="Activar o desactivar TRELLIS.2-4B" class="switch on" data-toggle="threeD"><span class="knob"></span></button>
+        <span class="swlabel on">ACTIVADO</span>
+        <span style="flex:1"></span>
+        <button type="button" class="minibtn" data-copy="threeD">⧉ Copiar Clave API</button>
+        <button type="button" class="minibtn" data-edit="threeD">✎ Editar Clave API</button>
+      </div>
+    </section>
+  </div>
 </main>
 <footer class="footer">
   <span>🕐 <span id="footSync">Sincronizado con Setup PC: —</span></span>
-  <span>▦ Total Modelos Activos: <span id="footActivos">—</span></span>
+  <span>▦ Total Modelos Activos: <span id="footActivos">5 / 6</span></span>
   <span>🖥️ GPU real: GT 730 · Los modelos grandes se ejecutan fuera; en esta PC corre Kokoro en CPU</span>
   <span>🖥️ Carga GPU: — (la inferencia grande va fuera de esta PC)</span>
   <button type="button" id="btnRecargar">↻ Recargar Estado</button>
 </footer>
+<div class="modalbg" id="keyModal" hidden>
+  <div class="modalcard" role="dialog" aria-modal="true" aria-labelledby="keyModalTitle">
+    <h3 id="keyModalTitle">Editar Clave API — <span id="keyModalModel"></span></h3>
+    <p class="meta">Escribe la nueva clave de este modelo. Se guarda en este navegador y, si el relay está conectado, se registra su huella SHA-256 en tu Setup PC (nunca la compartas por chat).</p>
+    <input id="keyModalInput" type="password" placeholder="Nueva clave API (mínimo 8 caracteres)" autocomplete="off">
+    <div class="modalbtns">
+      <button type="button" class="save" id="keyModalSave">Guardar clave</button>
+      <button type="button" class="minibtn" id="keyModalCancel">Cancelar</button>
+      <span class="meta" id="keyModalState"></span>
+    </div>
+  </div>
+</div>
 <script>
 (function(){
-  // Estado inicial REAL a fecha de construcción (backend MY_IA, sin claves de proveedor):
   var MODELS = [
-    { id:'gemma', tag:'💬 Texto & Visión Multimodal', name:'Gemma-4-E4B-it', desc:'Chat, razonamiento, análisis visual, síntesis y audio conversacional.', meta:'Local: gemma-4-E4B-it · COMPLETO (model.safetensors 15,25 GB · 2130 tensores BF16 · ~8B params) · Estado: Configuración pendiente (sin motor viable en esta GPU/RAM)', enabled:false, available:false },
-    { id:'llm', tag:'💻 Programación & Código', name:'Qwen3-Coder-Next-GGUF', desc:'Generación, depuración, refactorización y auditoría de código avanzada.', meta:'Local: QwenQwen3-Coder-Next-GGUF · 437.64 GB · Apache-2.0 · Estado: Configuración pendiente (sin clave)', enabled:true, available:false },
-    { id:'image', tag:'🎨 Generación de Imágenes', name:'FLUX.1-schnell', desc:'Generación fotorrealista ultrarrápida y diseño gráfico vectorial por IA.', meta:'Local: black-forest-labsFLUX.1-schnell · 53.87 GB · Apache-2.0 · Estado: Configuración pendiente (sin clave)', enabled:true, available:false },
-    { id:'video', tag:'🎬 Generación de Vídeo', name:'LTX-2.3 Video', desc:'Creación y animación de vídeo cinematográfico de alta fidelidad 60fps.', meta:'Local: LTX-2.3 · 145.29 GB · Licencia LTX-2 Community · Estado: Configuración pendiente (sin clave)', enabled:true, available:false },
-    { id:'tts', tag:'🔊 Síntesis de Voz (TTS)', name:'Kokoro-82M', desc:'Voz sintética hiperrealista y locución de audio (Airi Voice Core).', meta:'Local: Kokoro-82M · CPU ~0.4 GB · Estado: En ejecución (probado) · Audio listo', enabled:true, available:true },
-    { id:'threeD', tag:'⬡ Generación 3D', name:'TRELLIS.2-4B', desc:'Conversión de imágenes a mallas, nubes de puntos y modelos 3D.', meta:'Local: microsoftTRELLIS.2-4B · 15.12 GB · MIT · Estado: Configuración pendiente (sin clave; requiere imagen)', enabled:true, available:false }
+    { id:'gemma', name:'Gemma-4-E4B-it', enabled:false },
+    { id:'llm', name:'Qwen3-Coder-Next-GGUF', enabled:true },
+    { id:'image', name:'FLUX.1-schnell', enabled:true },
+    { id:'video', name:'LTX-2.3 Video', enabled:true },
+    { id:'tts', name:'Kokoro-82M', enabled:true },
+    { id:'threeD', name:'TRELLIS.2-4B', enabled:true }
   ];
   var gridEl = document.getElementById('grid');
-  var avisoEl = document.getElementById('aviso');
+  var footActivos = document.getElementById('footActivos');
+  var footSync = document.getElementById('footSync');
+  // Relay (Supabase Realtime): rellena url + clave publishable al activarlo en el Setup PC. Nunca la clave secreta/service role aquí.
   var relay = { client:null, channel:null, url:'', anon:'' };
+  var editingId = null;
 
-  var ENV_HINT = { gemma:'(Gemma: sin proveedor local configurado)', llm:'OPENROUTER_API_KEY', image:'FAL_KEY', video:'FAL_KEY', tts:'(Kokoro es local: no necesita clave API)', threeD:'FAL_KEY o RUNWARE_API_KEY' };
+  function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+  function lsSet(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+  function getKey(id){ return lsGet('myia.key.' + id); }
+  function genKey(id){
+    var a = new Uint8Array(24); crypto.getRandomValues(a);
+    var hex = Array.from(a).map(function(x){ return x.toString(16).padStart(2,'0'); }).join('');
+    return 'myia_' + id + '_' + hex;
+  }
+  function ensureKeys(){ MODELS.forEach(function(m){ if(!getKey(m.id)) lsSet('myia.key.' + m.id, genKey(m.id)); }); }
+  function updateKeyStatus(id){
+    var el = gridEl.querySelector('[data-keystatus="' + id + '"]'); if(!el) return;
+    var k = getKey(id);
+    el.textContent = k ? ('configurada ····' + k.slice(-4)) : 'sin configurar';
+  }
   function render(){
-    gridEl.innerHTML = MODELS.map(function(m){
-      var foot = '<div class="cardfoot">'
-        + '<button type="button" role="switch" aria-checked="'+m.enabled+'" aria-label="Activar o desactivar '+m.name+'" class="switch'+(m.enabled?' on':'')+'" data-toggle="'+m.id+'"><span class="knob"></span></button>'
-        + '<span class="swlabel'+(m.enabled?' on':'')+'">'+(m.enabled?'ACTIVADO':'DESACTIVADO')+'</span>'
-        + '<span style="flex:1"></span>'
-        + '<button type="button" class="minibtn" data-copy="'+m.id+'">⧉ Copiar Clave API</button>'
-        + '<button type="button" class="minibtn" data-edit="'+m.id+'">✎ Editar Clave API</button>'
-        + '</div>';
-      return '<section class="card'+(m.enabled?' on':'')+'"><span class="tag">'+m.tag+'</span><h2>'+m.name+'</h2><p>'+m.desc+'</p><div class="meta">'+m.meta+'</div>'+foot+'</section>';
-    }).join('');
-    document.getElementById('footActivos').textContent = MODELS.filter(function(m){return m.enabled}).length + ' / ' + MODELS.length;
-    Array.prototype.forEach.call(gridEl.querySelectorAll('[data-toggle]'), function(b){
-      b.addEventListener('click', function(){ toggleModel(b.getAttribute('data-toggle'), b); });
+    MODELS.forEach(function(m){
+      var card = gridEl.querySelector('[data-model="' + m.id + '"]'); if(!card) return;
+      card.classList.toggle('on', m.enabled);
+      var sw = card.querySelector('.switch'); if(sw){ sw.classList.toggle('on', m.enabled); sw.setAttribute('aria-checked', String(m.enabled)); }
+      var lab = card.querySelector('.swlabel'); if(lab){ lab.textContent = m.enabled ? 'ACTIVADO' : 'DESACTIVADO'; lab.classList.toggle('on', m.enabled); }
+      updateKeyStatus(m.id);
     });
-    Array.prototype.forEach.call(gridEl.querySelectorAll('[data-copy]'), function(b){
-      b.addEventListener('click', async function(){
-        var id = b.getAttribute('data-copy'); var hint = ENV_HINT[id] || id;
-        var text = hint.indexOf('OPENROUTER') === 0 || hint.indexOf('FAL_KEY') === 0 || hint.indexOf('RUNWARE') === 0
-          ? hint + '=<tu-clave>  (configúrala en la app Setup → Modelos IA; nunca la compartas por chat)'
-          : hint;
-        try { await navigator.clipboard.writeText(text); notice('Copiado al portapapeles: ' + text); }
-        catch(e){ notice('Variable de este modelo: ' + hint + ' (configúrala en la app Setup → Modelos IA; por seguridad las claves reales nunca se muestran ni se copian desde esta página pública).'); }
-      });
-    });
-    Array.prototype.forEach.call(gridEl.querySelectorAll('[data-edit]'), function(b){
-      b.addEventListener('click', function(){
-        notice('Las claves de proveedor se editan en la app Setup (pestaña Modelos IA), nunca en esta página pública.');
-      });
+    if(footActivos) footActivos.textContent = MODELS.filter(function(m){ return m.enabled; }).length + ' / ' + MODELS.length;
+  }
+  function hydrate(){
+    MODELS.forEach(function(m){
+      var s = lsGet('myia.enabled.' + m.id);
+      if(s !== null){ try { m.enabled = JSON.parse(s); } catch(e){} }
     });
   }
-  function notice(msg){ if(!avisoEl) return; avisoEl.textContent = msg; avisoEl.classList.add('on'); }
+  function persistEnabled(m){ lsSet('myia.enabled.' + m.id, JSON.stringify(m.enabled)); }
+  async function hashKey(k){
+    if(!crypto.subtle) return null;
+    var h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k));
+    return Array.from(new Uint8Array(h)).map(function(x){ return x.toString(16).padStart(2,'0'); }).join('');
+  }
   function applyStates(list){
     if(!Array.isArray(list)) return;
     list.forEach(function(s){
       var m = MODELS.find(function(x){ return x.id === (s.id || s.modelId); });
-      if(m){ if(typeof s.enabled === 'boolean') m.enabled = s.enabled; if(s.status) m.meta = m.meta.split('· Estado:')[0] + '· Estado: ' + s.status; }
+      if(m && typeof s.enabled === 'boolean'){ m.enabled = s.enabled; persistEnabled(m); }
     });
+    if(footSync) footSync.textContent = 'Sincronizado con Setup PC: ' + new Date().toLocaleTimeString('es-ES');
     render();
   }
   async function ensureChannel(){
@@ -128,32 +228,82 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     var mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
     relay.client = mod.createClient(relay.url, relay.anon);
     relay.channel = relay.client.channel('myia-control', { config:{ broadcast:{ self:false } } });
-    relay.channel.on('broadcast', { event:'state' }, function(e){ applyStates(e.payload && e.payload.models); document.getElementById('footSync').textContent = 'Sincronizado con Setup PC: ' + new Date().toLocaleTimeString('es-ES'); });
-    await new Promise(function(resolve){ relay.channel.subscribe(function(status){ if(status === 'SUBSCRIBED'){ if(avisoEl) avisoEl.classList.remove('on'); resolve(true); } }); });
+    relay.channel.on('broadcast', { event:'state' }, function(e){ applyStates(e.payload && e.payload.models); });
+    await new Promise(function(resolve){
+      relay.channel.subscribe(function(status){ if(status === 'SUBSCRIBED') resolve(true); });
+    });
     return relay.channel;
   }
-  async function toggleModel(id, btn){
-    var m = MODELS.find(function(x){ return x.id === id; });
-    if(!m) return;
-    var ch = null;
-    try { ch = await ensureChannel(); } catch(e) { /* sin relay */ }
-    if(!ch){
-      notice('Puente Setup PC sin conectar: el botón de ' + m.name + ' NO ha ejecutado nada en tu PC. Conecta Supabase Realtime (configuración abajo) y tu Setup PC lo aplicará al instante.');
-      return;
-    }
-    var session = relay.client ? (await relay.client.auth.getSession()).data.session : null;
-    if(!session){ notice('Inicia sesión con tu cuenta Supabase en la configuración del servidor para enviar órdenes al Setup PC.'); return; }
-    btn.disabled = true;
-    await ch.send({ type:'broadcast', event:'toggle', payload:{ modelId:id, enabled:!m.enabled } });
-    btn.disabled = false;
-    notice('Orden enviada al Setup PC: ' + m.name + ' → ' + (!m.enabled ? 'ACTIVAR' : 'DESACTIVAR') + '. El estado se confirmará cuando el PC responda.');
+  async function broadcast(event, payload){
+    var ch = null; try { ch = await ensureChannel(); } catch(e){}
+    if(!ch) return false;
+    try { await ch.send({ type:'broadcast', event:event, payload:payload }); return true; } catch(e){ return false; }
   }
-  document.getElementById('btnRecargar').addEventListener('click', async function(){
-    var ch = null; try { ch = await ensureChannel(); } catch(e) {}
-    if(ch){ await ch.send({ type:'broadcast', event:'request-state', payload:{} }); notice('Estado solicitado al Setup PC.'); }
-    else notice('Sin relay configurado: se muestra el último estado conocido integrado en esta página.');
+  async function toggleModel(id){
+    var m = MODELS.find(function(x){ return x.id === id; }); if(!m) return;
+    m.enabled = !m.enabled;               // 1) cambio instantáneo en la tarjeta
+    persistEnabled(m);                      // 2) guardado en este navegador
+    render();                               // 3) contador actualizado
+    broadcast('toggle', { modelId:id, enabled:m.enabled }); // 4) orden al Setup PC si hay relay
+  }
+  function feedback(btn, text){
+    var old = btn.textContent; btn.textContent = text;
+    setTimeout(function(){ btn.textContent = old; }, 1800);
+  }
+  async function copyKey(id, btn){
+    var m = MODELS.find(function(x){ return x.id === id; }); if(!m) return;
+    var k = getKey(id) || genKey(id); lsSet('myia.key.' + id, k); updateKeyStatus(id);
+    var text = k + '\nEndpoint: myia-setup/' + id + '\nModelo: ' + m.name;
+    try { await navigator.clipboard.writeText(text); }
+    catch(e){
+      var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch(_){} ta.remove();
+    }
+    feedback(btn, '✓ Clave API copiada');
+  }
+  var modal = document.getElementById('keyModal');
+  var modalInput = document.getElementById('keyModalInput');
+  var modalModel = document.getElementById('keyModalModel');
+  var modalState = document.getElementById('keyModalState');
+  function openEdit(id){
+    editingId = id;
+    var m = MODELS.find(function(x){ return x.id === id; });
+    modalModel.textContent = m ? m.name : id;
+    var cur = getKey(id) || '';
+    modalInput.value = cur;
+    modalState.textContent = cur ? ('Actual: configurada ····' + cur.slice(-4)) : 'Sin clave guardada todavía.';
+    modal.hidden = false;
+    try { modalInput.focus(); modalInput.select(); } catch(e){}
+  }
+  function closeEdit(){ modal.hidden = true; editingId = null; }
+  async function saveEdit(){
+    var v = modalInput.value.trim();
+    if(v.length < 8){ modalState.textContent = 'La clave necesita al menos 8 caracteres.'; return; }
+    lsSet('myia.key.' + editingId, v);
+    updateKeyStatus(editingId);
+    var hash = null; try { hash = await hashKey(v); } catch(e){}
+    if(hash) broadcast('register-key', { modelId:editingId, keyHash:hash });
+    closeEdit();
+    var btn = gridEl.querySelector('[data-edit="' + editingId + '"]');
+    if(btn) feedback(btn, '✓ Guardada');
+  }
+  document.getElementById('keyModalSave').addEventListener('click', saveEdit);
+  document.getElementById('keyModalCancel').addEventListener('click', closeEdit);
+  modal.addEventListener('click', function(e){ if(e.target === modal) closeEdit(); });
+
+  Array.prototype.forEach.call(gridEl.querySelectorAll('[data-toggle]'), function(b){
+    b.addEventListener('click', function(){ toggleModel(b.getAttribute('data-toggle')); });
   });
-  /* Sin panel de relay en la página: la conexión con el Setup PC se configura en el código del proyecto al activar Supabase. */
+  Array.prototype.forEach.call(gridEl.querySelectorAll('[data-copy]'), function(b){
+    b.addEventListener('click', function(){ copyKey(b.getAttribute('data-copy'), b); });
+  });
+  Array.prototype.forEach.call(gridEl.querySelectorAll('[data-edit]'), function(b){
+    b.addEventListener('click', function(){ openEdit(b.getAttribute('data-edit')); });
+  });
+  document.getElementById('btnRecargar').addEventListener('click', function(){ broadcast('request-state', {}); });
+
+  hydrate();
+  ensureKeys();
   render();
 })();
 </script>

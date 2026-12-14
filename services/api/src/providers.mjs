@@ -258,6 +258,38 @@ export function setModelEnabled(id, enabled) {
   return modelStates().find((s) => s.id === id);
 }
 
+/* ---------------- Claves API por modelo (huellas SHA-256, nunca texto plano en disco) ---------------- */
+import crypto from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+export function hashApiKey(k) { return crypto.createHash('sha256').update(String(k)).digest('hex'); }
+export function getKeyStatus(id) {
+  const rec = (store.load('keys.json', {}) || {})[id];
+  return { modelId: id, configured: Boolean(rec?.hash), prefix: rec?.prefix || null, updatedAt: rec?.updatedAt || null };
+}
+export function registerModelKey(id, { key = null, keyHash = null } = {}) {
+  if (!MODEL_DEFS.some((d) => d.id === id) && id !== 'tts') throw new Error('Modelo desconocido');
+  const plain = key ? String(key) : null;
+  const hash = keyHash || (plain ? hashApiKey(plain) : null);
+  if (!hash) throw new Error('Falta la clave');
+  const all = store.load('keys.json', {}) || {};
+  all[id] = { hash, prefix: plain ? `${plain.slice(0, 12)}…${plain.slice(-4)}` : 'registrada desde la web (huella)', updatedAt: new Date().toISOString() };
+  store.save('keys.json', all);
+  return { ...getKeyStatus(id), generatedKey: plain };
+}
+export function generateModelKey(id) {
+  if (!MODEL_DEFS.some((d) => d.id === id) && id !== 'tts') throw new Error('Modelo desconocido');
+  const plain = `myia_${id}_${randomBytes(24).toString('hex')}`;
+  registerModelKey(id, { key: plain });
+  return plain;
+}
+export function verifyModelKey(id, presented) {
+  const rec = (store.load('keys.json', {}) || {})[id];
+  if (!rec?.hash) return true; // sin clave registrada: app local abierta (sin cambios de comportamiento)
+  if (!presented) return false;
+  const a = Buffer.from(hashApiKey(presented)); const b = Buffer.from(rec.hash);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 export function providerSummary() {
   const llm = llmCandidates()[0] || null;
   const img = imageCandidates()[0] || null;
