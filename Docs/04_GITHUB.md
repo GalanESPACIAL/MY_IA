@@ -13,7 +13,7 @@ git config --global user.email "TU_EMAIL"
 ## Enlace de vista previa (pedido por el usuario)
 
 URL objetivo: **https://galanespacial.github.io/My_IA/Docs/My_IA_preview.html**
-El archivo ya existe en tu disco: `D:\My_AI\Docs\My_IA_preview.html` (+ `Docs\Referencias\airi-referencia.jpg` y un `index.html` raíz que redirige a Docs).
+Dirección oficial única de la vista previa: **https://galanespacial.github.io/My_IA/Docs/My_IA_preview.html** (en vivo con Pages; ya no se usa ninguna ruta local `file://` para abrirla). El `index.html` raíz del repo redirige a esa misma página dentro del sitio.
 
 Comprobado el 2026-12-14: la URL devuelve **404** (el repo/Pages aún no está publicado; no se afirma que esté viva). Para que responda exactamente ahí:
 

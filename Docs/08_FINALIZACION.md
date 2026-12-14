@@ -49,7 +49,7 @@ Después yo verifico el proyecto MY-IA, enlazo con tu ref y subo la migración s
 
 | Dirección | Valor |
 |---|---|
-| Web (superficie pública) | Panel de control: `Docs/My_IA_preview.html` en el repo (GitHub Pages requiere repo público — hoy privado por tu elección, ver §Limitaciones); la app completa se sirve desde el Setup PC por su loopback interno, sin dirección web |
+| Web (superficie pública) | Panel de control: https://galanespacial.github.io/My_IA/Docs/My_IA_preview.html (en vivo, ver actualización al final); la app completa se sirve desde el Setup PC por su loopback interno |
 | Repositorio | `https://github.com/GalanESPACIAL/MY_IA` |
 | Endpoint webhook | `POST /api/github/webhook` en el backend — **503** si no hay `GITHUB_WEBHOOK_SECRET`; con secreto verifica HMAC `x-hub-signature-256` y solo registra la tarea (no ejecuta nada) |
 | Escritorio | Sin URL: puente IPC local, sin puertos a Internet |
@@ -58,7 +58,7 @@ GitHub no puede llegar a una máquina local sin túnel/hosting público HTTPS; p
 
 ## Actualización de arquitectura v1.4.1 — Panel web de modelos + relay al Setup PC
 
-- **`Docs/My_IA_preview.html` rehecha como panel exclusivo de control de modelos** (sin chat ni pestañas), con el diseño oscuro azul-verde neón de la referencia: 6 tarjetas (Gemma-4-E4B-it, Qwen3-Coder-Next-GGUF, FLUX.1-schnell, LTX-2.3 Video, Kokoro-82M, TRELLIS.2-4B) y botón directo ACTIVAR/DESACTIVAR por modelo. Datos **reales**: Kokoro en ejecución local probada; el resto «Configuración pendiente» (sin clave); Gemma ni siquiera está descargado en `Modelos_AI` (aparece como no descargado, desactivado por defecto — tampoco se fingen GPU RTX ni VRAM de la maqueta).
+- **Panel rehecho como vista exclusiva de modelos** (https://galanespacial.github.io/My_IA/Docs/My_IA_preview.html, sin chat ni pestañas), con el diseño oscuro azul-verde neón de la referencia: 6 tarjetas (Gemma-4-E4B-it, Qwen3-Coder-Next-GGUF, FLUX.1-schnell, LTX-2.3 Video, Kokoro-82M, TRELLIS.2-4B) y botón directo ACTIVAR/DESACTIVAR por modelo. Datos **reales**: Kokoro en ejecución local probada; el resto «Configuración pendiente» (sin clave); Gemma ni siquiera está descargado en `Modelos_AI` (aparece como no descargado, desactivado por defecto — tampoco se fingen GPU RTX ni VRAM de la maqueta).
 - **Relay web↔Setup PC por Supabase Realtime** (`services/api/src/relay.mjs`): el backend del Setup se conecta **saliente** por WebSocket al canal privado `myia-control`; la página envía órdenes `toggle` solo con sesión Supabase autenticada y políticas RLS de `supabase/migrations/0002_realtime.sql`; el PC aplica la preferencia local y responde con el estado real. Sin Supabase conectado, el relay queda `configured:false` y la página lo dice en pantalla (ningún botón ejecuta nada en falso).
 - **Sin enlace local como superficie web:** fuera del panel y de los textos para el usuario toda dirección loopback con puerto; la app de escritorio sigue hablando con su backend empaquetado por loopback interno (bind solo-local, sin exposición a la red) — es transporte entre procesos de la misma máquina, no el canal web↔PC, que ahora es el relay. El smoke/dev de desarrollo también usan ese loopback interno iniciado por el propio script.
 - **La URL pública de la preview vivirá solo con repo público + Pages** (hoy privado por tu elección reiterada): el archivo está en el repo listo para servirse en cuanto cambies la visibilidad.
