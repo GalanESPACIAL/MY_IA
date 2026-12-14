@@ -34,6 +34,7 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
 .switch:disabled{opacity:.55;cursor:wait}
 .swlabel{font-size:13px;font-weight:800;letter-spacing:.04em;color:var(--muted)}
 .swlabel.on{color:var(--green)}
+.syncok{color:var(--green);font-weight:800}
 .minibtn{background:rgba(8,39,51,.9);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:6px 10px;font-size:11.5px}
 .minibtn:hover{color:#fff;border-color:var(--cyan)}
 .footer{display:flex;gap:22px;flex-wrap:wrap;align-items:center;justify-content:center;color:var(--muted);font-size:13px;padding:26px 0 34px;border-top:1px solid #0d4a42;margin-top:26px}
@@ -177,7 +178,10 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   var footActivos = document.getElementById('footActivos');
   var footSync = document.getElementById('footSync');
   // Relay (Supabase Realtime): rellena url + clave publishable al activarlo en el Setup PC. Nunca la clave secreta/service role aquí.
-  var relay = { client:null, channel:null, url:'', anon:'' };
+  var SUPABASE_URL = 'https://uepuuytavvbcxmbqvvxq.supabase.co';
+  var SUPABASE_ANON = ''; // ← clave publishable (pública, protegida por RLS) de tu proyecto MY-IA, al conectarlo
+  var DB_ID = { gemma:'gemma-4-e4b-it', llm:'qwen3-coder-next-gguf', image:'flux-1-schnell', video:'ltx-2-3-video', tts:'kokoro-82m', threeD:'trellis-2-4b' };
+  var relay = { client:null, channel:null, url:SUPABASE_URL, anon:SUPABASE_ANON };
   var editingId = null;
 
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
@@ -225,17 +229,63 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     if(footSync) footSync.textContent = 'Sincronizado con Setup PC: ' + new Date().toLocaleTimeString('es-ES');
     render();
   }
-  async function ensureChannel(){
-    if(relay.channel) return relay.channel;
+  async function ensureClient(){
+    if(relay.client) return relay.client;
     if(!relay.url || !relay.anon) return null;
     var mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
     relay.client = mod.createClient(relay.url, relay.anon);
-    relay.channel = relay.client.channel('myia-control', { config:{ broadcast:{ self:false } } });
+    return relay.client;
+  }
+  async function ensureChannel(){
+    if(relay.channel) return relay.channel;
+    var c = null; try { c = await ensureClient(); } catch(e){}
+    if(!c) return null;
+    relay.channel = c.channel('myia-control', { config:{ broadcast:{ self:false } } });
     relay.channel.on('broadcast', { event:'state' }, function(e){ applyStates(e.payload && e.payload.models); });
     await new Promise(function(resolve){
       relay.channel.subscribe(function(status){ if(status === 'SUBSCRIBED') resolve(true); });
     });
     return relay.channel;
+  }
+  async function rpcInvoke(fn, args){
+    var c = null; try { c = await ensureClient(); } catch(e){}
+    if(!c) return false;
+    try { var r = await c.rpc(fn, args); return !r.error; } catch(e){ return false; }
+  }
+  function applyDbModels(rows){
+    (rows || []).forEach(function(r){
+      var pageId = Object.keys(DB_ID).find(function(k){ return DB_ID[k] === r.model_id; });
+      var m = MODELS.find(function(x){ return x.id === pageId; }); if(!m) return;
+      if(typeof r.is_active === 'boolean'){ m.enabled = r.is_active; persistEnabled(m); }
+      if(r.has_api_key){
+        var el = gridEl.querySelector('[data-keystatus="' + m.id + '"]');
+        if(el && !getKey(m.id)) el.textContent = 'configurada en el Setup';
+      }
+    });
+    render();
+  }
+  function applyHeartbeat(hb){
+    if(!hb || !hb.last_seen_at || !footSync) return;
+    var t = new Date(hb.last_seen_at);
+    var fresh = (Date.now() - t.getTime()) < 20000;
+    footSync.textContent = fresh
+      ? ('Sincronizado con Setup PC: CONECTADO (' + t.toLocaleTimeString('es-ES') + ')')
+      : ('Sincronizado con Setup PC: — (último latido ' + t.toLocaleTimeString('es-ES') + ')');
+    footSync.classList.toggle('syncok', fresh);
+  }
+  async function loadSupabaseState(){
+    var c = null; try { c = await ensureClient(); } catch(e){}
+    if(!c) return;
+    try {
+      var m = await c.from('my_ia_models').select('model_id,is_active,has_api_key,status_text');
+      if(!m.error && m.data) applyDbModels(m.data);
+      var hb = await c.from('my_ia_setup_heartbeat').select('*').order('last_seen_at', { ascending:false }).limit(1);
+      if(!hb.error && hb.data && hb.data[0]) applyHeartbeat(hb.data[0]);
+      c.channel('myia-models-db')
+        .on('postgres_changes', { event:'*', schema:'public', table:'my_ia_models' }, function(e){ if(e.new && e.new.model_id) applyDbModels([e.new]); })
+        .on('postgres_changes', { event:'*', schema:'public', table:'my_ia_setup_heartbeat' }, function(e){ if(e.new) applyHeartbeat(e.new); })
+        .subscribe();
+    } catch(e){}
   }
   async function broadcast(event, payload){
     var ch = null; try { ch = await ensureChannel(); } catch(e){}
@@ -247,6 +297,7 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     m.enabled = !m.enabled;               // 1) cambio instantáneo en la tarjeta
     persistEnabled(m);                      // 2) guardado en este navegador
     render();                               // 3) contador actualizado
+    rpcInvoke('set_myia_model_active', { p_model_id: DB_ID[id], p_active: m.enabled });
     broadcast('toggle', { modelId:id, enabled:m.enabled }); // 4) orden al Setup PC si hay relay
   }
   function feedback(btn, text){
@@ -288,7 +339,7 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     lsSet('myia.key.' + editingId, v);
     updateKeyStatus(editingId);
     var hash = null; try { hash = await hashKey(v); } catch(e){}
-    if(hash) broadcast('register-key', { modelId:editingId, keyHash:hash });
+    if(hash){ rpcInvoke('set_myia_model_key', { p_model_id: DB_ID[editingId], p_sha256: hash }); broadcast('register-key', { modelId:editingId, keyHash:hash }); }
     closeEdit();
     var btn = gridEl.querySelector('[data-edit="' + editingId + '"]');
     if(btn) feedback(btn, '✓ Guardada');
@@ -317,6 +368,7 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   hydrate();
   ensureKeys();
   render();
+  loadSupabaseState();
 })();
 </script>
 </body>
