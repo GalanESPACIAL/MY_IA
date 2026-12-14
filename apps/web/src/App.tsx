@@ -70,12 +70,9 @@ export default function App() {
           ))}
         </nav>
         <span className="spacer" />
-        <span className={`pill ${health?.ok ? 'ok' : 'warn'}`} title="Backend local de MY_IA">{health?.ok ? '● Backend ✓' : '● Backend apagado'}</span>
-        <span className={`pill ${health?.supabaseConfigured ? 'ok' : 'warn'}`} title="Supabase MY-IA vía .env">{health?.supabaseConfigured ? '● Supabase MY-IA' : '● Modo local'}</span>
-        <span className="pill" title="GPU detectada en esta computadora (la inferencia pesada va a tu servidor externo)">GPU local: {gpuName || 'detectando…'} · IA externa</span>
-        <span className={`pill ${bridgeOn ? 'ok' : 'warn'}`} title="Puente local de la app de escritorio (IPC, sin puertos a Internet)">{bridgeOn ? '● Escritorio conectado' : '● Escritorio desconectado'}</span>
-        <button type="button" className="ghost mini" onClick={() => setShowTasks((v) => !v)}>Tareas ({tasks.length})</button>
-        <button type="button" className="mini" onClick={() => setShowSettings(true)}>⚙️ Ajustes</button>
+        <span className="header-status" title="GPU detectada en esta computadora (la inferencia pesada va a tu servidor externo)">GPU: {gpuName || 'detectando…'} | Backend {health?.ok ? '✓' : '—'} · {health?.supabaseConfigured ? 'Supabase MY-IA' : 'Modo local'} · {bridgeOn ? 'Escritorio conectado' : 'Escritorio desconectado'}</span>
+        <button type="button" className="ghost mini" title="Cola de tareas y agentes" onClick={() => setShowTasks((v) => !v)}>📋 {tasks.length}</button>
+        <button type="button" className="mini" title="Ajustes" onClick={() => setShowSettings(true)}>⚙️</button>
       </header>
 
       <main className="main">

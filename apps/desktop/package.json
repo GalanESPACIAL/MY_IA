@@ -32,6 +32,7 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "MY_IA",
+      "runAfterFinish": true,
       "artifactName": "MY_IA_Setup.${ext}"
     }
   }
