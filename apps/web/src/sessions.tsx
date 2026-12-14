@@ -1,0 +1,767 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import JSZip from 'jszip';
+import { api, saveBlob } from './api';
+import { speak } from './voice';
+import AiriAvatar from './AiriAvatar';
+
+export function useTasksTick() { const [, setN] = useState(0); return () => setN((x) => x + 1); }
+export async function loadTasks(): Promise<any[]> { try { return await api.tasks(); } catch { return []; } }
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+/* ---------------- SESIÓN 1 · Cuerpo 3D + Construcción ---------------- */
+export function SessionBuild({ onTask }: { onTask: () => void }) {
+  const [name, setName] = useState('Mi videojuego');
+  const [kind, setKind] = useState('game');
+  const [engine, setEngine] = useState('unity');
+  const [genre, setGenre] = useState('aventura');
+  const [players, setPlayers] = useState(1);
+  const [controls, setControls] = useState<string[]>(['teclado+raton']);
+  const [projects, setProjects] = useState<any[]>([]);
+  const [mc, setMc] = useState({ name: 'Aventuras MY_IA', creatureName: 'Guardián Sombrío', identifier: 'guardian_sombrio', health: 40, damage: 5, color: '#4080ff', hostile: true });
+  const [prompt3d, setPrompt3d] = useState('');
+  const [imageUrl3d, setImageUrl3d] = useState('');
+  const [backdrop, setBackdrop] = useState('');
+  const [backdropFile, setBackdropFile] = useState<File | null>(null);
+  const [last3d, setLast3d] = useState<any>(null);
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+
+  const refresh = async () => { try { setProjects(await api.projects()); } catch (e: any) { setErr(e.message); } };
+  useEffect(() => { void refresh(); }, []);
+  const toggleControl = (c: string) => setControls((s) => s.includes(c) ? s.filter((x) => x !== c) : [...s, c]);
+
+  const create = async () => {
+    setErr(''); setMsg('');
+    try { const p = await api.createProject({ name, kind, engine, genre, controls, players, sessionKind: 'build' }); setMsg(`Proyecto creado: ${p.name} en D:\\My_AI\\Proyectos\\${p.folder}`); await refresh(); onTask(); }
+    catch (e: any) { setErr(e.message); }
+  };
+  const skeleton = async (eng: string) => {
+    setErr('');
+    try { const b = await api.skeleton({ projectName: name, engine: eng, genre, controls, players }); saveBlob(b, `${name.replace(/[^a-z0-9]+/gi, '_')}-${eng}.zip`); setMsg('Esqueleto descargado (ZIP real).'); onTask(); }
+    catch (e: any) { setErr(e.message); }
+  };
+  const minecraft = async () => {
+    setErr('');
+    try { const b = await api.minecraft(mc); saveBlob(b, `${mc.identifier}.mcaddon`); setMsg('Complemento .mcaddon descargado. Ábrelo con Minecraft Bedrock instalado para importarlo.'); onTask(); }
+    catch (e: any) { setErr(e.message); }
+  };
+  const gen3d = async () => {
+    setErr(''); setMsg('');
+    try {
+      const r: any = await api.threeDGenerate({ prompt: prompt3d, imageUrl: imageUrl3d });
+      if (r.url) { setLast3d({ url: r.url, prompt: prompt3d, provider: r.provider }); setMsg(`GLB generado (${r.provider || 'proveedor'}). Descárgalo con el botón del visor.`); }
+      else setMsg(r.error || 'Tarea 3D encolada.');
+      if (r.error) await speak('Mi señor, falta configurar el proveedor 3D o la imagen de partida');
+      onTask();
+    } catch (e: any) { setErr(e.message); }
+  };
+  const downloadViewerZip = async () => {
+    const zip = new JSZip();
+    zip.file('README_VISOR.txt', `MY_IA · Visor Cuerpo 3D\nPrompt 3D: ${prompt3d || '(sin prompt)'}\nImagen de partida: ${imageUrl3d || '(ninguna)'}\nGLB generado: ${last3d?.url || 'todavía no'}\nProveedor: ${last3d?.provider || '—'}\n\nTRELLIS.2 genera el GLB desde una imagen (URL pública). Sin proveedor configurado en .env no se genera ningún modelo.`);
+    try { if (last3d?.url) zip.file('modelo.glb', await (await fetch(last3d.url)).blob()); } catch { zip.file('GLB_NO_DISPONIBLE.txt', `No se pudo descargar el GLB desde ${last3d?.url}`); }
+    try { zip.file('airi-poster.jpg', await (await fetch('airi/poster.jpg')).blob()); } catch { /* noop */ }
+    if (backdropFile) zip.file(`importada-${backdropFile.name}`, backdropFile);
+    saveBlob(await zip.generateAsync({ type: 'blob' }), 'MY_IA_cuerpo3d.zip');
+  };
+
+  return (
+    <div>
+      <div className="panel">
+        <h2>⬡ Visor Cuerpo 3D</h2>
+        <p>El cuerpo de Airi y tus personajes/recursos. Controles: Rotar (auto), Mover (arrastra), Zoom y Restablecer. La rejilla y los ejes X/Y/Z son del visor real.</p>
+        {err ? <div className="err">{err}</div> : null}{msg ? <div className="notice">{msg}</div> : null}
+        <AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} initial3d />
+        <div className="row" style={{ marginTop: 10 }}>
+          <label style={{ flex: '1 1 220px', textTransform: 'none', letterSpacing: 0 }}>🖼️ Importar imagen de fondo/escena
+            <input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setBackdropFile(f); setBackdrop(URL.createObjectURL(f)); } }} /></label>
+          <button type="button" onClick={() => void downloadViewerZip()}>⬇ Descargar .ZIP</button>
+        </div>
+        <h3>Generar recurso 3D (TRELLIS.2 · imagen→GLB)</h3>
+        <div className="row"><input value={prompt3d} onChange={(e) => setPrompt3d(e.target.value)} placeholder="Prompt (para proveedores texto→3D / notas): dragón mascota, espada de cristal…" /><button type="button" onClick={() => void gen3d()}>Generar 3D</button></div>
+        <label>URL pública de la imagen de partida (TRELLIS.2)</label>
+        <input value={imageUrl3d} onChange={(e) => setImageUrl3d(e.target.value)} placeholder="https://… (p. ej. la URL de una imagen generada con FLUX en la Sesión 2)" />
+        <p className="hint">Proveedor automático según .env (`FAL_KEY` → fal.ai TRELLIS.2 $0.30/1024, `RUNWARE_API_KEY` más barato, o tu `THREE_D_API_URL`). Sin clave/imagen: «needs-provider», sin simular modelos. El GLB resultante no viene rigged: geometría+materiales sí, esqueleto/animaciones requieren rig posterior en Blender.</p>
+      </div>
+
+      <div className="panel" style={{ marginTop: 14 }}>
+        <h2>🛠️ Construcción y Programación</h2>
+        <p>Videojuegos (2D/3D/RPG/supervivencia/mundo abierto…), aplicaciones Windows/portables/APK, complementos Bedrock. Unity 6 y Blender se usan si están detectados (Inyectar Código).</p>
+        <div className="grid2">
+          <div>
+            <label>Nombre del proyecto / juego</label><input value={name} onChange={(e) => setName(e.target.value)} />
+            <label>Tipo</label><select value={kind} onChange={(e) => setKind(e.target.value)}><option value="game">Videojuego</option><option value="app-windows">Aplicación Windows</option><option value="app-portable">Aplicación portable</option><option value="app-android">APK Android (plantilla de proyecto)</option><option value="utilidad">Herramienta / utilidad</option></select>
+            <label>Motor / destino</label><select value={engine} onChange={(e) => setEngine(e.target.value)}><option value="unity">Unity 6 (6000.6.12f1)</option><option value="web">Web (HTML5 jugable)</option></select>
+            <label>Género</label><select value={genre} onChange={(e) => setGenre(e.target.value)}>{['aventura', 'rpg', 'estrategia', 'supervivencia', 'terror', 'fantasia', '2d', '3d', 'mundo-abierto', 'mascotas', 'criaturas', 'multijugador'].map((g) => <option key={g} value={g}>{g}</option>)}</select>
+          </div>
+          <div>
+            <label>Controles</label>
+            <div className="chips">{['teclado', 'raton', 'teclado+raton', 'mando', 'tactil', 'personalizado'].map((c) => <button type="button" key={c} className={`chip ${controls.includes(c) ? 'on' : ''}`} onClick={() => toggleControl(c)}>{c}</button>)}</div>
+            <label>Jugadores</label>
+            <div className="chips">{[1, 2, 4].map((n) => <button type="button" key={n} className={`chip ${players === n ? 'on' : ''}`} onClick={() => setPlayers(n)}>{n === 1 ? '1 jugador' : n === 2 ? '2 jugadores' : '4 jugadores (si el diseño lo permite)'}</button>)}</div>
+            <div className="notice">Multijugador en red requiere la infraestructura/servidor del juego; el esqueleto local es 1–4 en el mismo equipo. La compatibilidad 32/64 bits se verifica según el motor al exportar (Unity → Windows x64).</div>
+          </div>
+        </div>
+        <div className="row" style={{ marginTop: 8 }}>
+          <button type="button" onClick={() => void create()}>Crear proyecto</button>
+          <button type="button" className="ghost" onClick={() => void skeleton('unity')}>⬇ Esqueleto Unity (.zip)</button>
+          <button type="button" className="ghost" onClick={() => void skeleton('web')}>⬇ Juego web jugable (.zip)</button>
+        </div>
+      </div>
+
+      <div className="panel" style={{ marginTop: 14 }}>
+        <h2>⛏️ Complemento Minecraft Bedrock (.mcaddon real)</h2>
+        <div className="grid2">
+          <div>
+            <label>Nombre del addon</label><input value={mc.name} onChange={(e) => setMc({ ...mc, name: e.target.value })} />
+            <label>Nombre de la criatura</label><input value={mc.creatureName} onChange={(e) => setMc({ ...mc, creatureName: e.target.value })} />
+            <label>Identificador (a_z, 0-9, _)</label><input value={mc.identifier} onChange={(e) => setMc({ ...mc, identifier: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') })} />
+          </div>
+          <div>
+            <label>Salud (HP)</label><input type="number" min={1} max={500} value={mc.health} onChange={(e) => setMc({ ...mc, health: Number(e.target.value) })} />
+            <label>Daño de ataque</label><input type="number" min={0} max={100} value={mc.damage} onChange={(e) => setMc({ ...mc, damage: Number(e.target.value) })} />
+            <label>Color de textura (hex)</label><input value={mc.color} onChange={(e) => setMc({ ...mc, color: e.target.value })} />
+            <label>Comportamiento</label><select value={mc.hostile ? 'hostil' : 'pacifica'} onChange={(e) => setMc({ ...mc, hostile: e.target.value === 'hostil' })}><option value="hostil">Hostil (ataca)</option><option value="pacifica">Pacífica (deambula)</option></select>
+          </div>
+        </div>
+        <button type="button" style={{ marginTop: 10 }} onClick={() => void minecraft()}>⬇ Generar y descargar .mcaddon</button>
+        <p className="hint">Incluye BP+RP con manifiestos validados, entidad, huevo de aparición, receta, textura PNG generada y README. No se modifica ningún mundo: para trabajar sobre un mundo tuyo, haz primero una copia.</p>
+      </div>
+
+      <div className="panel" style={{ marginTop: 14 }}>
+        <h2>📁 Mis proyectos</h2>
+        {projects.length === 0 ? <p>Aún no hay proyectos. Crea el primero arriba.</p> : (
+          <div className="cards">{projects.map((p) => (
+            <div className="card" key={p.id}><b>{p.name}</b><div className="meta">{p.engine} · {p.genre} · {p.players} jugador(es)<br />{p.folder ? `Proyectos\\${p.folder}` : ''}<br />{new Date(p.createdAt).toLocaleString('es-ES')}</div>
+              <div className="row" style={{ marginTop: 8 }}><button type="button" className="mini" onClick={async () => { await api.duplicateProject(p.id); await refresh(); }}>Duplicar</button>
+                <button type="button" className="mini danger" onClick={async () => { if (confirm(`¿Mover «${p.name}» a la papelera? No se borra definitivamente.`)) { await api.deleteProject(p.id); await refresh(); } }}>Eliminar*</button></div>
+            </div>))}</div>
+        )}
+        <p className="hint">*Eliminar mueve la carpeta a `Proyectos\_papelera\` (recuperable), nunca borrado permanente desde la app.</p>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- SESIÓN 2 · Media (editor con pistas) ---------------- */
+type Clip = { id: string; name: string; url: string; kind: 'image' | 'video'; subtitle: string; seconds: number; stored?: string; fxName?: string; ttsUrl?: string; musicUrl?: string; musicName?: string };
+const FX_PRESETS: Record<string, { label: string; css: string; rate?: number }> = {
+  none: { label: 'Sin efecto', css: '' },
+  cine: { label: 'Cinematográfico', css: 'contrast(1.18) saturate(0.85) sepia(0.25) brightness(0.96)' },
+  glow: { label: 'Espada de Energía · Glow', css: 'drop-shadow(0 0 14px rgba(34,211,238,.85)) drop-shadow(0 0 30px rgba(244,114,182,.45)) saturate(1.25)' },
+  neon: { label: 'Neón Cyber', css: 'saturate(1.7) contrast(1.15) hue-rotate(12deg)' },
+  bw: { label: 'Blanco y negro', css: 'grayscale(1) contrast(1.1)' },
+  slow: { label: 'Cámara lenta AI', css: 'saturate(1.05) brightness(1.02)', rate: 0.5 },
+};
+export function SessionMedia({ onTask }: { onTask: () => void }) {
+  const [clips, setClips] = useState<Clip[]>([]);
+  const [sel, setSel] = useState(0);
+  const [prompt, setPrompt] = useState('');
+  const [kind, setKind] = useState<'image' | 'video'>('image');
+  const [aspect, setAspect] = useState('16:9');
+  const [dur, setDur] = useState(6);
+  const [filter, setFilter] = useState({ b: 100, c: 100, s: 100 });
+  const [fx, setFx] = useState('none');
+  const [tab, setTab] = useState('medios');
+  const [search, setSearch] = useState('');
+  const [upscale, setUpscale] = useState(false);
+  const [stab, setStab] = useState(0);
+  const [volume, setVolume] = useState(80);
+  const [transition, setTransition] = useState('fade');
+  const [beforeAfter, setBeforeAfter] = useState(false);
+  const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const current = clips[sel];
+  const preset = FX_PRESETS[fx] || FX_PRESETS.none;
+  const cssFilter = beforeAfter ? '' : `brightness(${filter.b}%) contrast(${filter.c}%) saturate(${filter.s}%) ${preset.css}`;
+  const totalSec = clips.reduce((a, c) => a + (c.seconds || 5), 0) || 1;
+
+  useEffect(() => { const v = videoRef.current; if (v) { v.volume = volume / 100; if (preset.rate) v.playbackRate = preset.rate; else v.playbackRate = 1; } }, [volume, preset.rate, sel, current?.kind]);
+
+  const addFiles = async (files: FileList | null) => {
+    if (!files?.length) return; setErr('');
+    let storedMap: Record<string, string> = {};
+    try { const up = await api.upload(files); up.files.forEach((f: any, i: number) => { storedMap[Array.from(files)[i].name] = f.stored; }); setMsg(`Subidos al backend: ${up.files.length} archivo(s).`); onTask(); }
+    catch (e: any) { setMsg(`Guardado solo en esta sesión (backend no responde: ${e.message})`); }
+    const news: Clip[] = Array.from(files).map((f, i) => ({ id: `${Date.now()}-${i}`, name: f.name, url: URL.createObjectURL(f), kind: f.type.startsWith('video') ? 'video' : 'image', subtitle: '', seconds: 5, stored: storedMap[f.name] }));
+    setClips((c) => [...c, ...news]); setSel(clips.length);
+  };
+  const generate = async (overridePrompt?: string, overrideKind?: 'image' | 'video') => {
+    setErr(''); setMsg('');
+    try {
+      const r: any = await api.mediaGenerate({ kind: overrideKind || kind, prompt: overridePrompt || prompt, params: { aspect, durationSeconds: dur } });
+      onTask();
+      if (r.error) { setMsg(r.error); return; }
+      if (r.url) { const u = r.url.startsWith('http') ? r.url : `${api.base}${r.url}`; setClips((c) => [...c, { id: `gen-${Date.now()}`, name: `Generado ${overrideKind || kind}${r.provider ? ` · ${r.provider}` : ''}`, url: u, kind: overrideKind || kind, subtitle: overridePrompt || prompt, seconds: dur }]); setMsg('Generación recibida de tu servidor de inferencia.'); }
+    } catch (e: any) { setErr(e.message); }
+  };
+  const makeVoice = async () => {
+    if (!current) return;
+    const text = current.subtitle || current.name;
+    const blob = await api.ttsBlob(text, undefined);
+    if (!blob) { setMsg('Kokoro no disponible: se usó la voz del navegador en su lugar (no se generó WAV).'); await speak(text); return; }
+    const url = URL.createObjectURL(blob);
+    setClips(clips.map((c, i) => i === sel ? { ...c, ttsUrl: url } : c));
+    setMsg(`Voz de Airi generada para «${current.name}» (pista A1).`);
+  };
+  const addMusic = (files: FileList | null) => {
+    const f = files?.[0]; if (!f || !current) return;
+    setClips(clips.map((c, i) => i === sel ? { ...c, musicUrl: URL.createObjectURL(f), musicName: f.name } : c));
+    setMsg(`Música asignada a «${current.name}»: ${f.name}`);
+  };
+  const applyFx = (key: string) => {
+    setFx(key);
+    if (current) setClips(clips.map((c, i) => i === sel ? { ...c, fxName: FX_PRESETS[key].label } : c));
+  };
+  const srt = () => {
+    let t = 0; const fmt = (s: number) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = Math.floor(s % 60), ms = Math.round((s - Math.floor(s)) * 1000); const p = (n: number, l = 2) => String(n).padStart(l, '0'); return `${p(h)}:${p(m)}:${p(ss)},${p(ms, 3)}`; };
+    return clips.map((c, i) => `${i + 1}\n${fmt(t)} --> ${fmt((t += c.seconds || 5))}\n${c.subtitle || c.name}\n`).join('\n');
+  };
+  const downloadEdited = async () => {
+    if (!current || current.kind !== 'image') return;
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = current.url; });
+    const scale = upscale ? 2 : 1;
+    const crop = stab / 200; // estabilización = recorte central (zoom) exportado
+    const sw = img.naturalWidth * (1 - crop), sh = img.naturalHeight * (1 - crop);
+    const cv = document.createElement('canvas'); cv.width = Math.round(sw * scale); cv.height = Math.round(sh * scale);
+    const ctx = cv.getContext('2d')!; ctx.filter = `brightness(${filter.b}%) contrast(${filter.c}%) saturate(${filter.s}%) ${preset.css.replace(/drop-shadow\([^)]*\)/g, '')}`;
+    ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, 0, 0, cv.width, cv.height);
+    cv.toBlob((b) => b && saveBlob(b, `editada-${current.name.replace(/\.[^.]+$/, '')}.png`), 'image/png');
+  };
+  const zipAll = async () => {
+    const zip = new JSZip();
+    for (const c of clips) {
+      try { zip.file(c.name, await (await fetch(c.url)).blob()); } catch { /* URL remota sin CORS */ }
+      if (c.ttsUrl) { try { zip.file(`voz-${c.name}.wav`, await (await fetch(c.ttsUrl)).blob()); } catch { /* noop */ } }
+      if (c.musicUrl) { try { zip.file(`musica-${c.musicName || c.name}`, await (await fetch(c.musicUrl)).blob()); } catch { /* noop */ } }
+    }
+    zip.file('subtitulos.srt', srt());
+    zip.file('README_EDICION.txt', `MY_IA · Paquete multimedia\nEfecto: ${preset.label}\nUpscale exportación: ${upscale ? '2x (canvas)' : 'no'}\nEstabilización/recorte: ${stab}%\nTransición vista previa: ${transition}\nNota: el render final a MP4 con upscale/estabilización de vídeo requiere el proveedor de vídeo (LTX) o un editor externo; este ZIP lleva los assets, subtítulos y audios reales.`);
+    saveBlob(await zip.generateAsync({ type: 'blob' }), 'MY_IA_media.zip');
+  };
+  const visibleClips = clips.filter((c) => c.name.toLowerCase().includes(search.toLowerCase()));
+  const trackRow = (label: string, blocks: { clip: Clip; text: string; color: string }[]) => (
+    <div className="trackrow"><span>{label}</span><div className="tracklane">
+      {blocks.length === 0 ? <span style={{ padding: '6px 10px' }}>—</span> : blocks.map((b) => (
+        <div key={b.clip.id + label} className={`block ${clips[sel]?.id === b.clip.id ? 'sel' : ''}`} style={{ width: `${((b.clip.seconds || 5) / totalSec) * 100}%`, background: b.color }} onClick={() => setSel(clips.indexOf(b.clip))} title={b.clip.name}>{b.text}</div>
+      ))}
+    </div></div>
+  );
+
+  return (
+    <div>
+      <div className="panel">
+        <h2>🎬 Editor y Reproductor Multimedia AI · Sesión 2</h2>
+        {err ? <div className="err">{err}</div> : null}{msg ? <div className="notice">{msg}</div> : null}
+        <div className="mediagrid">
+          <div>
+            <div className="tooltabs">
+              {[['medios', '📁 Medios'], ['ai', '✨ AI Tools'], ['fx', '🎚️ Efectos'], ['texto', 'T Texto'], ['audio', '🎵 Audio'], ['trans', 'Transiciones']].map(([k, l]) => (
+                <button key={k} type="button" className={tab === k ? '' : 'ghost'} onClick={() => setTab(k)}>{l}</button>
+              ))}
+            </div>
+            {tab === 'medios' && <>
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="🔎 Buscar recursos…" />
+              {visibleClips.length === 0 ? <p className="meta">Sin clips. Importa imágenes/vídeos abajo.</p> : (
+                <div className="cards" style={{ gridTemplateColumns: '1fr', marginTop: 8 }}>{visibleClips.map((c) => { const i = clips.indexOf(c); return (
+                  <div key={c.id} className={`card ${i === sel ? 'on' : ''}`} onClick={() => setSel(i)} style={{ cursor: 'pointer', padding: 8 }}>
+                    <b>{c.name}</b><div className="meta">{c.kind === 'video' ? 'Vídeo' : 'Imagen'} · {c.seconds}s{c.fxName ? ` · ${c.fxName}` : ''}</div>
+                    {c.kind === 'image' ? <img src={c.url} alt="" style={{ width: '100%', height: 72, objectFit: 'cover', borderRadius: 8, marginTop: 4 }} /> : null}
+                  </div>); })}
+                </div>)}
+            </>}
+            {tab === 'ai' && <div>
+              <label className="switchrow"><input type="checkbox" checked={upscale} onChange={(e) => setUpscale(e.target.checked)} /> Upscaling 2× al exportar imagen (canvas)</label>
+              <label className="switchrow"><input type="checkbox" disabled /> Motion Tracking — requiere proveedor de visión (no activo)</label>
+              <label>Estabilización / recorte al exportar — {stab}%</label><input type="range" min={0} max={40} value={stab} onChange={(e) => setStab(Number(e.target.value))} />
+              <label className="switchrow"><input type="checkbox" disabled /> Suavizado de fotogramas — requiere proveedor de vídeo</label>
+              <button type="button" style={{ marginTop: 8 }} onClick={() => void generate(current ? `Versión mejorada de: ${current.subtitle || current.name}, alta calidad, iluminación cinematográfica` : prompt, current?.kind)}>✨ Mejorar con AI</button>
+              <p className="hint">«Mejorar con AI» genera una variante con tu proveedor FLUX/LTX si hay clave en .env; si no, queda needs-provider.</p>
+            </div>}
+            {tab === 'fx' && <div>
+              {Object.entries(FX_PRESETS).map(([k, v]) => (
+                <button key={k} type="button" className={fx === k ? '' : 'ghost'} style={{ display: 'block', width: '100%', marginBottom: 6, textAlign: 'left' }} onClick={() => applyFx(k)}>{v.label}{v.rate ? ' · 0,5×' : ''}</button>
+              ))}
+              <p className="hint">El efecto se ve en la vista previa y se aplica al exportar imagen. «Cámara lenta» cambia la velocidad del reproductor de vídeo (0,5×).</p>
+            </div>}
+            {tab === 'texto' && current && <div>
+              <label>Subtítulo del clip seleccionado</label>
+              <input value={current.subtitle} onChange={(e) => setClips(clips.map((c, i) => i === sel ? { ...c, subtitle: e.target.value } : c))} placeholder="Subtítulo…" />
+              <p className="hint">Aparece en la pista T1 y en subtitulos.srt con la duración del clip.</p>
+            </div>}
+            {tab === 'audio' && <div>
+              <button type="button" onClick={() => void makeVoice()}>🎙️ Voz de Airi para este clip (Kokoro)</button>
+              <label style={{ marginTop: 10 }}>Música para este clip</label>
+              <input type="file" accept="audio/*" onChange={(e) => addMusic(e.target.files)} />
+              <label>Volumen del reproductor — {volume}%</label><input type="range" min={0} max={100} value={volume} onChange={(e) => setVolume(Number(e.target.value))} />
+              {current?.ttsUrl ? <audio src={current.ttsUrl} controls style={{ width: '100%', marginTop: 8 }} /> : null}
+            </div>}
+            {tab === 'trans' && <div>
+              <label>Transición al cambiar de clip (vista previa)</label>
+              <select value={transition} onChange={(e) => setTransition(e.target.value)}><option value="fade">Fundido</option><option value="zoom">Zoom suave</option><option value="none">Corte directo</option></select>
+              <p className="hint">Efecto de previsualización; el render final a MP4 lo hace el proveedor de vídeo.</p>
+            </div>}
+          </div>
+
+          <div>
+            <div className="row" style={{ marginBottom: 8 }}>
+              <b style={{ flex: '0 0 auto' }}>Vista previa {current?.kind === 'video' ? '· Vídeo (controles reales)' : current ? '· Imagen' : ''}</b><span style={{ flex: 1 }} />
+              <select value={aspect} onChange={(e) => setAspect(e.target.value)} style={{ flex: '0 0 110px' }}>{['1:1', '16:9', '9:16', '4:3'].map((a) => <option key={a}>{a}</option>)}</select>
+              <button type="button" className="mini ghost" onClick={() => setBeforeAfter((v) => !v)}>{beforeAfter ? 'Después' : 'Antes / Después'}</button>
+            </div>
+            <div className="media-stage" style={{ aspectRatio: aspect.replace(':', ' / ') }}>
+              {!current ? <p style={{ color: 'var(--muted)' }}>Importa o genera un archivo para previsualizarlo aquí.</p>
+                : current.kind === 'image'
+                  ? <img key={current.id} src={current.url} alt={current.name} className={transition === 'fade' ? 'fadein' : ''} style={{ filter: cssFilter, transform: transition === 'zoom' ? 'scale(1.03)' : undefined }} />
+                  : <video key={current.id} ref={videoRef} src={current.url} controls playsInline className={transition === 'fade' ? 'fadein' : ''} style={{ filter: preset.css || undefined }} />}
+            </div>
+            <h3>Generar con IA (FLUX / LTX vía tu proveedor en .env)</h3>
+            <div className="row">
+              <input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={kind === 'image' ? 'Describe la imagen… (FLUX.1-schnell)' : 'Describe el clip… (LTX-2.3)'} />
+              <select value={kind} onChange={(e) => setKind(e.target.value as any)} style={{ flex: '0 0 130px' }}><option value="image">Imagen</option><option value="video">Vídeo</option></select>
+              {kind === 'video' ? <><label style={{ flex: '0 0 auto', margin: 0 }}>6/8/10 s</label><select value={dur} onChange={(e) => setDur(Number(e.target.value))} style={{ flex: '0 0 90px' }}>{[6, 8, 10].map((n) => <option key={n} value={n}>{n} s</option>)}</select></> : null}
+              <button type="button" onClick={() => void generate()}>Generar</button>
+            </div>
+            <label style={{ marginTop: 10 }}>Importar imagen / vídeo</label>
+            <input type="file" accept="image/*,video/*" multiple onChange={(e) => void addFiles(e.target.files)} />
+            <p className="hint">Sin clave de proveedor (`FAL_KEY` u otro en .env) la generación queda «needs-provider». El editor (filtros, voz, subtítulos, ZIP) funciona ya con tus archivos.</p>
+          </div>
+
+          <div>
+            <h3 style={{ marginTop: 2 }}>Propiedades</h3>
+            {current ? <div className="kv"><dt>Clip</dt><dd>{current.name}</dd><dt>Tipo</dt><dd>{current.kind}</dd><dt>Efecto</dt><dd>{current.fxName || preset.label}</dd><dt>Upscale</dt><dd>{upscale ? '2× exportación' : 'No'}</dd><dt>Recorte</dt><dd>{stab}%</dd></div> : <p className="meta">Selecciona un clip.</p>}
+            {current?.kind === 'image' && <>
+              <label>Brillo {filter.b}%</label><input type="range" min={40} max={170} value={filter.b} onChange={(e) => setFilter({ ...filter, b: Number(e.target.value) })} />
+              <label>Contraste {filter.c}%</label><input type="range" min={40} max={200} value={filter.c} onChange={(e) => setFilter({ ...filter, c: Number(e.target.value) })} />
+              <label>Saturación {filter.s}%</label><input type="range" min={0} max={250} value={filter.s} onChange={(e) => setFilter({ ...filter, s: Number(e.target.value) })} />
+              <div className="row" style={{ marginTop: 10 }}><button type="button" onClick={() => void downloadEdited()}>⬇ Exportar imagen</button><button type="button" className="ghost" onClick={() => { setFilter({ b: 100, c: 100, s: 100 }); applyFx('none'); }}>Restablecer</button></div>
+            </>}
+            <p className="hint">Upscale 2× y estabilización por recorte se aplican de verdad en la exportación PNG (canvas). Motion Tracking/Suavizado quedan desactivados hasta tener proveedor de visión/vídeo.</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="panel" style={{ marginTop: 14 }}>
+        <h2>🎞️ Línea de tiempo</h2>
+        {clips.length === 0 ? <p>Sin clips todavía.</p> : <>
+          {trackRow('T1 · Text/Subtítulos', clips.map((c) => ({ clip: c, text: `T ${c.subtitle || c.name}`, color: '#155e75' })))}
+          {trackRow('FX · AI Effects', clips.map((c) => ({ clip: c, text: c.fxName || 'Sin efecto', color: '#7c2d52' })))}
+          {trackRow('V2 · Vídeo AI Overlay', clips.filter((c) => c.kind === 'image').map((c) => ({ clip: c, text: c.name, color: '#334155' })))}
+          {trackRow('V1 · Vídeo Base', clips.filter((c) => c.kind === 'video').map((c) => ({ clip: c, text: c.name, color: '#1d4ed8' })))}
+          {trackRow('A1 · Audio AI Voice', clips.filter((c) => c.ttsUrl).map((c) => ({ clip: c, text: `Voz Airi: ${c.subtitle || c.name}`, color: '#065f46' })))}
+          {trackRow('A2 · Audio Música', clips.filter((c) => c.musicUrl).map((c) => ({ clip: c, text: c.musicName || 'Música', color: '#14532d' })))}
+          <h3>Editar clips</h3>
+          {clips.map((c, i) => (
+            <div className="row" key={c.id} style={{ marginBottom: 8, alignItems: 'center' }}>
+              <b style={{ flex: '0 0 170px' }}>{String(i + 1).padStart(2, '0')}. {c.name}</b>
+              <input value={c.subtitle} placeholder="Subtítulo de este clip…" onChange={(e) => setClips(clips.map((x, j) => j === i ? { ...x, subtitle: e.target.value } : x))} />
+              <input type="number" min={1} max={600} value={c.seconds} style={{ flex: '0 0 80px' }} onChange={(e) => setClips(clips.map((x, j) => j === i ? { ...x, seconds: Number(e.target.value) } : x))} title="Duración (s) para el .srt" />
+              <button type="button" className="mini ghost" disabled={i === 0} onClick={() => { const a = [...clips]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; setClips(a); setSel(i - 1); }}>↑</button>
+              <button type="button" className="mini danger" onClick={() => { setClips(clips.filter((_, j) => j !== i)); setSel(Math.max(0, sel - 1)); }}>Quitar</button>
+            </div>))}
+          <div className="row" style={{ marginTop: 10 }}>
+            <button type="button" onClick={() => saveBlob(new Blob([srt()], { type: 'text/plain' }), 'subtitulos.srt')}>⬇ subtitulos.srt</button>
+            <button type="button" onClick={() => void zipAll()}>⬇ Descargar Vídeo/Imagen (ZIP)</button>
+          </div>
+        </>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- SESIÓN 3 · Electricidad (plano por piezas PCB) ---------------- */
+type Comp = { name: string; type: string; detail: string; notes: string };
+function mulberry(seed: number) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function blueprintSVG(title: string, comps: Comp[], view?: { x: number; y: number; w: number; h: number }, opts: { style?: string; cut?: boolean; bridges?: boolean; layer?: string } = {}) {
+  const W = 1400, H = 900, pcb = opts.style === 'pcb';
+  const layer = opts.layer || 'all';
+  const traces: string[] = [];
+  if (pcb) {
+    const rnd = mulberry(title.length * 977 + comps.length * 131);
+    for (let i = 0; i < 90; i++) {
+      let x = Math.round(rnd() * W / 35) * 35, y = Math.round(rnd() * H / 35) * 35;
+      let d = `M ${x} ${y}`; const segs = 2 + Math.floor(rnd() * 4);
+      for (let s = 0; s < segs; s++) { if (rnd() > 0.5) x += Math.round((rnd() - 0.5) * 420 / 35) * 35; else y += Math.round((rnd() - 0.5) * 260 / 35) * 35; d += ` L ${x} ${y}`; }
+      traces.push(`<path d="${d}" stroke="#c9a227" stroke-width="5" fill="none" opacity="0.85"/><circle cx="${x}" cy="${y}" r="7" fill="#e5c158"/>`);
+    }
+    for (const [hx, hy] of [[60, 60], [W - 60, 60], [60, H - 60], [W - 60, H - 60]] as const) traces.push(`<circle cx="${hx}" cy="${hy}" r="26" fill="none" stroke="#e5c158" stroke-width="9"/>`);
+  }
+  const items = comps.map((c, i) => {
+    const perRow = 3; const col = i % perRow, row = Math.floor(i / perRow);
+    const x = 70 + col * 430, y = 140 + row * 190;
+    const fill = pcb ? '#04331c' : '#0b2f66', stroke = pcb ? '#2f9e63' : '#22d3ee';
+    const showBox = layer !== 'texto';
+    const showText = layer !== 'circuito';
+    return `<g>
+${showBox ? `<rect x="${x}" y="${y}" width="380" height="150" rx="14" fill="${fill}" stroke="${stroke}" stroke-width="3"/>` : ''}
+${opts.bridges !== false && i > 0 ? `<path d="M ${x - 50} ${y + 75} H ${x}" stroke="#f472b6" stroke-width="4" fill="none"/><circle cx="${x - 50}" cy="${y + 75}" r="7" fill="#f472b6"/>` : ''}
+${showBox ? `<circle cx="${x + 380}" cy="${y + 75}" r="7" fill="${pcb ? '#e5c158' : '#22d3ee'}"/>` : ''}
+${showText ? `<text x="${x + 18}" y="${y + 36}" fill="#7dd3fc" font-family="monospace" font-size="15">[T${Math.floor(i / perRow) + 1}-${(i % perRow) + 1}] PIEZA ${String(i + 1).padStart(2, '0')} · ${esc(c.type.toUpperCase())}</text>
+<text x="${x + 18}" y="${y + 74}" fill="#ffffff" font-family="sans-serif" font-size="24" font-weight="bold">${esc(c.name)}</text>
+<text x="${x + 18}" y="${y + 106}" fill="#bae6fd" font-family="sans-serif" font-size="17">${esc(c.detail)}</text>
+<text x="${x + 18}" y="${y + 132}" fill="#93c5fd" font-family="sans-serif" font-size="14">${esc(c.notes)}</text>` : ''}
+</g>`;
+  }).join('\n');
+  const grid: string[] = [];
+  const gc = pcb ? '#0a4a28' : '#123a75';
+  for (let x = 0; x <= W; x += 70) grid.push(`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="${gc}"/>`);
+  for (let y = 0; y <= H; y += 70) grid.push(`<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="${gc}"/>`);
+  const vb = view ? `${view.x} ${view.y} ${view.w} ${view.h}` : `0 0 ${W} ${H}`;
+  const cutRect = opts.cut && view ? `<rect x="${view.x + 14}" y="${view.y + 14}" width="${view.w - 28}" height="${view.h - 28}" fill="none" stroke="#f472b6" stroke-width="5" stroke-dasharray="18 10"/>` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="${pcb ? '#05331a' : '#06245c'}"/>${grid.join('')}${layer !== 'texto' ? traces.join('') : ''}
+<text x="48" y="66" fill="#ffffff" font-family="sans-serif" font-size="38" font-weight="bold">MY_IA · ${esc(title)}</text>
+<text x="48" y="100" fill="#7dd3fc" font-family="sans-serif" font-size="18">${pcb ? 'Plano PCB por piezas — pistas de cobre · diseño por software, NO validado físicamente.' : 'Plano por piezas numeradas — diseño por software, NO validado físicamente.'}</text>
+${items}${cutRect}
+<text x="48" y="${H - 24}" fill="#93c5fd" font-family="sans-serif" font-size="15">Uniones rosas = continuidad entre piezas. Imprime cada pieza y únelas por la cuadrícula marcada.</text></svg>`;
+}
+async function svgToPng(svg: string, scale = 2): Promise<Blob> {
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+  const img = new Image();
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+  const cv = document.createElement('canvas'); cv.width = img.naturalWidth * scale; cv.height = img.naturalHeight * scale;
+  cv.getContext('2d')!.drawImage(img, 0, 0, cv.width, cv.height);
+  URL.revokeObjectURL(url);
+  return await new Promise((res) => cv.toBlob((b) => res(b!), 'image/png'));
+}
+function dxfPieces(title: string, cols: number, rows: number, tileMm: number) {
+  const L: string[] = ['0', 'SECTION', '2', 'ENTITIES'];
+  const line = (x1: number, y1: number, x2: number, y2: number) => L.push('0', 'LINE', '8', 'CUT', '10', String(x1), '20', String(y1), '30', '0', '11', String(x2), '21', String(y2), '31', '0');
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const x = c * tileMm, y = (rows - 1 - r) * tileMm;
+    line(x, y, x + tileMm, y); line(x + tileMm, y, x + tileMm, y + tileMm); line(x + tileMm, y + tileMm, x, y + tileMm); line(x, y + tileMm, x, y);
+    L.push('0', 'TEXT', '8', 'LABEL', '10', String(x + 4), '20', String(y + 6), '30', '0', '40', '8', '1', `PLANO ${String(r * cols + c + 1).padStart(2, '0')} ${title}`);
+  }
+  L.push('0', 'ENDSEC', '0', 'EOF');
+  return L.join('\n');
+}
+
+export function SessionElectrical({ onTask }: { onTask: () => void }) {
+  const [title, setTitle] = useState('Invento eléctrico');
+  const [cols, setCols] = useState(3); const [rows, setRows] = useState(3);
+  const [tileMm, setTileMm] = useState(100);
+  const [style, setStyle] = useState<'pcb' | 'tech'>('pcb');
+  const [cut, setCut] = useState(true);
+  const [bridges, setBridges] = useState(true);
+  const [layer, setLayer] = useState('all');
+  const [imported, setImported] = useState<{ url: string; file: File } | null>(null);
+  const [comps, setComps] = useState<Comp[]>([
+    { name: 'Fuente de alimentación', type: 'fuente', detail: '12 V CC (valor del usuario)', notes: 'Verificar polaridad + / −' },
+    { name: 'Resistencia limitadora', type: 'resistencia', detail: 'Valor a calcular (Ω)', notes: 'P = V · I' },
+    { name: 'LED indicador', type: 'salida', detail: '2,0 V típ. (según fabricante)', notes: 'Ánodo al + tras la resistencia' },
+    { name: 'Interruptor', type: 'control', detail: 'SPST', notes: 'Corriente máx. según placa' },
+  ]);
+  const [calcIn, setCalcIn] = useState({ voltage: '', current: '', resistance: '' });
+  const [calcOut, setCalcOut] = useState<any>(null); const [err, setErr] = useState('');
+  const [selTile, setSelTile] = useState(0); const [zoom, setZoom] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const calcRef = useRef<HTMLDivElement>(null);
+
+  const tiles = useMemo(() => {
+    const W = 1400, H = 900, out: { n: number; col: number; row: number; view: { x: number; y: number; w: number; h: number } }[] = [];
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) out.push({ n: out.length + 1, col: c, row: r, view: { x: (c * W) / cols, y: (r * H) / rows, w: W / cols, h: H / rows } });
+    return out;
+  }, [cols, rows]);
+  const svgOpts = { style, cut, bridges, layer };
+  const fullSvg = useMemo(() => blueprintSVG(title, comps, undefined, svgOpts), [title, comps, style, cut, bridges, layer]);
+
+  const doCalc = async (scroll = false) => {
+    setErr('');
+    if (scroll) calcRef.current?.scrollIntoView({ behavior: 'smooth' });
+    try { setCalcOut(await api.electricalCalc({ voltage: calcIn.voltage === '' ? undefined : Number(calcIn.voltage), current: calcIn.current === '' ? undefined : Number(calcIn.current), resistance: calcIn.resistance === '' ? undefined : Number(calcIn.resistance) })); onTask(); }
+    catch (e: any) { setCalcOut(null); setErr(e.message); }
+  };
+  const exportZip = async () => {
+    setBusy(true);
+    try {
+      const zip = new JSZip();
+      zip.file('plano-completo.svg', fullSvg);
+      zip.file('plano-completo.png', await svgToPng(fullSvg, 2));
+      for (const t of tiles) {
+        const svg = blueprintSVG(title, comps, t.view, svgOpts);
+        zip.file(`plano-${String(t.n).padStart(2, '0')}.svg`, svg);
+        zip.file(`plano-${String(t.n).padStart(2, '0')}.png`, await svgToPng(svg, 2));
+      }
+      zip.file('piezas-cnc.dxf', dxfPieces(title, cols, rows, tileMm));
+      if (imported) zip.file(`importado-${imported.file.name}`, imported.file);
+      const csv = 'Pieza;Componente;Tipo;Detalle;Notas\n' + comps.map((c, i) => `${String(i + 1).padStart(2, '0')};${c.name};${c.type};${c.detail};${c.notes}`).join('\n');
+      zip.file('lista-materiales.csv', csv);
+      zip.file('memoria-tecnica.md', `# ${title}\n\nGenerado por MY_IA (Sesión Electricidad). Estilo: ${style}. Cuadrícula: ${cols}x${rows} (${cols * rows} piezas). Pieza: ${tileMm} mm (escala 1:1 en DXF).\n\n## Cálculo\n${calcOut ? Object.entries(calcOut).filter(([k]) => !['formulas', 'warnings'].includes(k)).map(([k, v]) => `- ${k}: ${v as any}`).join('\n') : 'Sin cálculo: introduce al menos dos valores (V, A u Ω). MY_IA no inventa valores.'}\n\n## Fórmulas\nP = V · I · V = I · R · I = V / R · R = V / I\n\n## Seguridad\n- Diseño generado por software: NO validado físicamente.\n- Verifica calibre de cables, protecciones y puesta a tierra.\n- No conectes a red eléctrica sin personal cualificado.\n\n## Componentes\n${comps.map((c, i) => `${i + 1}. ${c.name} — ${c.detail} (${c.notes})`).join('\n')}`);
+      saveBlob(await zip.generateAsync({ type: 'blob' }), `${title.replace(/[^a-z0-9]+/gi, '_')}-plano.zip`);
+      onTask();
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <div className="panel">
+      <h2>⚡ Electricidad | Generador de Planos y Piezas</h2>
+      <div className="row" style={{ margin: '8px 0' }}>
+        <span className="pill">{calcIn.voltage ? `Tensión: ${calcIn.voltage} V` : 'Tensión: — (tuya)'}</span>
+        <span className="pill">{calcOut ? `Potencia: ${calcOut.power_W} W` : 'Potencia: —'}</span>
+        <span className="pill ok">✓ Corte: Mosaico {cols}×{rows} / {cols * rows} piezas</span>
+        <span className="pill">Escala 1:1 · pieza {tileMm} mm</span>
+      </div>
+      <p>Numerado, en cuadrícula y unible en PowerPoint/impresión. Seguridad primero: sin tus valores reales no hay cálculo, y ningún plano de MY_IA está validado físicamente.</p>
+      {err ? <div className="err">{err}</div> : null}
+      <div className="elecgrid">
+        <div>
+          <div className="grid2">
+            <div>
+              <label>Título del invento</label><input value={title} onChange={(e) => setTitle(e.target.value)} />
+              <label>Configurar grid (columnas × filas)</label>
+              <div className="row"><select value={cols} onChange={(e) => setCols(Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n} columnas</option>)}</select>
+                <select value={rows} onChange={(e) => setRows(Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n} filas</option>)}</select></div>
+              <label>Escala 1:1 · tamaño de pieza (mm, para CNC)</label>
+              <input type="number" min={10} max={2000} value={tileMm} onChange={(e) => setTileMm(Math.max(10, Number(e.target.value) || 100))} />
+              <label>Estilo de plano</label>
+              <div className="chips"><button type="button" className={`chip ${style === 'pcb' ? 'on' : ''}`} onClick={() => setStyle('pcb')}>PCB · pistas de cobre</button><button type="button" className={`chip ${style === 'tech' ? 'on' : ''}`} onClick={() => setStyle('tech')}>Plano técnico</button></div>
+              <label>Importar plano / esquema (imagen o SVG)</label>
+              <input type="file" accept="image/*,.svg" onChange={(e) => { const f = e.target.files?.[0]; if (f) setImported({ url: URL.createObjectURL(f), file: f }); }} />
+              {imported ? <p className="hint">Importado: {imported.file.name} — se corta en la cuadrícula y viaja en el ZIP.</p> : null}
+            </div>
+            <div ref={calcRef}>
+              <h3 style={{ marginTop: 4 }}>Voltaje / Potencia (sin inventar valores)</h3>
+              <div className="row">
+                <div><label>Tensión V</label><input inputMode="decimal" value={calcIn.voltage} onChange={(e) => setCalcIn({ ...calcIn, voltage: e.target.value })} placeholder="ej. 12" /></div>
+                <div><label>Corriente A</label><input inputMode="decimal" value={calcIn.current} onChange={(e) => setCalcIn({ ...calcIn, current: e.target.value })} placeholder="ej. 0.5" /></div>
+                <div><label>Resistencia Ω</label><input inputMode="decimal" value={calcIn.resistance} onChange={(e) => setCalcIn({ ...calcIn, resistance: e.target.value })} placeholder="ej. 24" /></div>
+              </div>
+              <button type="button" style={{ marginTop: 10 }} onClick={() => void doCalc()}>Simular carga / Calcular (P = V · I)</button>
+              {calcOut ? <pre>{JSON.stringify(calcOut, null, 2)}</pre> : <p className="hint">Introduce al menos dos valores. Verás fórmulas, unidades y supuestos.</p>}
+            </div>
+          </div>
+          <h3>Componentes (piezas del plano)</h3>
+          {comps.map((c, i) => (
+            <div className="card" key={i} style={{ marginBottom: 8 }}>
+              <b>Pieza {String(i + 1).padStart(2, '0')}</b>
+              <div className="row"><input value={c.name} onChange={(e) => setComps(comps.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} placeholder="Nombre" />
+                <select value={c.type} style={{ flex: '0 0 150px' }} onChange={(e) => setComps(comps.map((x, j) => j === i ? { ...x, type: e.target.value } : x))}>{['fuente', 'resistencia', 'motor', 'sensor', 'control', 'salida', 'proteccion', 'cableado'].map((t) => <option key={t}>{t}</option>)}</select></div>
+              <div className="row"><input value={c.detail} onChange={(e) => setComps(comps.map((x, j) => j === i ? { ...x, detail: e.target.value } : x))} placeholder="Detalle/valores (del usuario)" />
+                <input value={c.notes} onChange={(e) => setComps(comps.map((x, j) => j === i ? { ...x, notes: e.target.value } : x))} placeholder="Notas / conexión" /></div>
+              <button type="button" className="mini danger" style={{ marginTop: 6 }} onClick={() => setComps(comps.filter((_, j) => j !== i))}>Quitar pieza</button>
+            </div>
+          ))}
+          <button type="button" className="ghost" onClick={() => setComps([...comps, { name: 'Nuevo componente', type: 'sensor', detail: '', notes: '' }])}>+ Añadir pieza</button>
+        </div>
+        <div className="elec-tools">
+          <button type="button" onClick={() => void doCalc(true)}>⚡ Voltaje/<br />Potencia</button>
+          <button type="button" className="ghost" onClick={() => { setCols(3); setRows(5); }}>🧩 Dividir Piezas<br />(3×5)</button>
+          <button type="button" className={cut ? '' : 'ghost'} onClick={() => setCut((v) => !v)}>✂️ Líneas de Corte</button>
+          <button type="button" className={bridges ? '' : 'ghost'} onClick={() => setBridges((v) => !v)}>🔗 Puentes/<br />Cableado</button>
+          <button type="button" className={layer !== 'all' ? '' : 'ghost'} onClick={() => setLayer(layer === 'all' ? 'circuito' : layer === 'circuito' ? 'texto' : 'all')}>👁 Vista 3D/<br />Capas: {layer === 'all' ? 'Todas' : layer === 'circuito' ? 'Circuito' : 'Texto'}</button>
+        </div>
+      </div>
+
+      <h3>Capa 1: {style === 'pcb' ? 'Líneas de Circuito (PCB)' : 'Plano técnico'} · {cols * rows} cuadraditos separados — pulsa uno para ampliar</h3>
+      <div className="blueprint-grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+        {tiles.map((t, i) => (
+          <div key={t.n} className={`tile card ${i === selTile ? 'on' : ''}`} onClick={() => setSelTile(i)}>
+            <b>Plano {String(t.n).padStart(2, '0')}</b>
+            {imported ? <div className="tileimg" style={{ backgroundImage: `url(${imported.url})`, backgroundSize: `${cols * 100}% ${rows * 100}%`, backgroundPosition: `${cols > 1 ? (t.col / (cols - 1)) * 100 : 50}% ${rows > 1 ? (t.row / (rows - 1)) * 100 : 50}%` }} /> : <div dangerouslySetInnerHTML={{ __html: blueprintSVG(title, comps, t.view, svgOpts) }} />}
+          </div>))}
+      </div>
+      <h3>Vista ampliada · Plano {String((selTile ?? 0) + 1).padStart(2, '0')} (zoom {zoom.toFixed(1)}×)</h3>
+      <input type="range" min={1} max={3} step={0.1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ width: 220 }} aria-label="Zoom del plano" />
+      <div className="zoomwrap"><div style={{ width: `${zoom * 100}%`, minWidth: 320 }} dangerouslySetInnerHTML={{ __html: tiles[selTile] ? blueprintSVG(title, comps, tiles[selTile].view, svgOpts) : fullSvg }} /></div>
+      {!imported && <><h3>Plano completo</h3><div className="zoomwrap"><div dangerouslySetInnerHTML={{ __html: fullSvg }} /></div></>}
+      {imported && <><h3>Plano importado completo (con cuadrícula {cols}×{rows})</h3><div className="zoomwrap" style={{ position: 'relative' }}><img src={imported.url} alt="Plano importado" style={{ width: '100%', display: 'block' }} /><div style={{ position: 'absolute', inset: 0, backgroundImage: `linear-gradient(to right, rgba(244,114,182,.8) 2px, transparent 2px), linear-gradient(to bottom, rgba(244,114,182,.8) 2px, transparent 2px)`, backgroundSize: `${100 / cols}% ${100 / rows}%` }} /></div></>}
+      <div className="row" style={{ marginTop: 12 }}>
+        <button type="button" disabled={busy} onClick={() => void exportZip()}>{busy ? 'Generando…' : '⬇ Descargar Planos y Piezas (ZIP)'}</button>
+        <button type="button" className="ghost" onClick={() => saveBlob(new Blob([dxfPieces(title, cols, rows, tileMm)], { type: 'application/dxf' }), 'piezas-cnc.dxf')}>✂️ Generar Piezas CNC (.dxf)</button>
+        {!imported ? <button type="button" className="ghost" onClick={async () => saveBlob(await svgToPng(fullSvg, 2), 'plano-completo.png')}>⬇ Plano completo PNG</button> : null}
+      </div>
+      <div className="warn">⚠️ Seguridad: este plano es un diseño por software, no una validación física. Antes de montar: verifica protecciones (fusible/magnetotérmico), calibre de cables, polaridad y puesta a tierra. Nada de 230 V sin cualificación y sin energía durante el montaje.</div>
+    </div>
+  );
+}
+
+/* ---------------- SESIÓN 4 · Inyectar código (drivers reales) ---------------- */
+export function SessionInject({ onTask }: { onTask: () => void }) {
+  const [tools, setTools] = useState<any>(null);
+  const [log, setLog] = useState('[--:--:--] Pulsa «Redetectar Equipo» para inspeccionar herramientas y puertos COM reales.');
+  const [autoScroll, setAutoScroll] = useState(true);
+  const [compiling, setCompiling] = useState(false);
+  const [pingMs, setPingMs] = useState<number | null>(null);
+  const [voltage, setVoltage] = useState('no medido');
+  const [driverFiles, setDriverFiles] = useState<{ name: string; size: number; url: string }[]>([]);
+  const [board, setBoard] = useState('Arduino Uno');
+  const [title, setTitle] = useState('Mi invento');
+  const [sensorType, setSensorType] = useState('analógico');
+  const [ledPin, setLedPin] = useState('13'); const [sensorPin, setSensorPin] = useState('A0');
+  const [code, setCode] = useState('// Genera un sketch o escribe tu código aquí.\nvoid setup() {}\nvoid loop() {}\n');
+  const [serialStatus, setSerialStatus] = useState('Web Serial: sin conectar');
+  const serialRef = useRef<any>(null);
+  const logRef = useRef<HTMLDivElement>(null);
+  const bridge = (window as any).myiaBridge;
+
+  const logLine = (msg: string) => { const t = new Date().toTimeString().slice(0, 8); setLog((l) => (l ? l + '\n' : '') + `[${t}] ${msg}`); };
+  useEffect(() => { if (autoScroll && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, [log, autoScroll]);
+
+  const detect = async (first = false) => {
+    if (!first) logLine('>> Redetectando equipo y herramientas…');
+    try {
+      const t = bridge?.detectTools ? await bridge.detectTools() : await api.tools();
+      setTools(t);
+      logLine(`>> Herramientas: Unity ${t.unity?.available ? 'detectado' : 'NO'} · Blender ${t.blender?.available ? t.blender.version || 'detectado' : 'NO'} · VS ${t.visualStudio?.available ? 'sí' : 'NO'} · PlatformIO ${t.platformio?.available ? 'sí' : 'NO'} · arduino-cli ${t.arduinoCli?.available ? 'sí' : 'NO'}`);
+      logLine(`>> Puertos COM: ${t.comPorts?.length ? t.comPorts.join(' | ') : 'ninguno detectado'}`);
+    } catch (e: any) { logLine(`Error detectando: ${e.message}`); }
+  };
+  useEffect(() => { void detect(true); /* eslint-disable-next-line */ }, []);
+
+  const testConnection = async () => {
+    const t0 = performance.now();
+    try { await api.health(); const ms = Math.round(performance.now() - t0); setPingMs(ms); logLine(`>> PING OK — backend local respondió en ${ms} ms`); }
+    catch (e: any) { setPingMs(null); logLine(`>> PING sin respuesta del backend: ${e.message}`); }
+  };
+
+  const generate = async () => {
+    try { const r = await api.arduino({ board, title, ledPin, sensorPin, sensorType }); setCode(r.content); logLine(`Sketch generado: ${r.filename} · Placa ${board} — confirma voltaje (Uno 5V · ESP32 3.3V) antes de conectar.`); onTask(); }
+    catch (e: any) { logLine(e.message); }
+  };
+
+  const connectSerial = async () => {
+    const nav: any = navigator;
+    if (!nav.serial) { setSerialStatus('Web Serial no disponible en este navegador (usa Chrome/Edge o la app de escritorio).'); logLine('Web Serial no disponible en este navegador.'); return; }
+    try {
+      const port = await nav.serial.requestPort();
+      await port.open({ baudRate: 115200 });
+      serialRef.current = port;
+      setSerialStatus('Web Serial conectado a 115200 baudios. Leyendo…');
+      logLine('>> CONEXIÓN ESTABLECIDA — puerto serie (115200 bps). Monitoreando…');
+      const reader = port.readable.getReader();
+      (async () => {
+        const dec = new TextDecoder(); let buf = '';
+        for (;;) {
+          const { value, done } = await reader.read(); if (done) break;
+          buf += dec.decode(value, { stream: true });
+          if (buf.includes('\n')) {
+            const line = buf.trim(); buf = '';
+            const m = line.match(/(\d+[.,]\d+)\s*V\b/);
+            if (m) setVoltage(m[1].replace(',', '.') + ' V (del equipo)');
+            logLine('[device] ' + line);
+          }
+        }
+      })().catch(() => setSerialStatus('Lectura serial terminada.'));
+    } catch (e: any) { setSerialStatus(`Web Serial: ${e.message}`); logLine(`Web Serial: ${e.message}`); }
+  };
+
+  const compile = async () => {
+    if (!bridge?.compile) { logLine('Compilar desde aquí requiere el puente de escritorio (Electron) con PlatformIO/arduino-cli instalados. En la web: usa «pio run» en tu carpeta del proyecto tras generarlo. Nada se carga a una placa sin confirmación.'); return; }
+    setCompiling(true); logLine('>> Compilando vía puente local (se pedirá confirmación)…');
+    try { const r = await bridge.compile({ board, code }); logLine(String(r.output || JSON.stringify(r)).slice(0, 3000)); }
+    catch (e: any) { logLine(`Compilación: ${e.message}`); }
+    finally { setCompiling(false); }
+  };
+
+  const loadDrivers = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const news = Array.from(files).map((f) => ({ name: f.name, size: f.size, url: URL.createObjectURL(f) }));
+    setDriverFiles((d) => [...d, ...news]);
+    news.forEach((f) => logLine(`Driver/firmware cargado (pendiente de verificar firma y destino): ${f.name} (${Math.round(f.size / 1024)} KB)`));
+    try { await api.upload(files); logLine('Archivos guardados también en Proyectos\\_uploads vía backend.'); } catch { /* quedan en sesión */ }
+  };
+  const driverZip = async () => {
+    const zip = new JSZip();
+    zip.file('sketch.ino', code);
+    zip.file('herramientas.json', JSON.stringify(tools || { nota: 'sin detectar todavía' }, null, 2));
+    zip.file('README_DRIVERS.txt', `MY_IA · Paquete de Inyección\nPlaca: ${board}\nVoltaje a confirmar: ${/esp/i.test(board) ? 'ESP32 = 3.3 V' : 'Arduino = 5 V (Uno/Nano)'}\n\n1) Verifica origen y firma de cada driver/firmware antes de instalar.\n2) Haz respaldo del firmware actual si la placa lo permite.\n3) Compila con PlatformIO (pio run) o arduino-cli compile --fqbn <tu placa>.\n4) Carga SOLO tras confirmar modelo, voltaje y puerto COM.\n\nArchivos .BIN/Driver adjuntos: ${driverFiles.map((f) => f.name).join(', ') || '(ninguno)'}\nHerramientas detectadas: ${tools ? `Unity(${tools.unity?.available}) Blender(${tools.blender?.available}) PlatformIO(${tools.platformio?.available}) arduino-cli(${tools.arduinoCli?.available}) COMs:${(tools.comPorts || []).join(',')}` : 'sin detectar'}`);
+    for (const f of driverFiles) { try { zip.file(f.name, await (await fetch(f.url)).blob()); } catch { /* noop */ } }
+    saveBlob(await zip.generateAsync({ type: 'blob' }), 'MY_IA_paquete_drivers.zip');
+    logLine('Paquete de drivers descargado (.zip con sketch, herramientas.json, drivers cargados y README).');
+  };
+
+  const modules: { name: string; state: string; ok: boolean }[] = tools ? [
+    { name: 'Unity 6 (editor)', state: tools.unity?.available ? 'Detectado' : 'No detectado', ok: !!tools.unity?.available },
+    { name: 'Blender 5.3', state: tools.blender?.available ? `Detectado ${tools.blender.version || ''}` : 'No detectado', ok: !!tools.blender?.available },
+    { name: 'Visual Studio', state: tools.visualStudio?.available ? 'Detectado' : 'No detectado', ok: !!tools.visualStudio?.available },
+    { name: 'PlatformIO (pio)', state: tools.platformio?.available ? 'Instalado' : 'Pendiente — no instalado', ok: !!tools.platformio?.available },
+    { name: 'arduino-cli', state: tools.arduinoCli?.available ? 'Instalado' : 'Pendiente — no instalado', ok: !!tools.arduinoCli?.available },
+  ] : [];
+  const readyCount = modules.filter((m) => m.ok).length + driverFiles.length;
+  const com0 = tools?.comPorts?.[0];
+
+  return (
+    <div>
+      <div className="panel">
+        <div className="row" style={{ alignItems: 'center' }}>
+          <h2 style={{ margin: 0, flex: '1 1 auto' }}>‹/› Inyectar Código | Conexión de equipo e instalación de drivers</h2>
+          <button type="button" className="ghost" onClick={() => void detect()}>↻ Redetectar Equipo</button>
+          <button type="button" className="ghost" onClick={() => void testConnection()}>🔍 Probar Conexión</button>
+        </div>
+        <div className="statusrow">
+          <span className={`pill ${bridge ? 'ok' : 'warn'}`}>● {bridge ? 'PUENTE LOCAL ACTIVO' : 'PUENTE: solo escritorio'}</span>
+          <span className="pill">{pingMs !== null ? `● Backend: ${pingMs} ms` : '● Ping: sin medir'}</span>
+          <span className="pill">⎇ Puerto: {com0 || '—'}</span>
+          <span className="pill">⚡ Voltaje USB: {voltage}</span>
+          <span className="pill">{serialStatus}</span>
+        </div>
+        <div className="injectgrid">
+          <div>
+            <svg className="chip-illus" viewBox="0 0 520 220" role="img" aria-label="Chip y enlace USB (ilustración)">
+              <rect x="185" y="70" width="150" height="110" rx="14" fill="#08263f" stroke="#22d3ee" strokeWidth="3" />
+              <rect x="225" y="100" width="70" height="55" rx="8" fill="#0a2e55" stroke="#34d399" strokeWidth="2" />
+              {[205, 225, 245, 265, 285, 305].map((x) => <line key={`t${x}`} x1={x} y1="70" x2={x} y2="42" stroke="#22d3ee" strokeWidth="3" />)}
+              {[205, 225, 245, 265, 285, 305].map((x) => <line key={`td${x}`} x1={x} y1="180" x2={x} y2="208" stroke="#22d3ee" strokeWidth="3" />)}
+              <path d="M185 125 H70 L30 170" stroke="#34d399" strokeWidth="3" fill="none" /><circle cx="30" cy="170" r="7" fill="#34d399" />
+              <path d="M335 125 H450 L490 85" stroke="#34d399" strokeWidth="3" fill="none" /><circle cx="490" cy="85" r="7" fill="#34d399" />
+              <circle cx="120" cy="70" r="6" fill="#22d3ee" /><circle cx="400" cy="165" r="6" fill="#22d3ee" /><circle cx="150" cy="190" r="5" fill="#f472b6" />
+              <text x="260" y="28" fill="#8fb3cc" fontFamily="monospace" fontSize="13" textAnchor="middle">{com0 ? `LINK ESTABLECIDO — ${com0}` : 'SIN CONEXIÓN DETECTADA'}</text>
+            </svg>
+            <div className="card" style={{ marginTop: 10 }}>
+              <b>Módulos y drivers</b>
+              {modules.length === 0 ? <p className="meta">Detectando…</p> : modules.map((m) => (
+                <div key={m.name} style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '7px 0' }}>
+                  <span>{m.ok ? '☑' : '☐'}</span><span style={{ flex: 1 }}>{m.name}</span>
+                  <span className={`pill ${m.ok ? 'ok' : 'warn'}`}>{m.state}</span>
+                </div>))}
+              {driverFiles.map((f, i) => (
+                <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '7px 0' }}>
+                  <span>☐</span><span style={{ flex: 1 }}>{f.name} ({Math.round(f.size / 1024)} KB)</span><span className="pill warn">Pendiente de verificar</span>
+                </div>))}
+              {compiling ? <div style={{ marginTop: 8 }}><div className="progressline"><i style={{ width: '65%' }} /></div><span className="meta">Compilando vía puente… (sin cargar nada a la placa)</span></div> : null}
+              <p className="meta" style={{ marginTop: 8 }}>Módulos listos: {readyCount} · Drivers verificados: 0 (MY_IA no firma drivers; verifica origen/firma tú antes de instalar)</p>
+            </div>
+          </div>
+          <div>
+            <b>Terminal de consola — Inyección de código / Log de drivers</b>
+            <div className="log" ref={logRef} style={{ height: 280, marginTop: 8 }}>{log}</div>
+            <div className="row" style={{ marginTop: 8 }}>
+              <button type="button" className="mini ghost" onClick={() => setLog('')}>🗑 Clear Log</button>
+              <label className="switchrow" style={{ flex: '0 0 auto' }}><input type="checkbox" checked={autoScroll} onChange={(e) => setAutoScroll(e.target.checked)} /> Auto-scroll</label>
+              <span style={{ flex: 1 }} />
+              <button type="button" className="mini ghost" onClick={async () => { try { await navigator.clipboard.writeText(log); logLine('Log copiado al portapapeles.'); } catch { logLine('No se pudo copiar (permiso del navegador).'); } }}>⧉ Copiar Log</button>
+            </div>
+            {bridge ? <div className="row" style={{ marginTop: 8 }}>
+              <button type="button" className="ghost" onClick={async () => { const r = await bridge.launchTool('unity'); logLine(JSON.stringify(r)); }}>Abrir Unity (confirmación)</button>
+              <button type="button" className="ghost" onClick={async () => { const r = await bridge.launchTool('blender'); logLine(JSON.stringify(r)); }}>Abrir Blender (confirmación)</button>
+              <button type="button" className="ghost" onClick={() => void connectSerial()}>Conectar Web Serial</button>
+            </div> : <div className="row" style={{ marginTop: 8 }}><button type="button" className="ghost" onClick={() => void connectSerial()}>Conectar Web Serial (Chrome/Edge)</button><p className="hint" style={{ flex: '1 1 200px' }}>En la app instalada el puente puede lanzar Unity/Blender tras tu confirmación, listar COM y compilar. Nunca se carga firmware sin confirmar modelo, voltaje y respaldo cuando sea posible.</p></div>}
+          </div>
+        </div>
+        <div className="row" style={{ marginTop: 12 }}>
+          <label style={{ flex: '1 1 220px', textTransform: 'none', letterSpacing: 0 }}>📁 Cargar archivo .BIN / Driver
+            <input type="file" multiple accept=".bin,.hex,.zip,.ino,.txt,.elf" onChange={(e) => void loadDrivers(e.target.files)} /></label>
+          <button type="button" disabled={compiling} onClick={() => void compile()}>⚡ Inyectar Código / Flashear (compilar con confirmación)</button>
+          <button type="button" className="ghost" onClick={() => void driverZip()}>⬇ Descargar Paquete de Drivers (.ZIP)</button>
+        </div>
+        <p className="hint">«Flashear» compila con el puente de escritorio; la carga física a la placa se hace tras verificar puerto/modelo/voltaje en la herramienta (PlatformIO/arduino-cli), nunca de forma automática sin confirmación. Los datos de voltaje se muestran solo si el equipo los envía por serie.</p>
+      </div>
+
+      <div className="panel" style={{ marginTop: 14 }}>
+        <h2>⌨️ Generador de código (Arduino / ESP32)</h2>
+        <div className="grid2">
+          <div><label>Placa</label><select value={board} onChange={(e) => setBoard(e.target.value)}><option>Arduino Uno</option><option>Arduino Nano</option><option>ESP32</option><option>ESP8266</option><option>Microcontrolador genérico</option></select>
+            <label>Título</label><input value={title} onChange={(e) => setTitle(e.target.value)} /></div>
+          <div><label>Sensor / entrada</label><select value={sensorType} onChange={(e) => setSensorType(e.target.value)}><option>analógico</option><option>digital</option><option>temperatura (DHT)</option><option>distancia (HC-SR04)</option><option>movimiento (PIR)</option></select>
+            <div className="row"><div><label>Pin LED</label><input value={ledPin} onChange={(e) => setLedPin(e.target.value)} /></div><div><label>Pin sensor</label><input value={sensorPin} onChange={(e) => setSensorPin(e.target.value)} /></div></div></div>
+        </div>
+        <div className="row" style={{ marginTop: 10 }}>
+          <button type="button" onClick={() => void generate()}>Generar sketch</button>
+          <button type="button" className="ghost" onClick={() => saveBlob(new Blob([code], { type: 'text/plain' }), `${title.replace(/[^a-z0-9]+/gi, '_') || 'sketch'}.ino`)}>⬇ Descargar .ino</button>
+        </div>
+        <label>Editor</label>
+        <textarea value={code} onChange={(e) => setCode(e.target.value)} rows={16} spellCheck={false} style={{ fontFamily: 'Consolas, monospace', fontSize: 13 }} />
+        <div className="warn">⚠️ Antes de programar: confirma modelo y voltaje (Uno 5 V, ESP32 3,3 V). No instales drivers sin verificar origen/firma. Haz respaldo del firmware anterior cuando la placa lo permita. Los datos de voltaje/temperatura mostrados proceden del dispositivo real, nunca se inventan.</div>
+      </div>
+    </div>
+  );
+}

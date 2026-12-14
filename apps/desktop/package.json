@@ -1,0 +1,38 @@
+{
+  "name": "@myia/desktop",
+  "private": true,
+  "version": "1.4.0",
+  "description": "MY_IA — Escritorio Windows x64 (puente local, sin modelos de IA)",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "build:api": "esbuild ../../services/api/src/server.mjs --bundle --platform=node --format=cjs --outfile=build-resources/server.cjs --external:electron",
+    "build:installer": "npm run build:api && npm exec --yes --package electron-builder@25.1.8 -- electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "34.5.8",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.25.0"
+  },
+  "build": {
+    "appId": "com.myia.desktop",
+    "productName": "MY_IA",
+    "electronVersion": "34.5.8",
+    "asar": true,
+    "directories": { "output": "../../Setup" },
+    "files": ["main.cjs", "preload.cjs", "bridge.cjs", "package.json"],
+    "extraResources": [
+      { "from": "../web/dist", "to": "web-dist", "filter": ["**/*"] },
+      { "from": "build-resources/server.cjs", "to": "server.cjs" }
+    ],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "signAndEditExecutable": false },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MY_IA",
+      "artifactName": "MY_IA_Setup.${ext}"
+    }
+  }
+}

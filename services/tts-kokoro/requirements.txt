@@ -1,0 +1,5 @@
+# Vía scripts/enable-kokoro.ps1 (uv + Python 3.12 aislado). NO usar con Python 3.15 del sistema.
+kokoro-onnx>=0.6
+soundfile
+fastapi
+uvicorn[standard]

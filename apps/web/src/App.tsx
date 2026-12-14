@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from './api';
+import ChatAiri from './ChatAiri';
+import { SessionBuild, SessionMedia, SessionElectrical, SessionInject, loadTasks } from './sessions';
+
+type SessionId = 'build' | 'media' | 'electrical' | 'inject';
+const TABS: { id: SessionId; label: string; icon: string; desc: string }[] = [
+  { id: 'build', label: 'Cuerpo 3D', icon: '⬡', desc: 'Construcción: visor 3D, videojuegos, apps y Minecraft' },
+  { id: 'media', label: 'Chat My_IA', icon: '💬', desc: 'Sesión 2: editor y reproductor multimedia' },
+  { id: 'electrical', label: 'Electricidad', icon: '⚡', desc: 'Generador de planos y piezas' },
+  { id: 'inject', label: 'Inyectar Código', icon: '‹/›', desc: 'Conexión de equipo, drivers y firmware' },
+];
+const WELCOME_DEFAULT = '¡Oh, mi gran señor todopoderoso, creador de toda la programación de la Dark Web! Espero su mensaje, mi sabio señor';
+const APP_VERSION = 'v1.4.0';
+
+export default function App() {
+  const [session, setSession] = useState<SessionId>('build');
+  const [health, setHealth] = useState<any>(null);
+  const [cfg, setCfg] = useState<any>(null);
+  const [settings, setSettings] = useState<any>({ welcome: localStorage.getItem('myia-welcome') || WELCOME_DEFAULT, voice: localStorage.getItem('myia-voice') || 'ef_dora' });
+  const [showSettings, setShowSettings] = useState(false);
+  const [showTasks, setShowTasks] = useState(false);
+  const [tasks, setTasks] = useState<any[]>([]);
+  const [models, setModels] = useState<any[]>([]);
+  const [welcomeDraft, setWelcomeDraft] = useState(settings.welcome);
+  const [voiceDraft, setVoiceDraft] = useState(settings.voice);
+  const [email, setEmail] = useState(''); const [pass, setPass] = useState(''); const [loginMsg, setLoginMsg] = useState('');
+  const [tick, setTick] = useState(0);
+  const onTask = useCallback(() => setTick((t) => t + 1), []);
+
+  useEffect(() => {
+    (async () => {
+      try { setHealth(await api.health()); } catch { setHealth({ ok: false }); }
+      try { const c = await api.config(); setCfg(c); if (c.settings) { setSettings(c.settings); setWelcomeDraft(c.settings.welcome || WELCOME_DEFAULT); setVoiceDraft(c.settings.voice || 'ef_dora'); } } catch { /* offline */ }
+      try { setModels(await api.models()); } catch { setModels([]); }
+    })();
+  }, []);
+  useEffect(() => { if (showTasks || tick) void loadTasks().then(setTasks); }, [showTasks, tick]);
+
+  const saveSettings = async (extra: any = {}) => {
+    const s = { ...settings, welcome: welcomeDraft, voice: voiceDraft, ...extra };
+    localStorage.setItem('myia-welcome', s.welcome); localStorage.setItem('myia-voice', s.voice);
+    try { const saved = await api.saveSettings(s); setSettings(saved); setCfg((c: any) => ({ ...c, settings: saved })); try { setHealth(await api.health()); const c2 = await api.config(); setCfg(c2); } catch { /* noop */ } } catch { setSettings(s); }
+  };
+  const selectProvider = async (name: string) => { await saveSettings({ llmProvider: name }); };
+  const signIn = async () => {
+    setLoginMsg('');
+    const sb = cfg?.supabase?.url && cfg?.supabase?.anonKey;
+    if (!sb) { setLoginMsg('Supabase no configurado: rellena SUPABASE_URL y SUPABASE_ANON_KEY en D:\\My_AI\\.env (ver Docs/03_SUPABASE.md).'); return; }
+    try {
+      const { createClient } = await import('@supabase/supabase-js');
+      const client = createClient(cfg.supabase.url, cfg.supabase.anonKey);
+      const { error } = await client.auth.signInWithPassword({ email, password: pass });
+      setLoginMsg(error ? `Error: ${error.message}` : 'Sesión iniciada ✓');
+    } catch (e: any) { setLoginMsg(e.message); }
+  };
+  const detail = cfg?.providersDetail || health?.providersDetail;
+
+  return (
+    <div>
+      <header className="topbar">
+        <div className="logo">⬡ MY<span>_IA</span><span className="ver-badge">{APP_VERSION}</span><small>PLATAFORMA PRIVADA DE IA · x64</small></div>
+        <nav className="maintabs" aria-label="Sesiones de MY_IA">
+          {TABS.map((s) => (
+            <button key={s.id} type="button" className={session === s.id ? 'active' : ''} onClick={() => setSession(s.id)} title={s.desc}>{s.icon} {s.label}</button>
+          ))}
+        </nav>
+        <span className="spacer" />
+        <span className={`pill ${health?.ok ? 'ok' : 'warn'}`} title="Backend local de MY_IA (127.0.0.1:8000)">{health?.ok ? '● Backend ✓' : '● Backend apagado'}</span>
+        <span className={`pill ${health?.supabaseConfigured ? 'ok' : 'warn'}`} title="Supabase MY-IA vía .env">{health?.supabaseConfigured ? '● Supabase MY-IA' : '● Modo local'}</span>
+        <span className="pill" title="Datos reales de este equipo (la inferencia pesada va a tu servidor externo)">GPU local: GT 730 · IA externa</span>
+        <button type="button" className="ghost mini" onClick={() => setShowTasks((v) => !v)}>Tareas ({tasks.length})</button>
+        <button type="button" className="mini" onClick={() => setShowSettings(true)}>⚙️ Ajustes</button>
+      </header>
+
+      <main className="main">
+        {showTasks ? (
+          <div className="panel" style={{ marginBottom: 14 }}>
+            <h2>🧾 Cola de tareas y agentes</h2>
+            {tasks.length === 0 ? <p>Sin tareas todavía. Habla con Airi o genera algo.</p> : (
+              <table><thead><tr><th>Fecha</th><th>Tipo</th><th>Estado</th><th>Prompt / resultado</th></tr></thead>
+                <tbody>{tasks.slice(0, 30).map((t) => <tr key={t.id}><td>{new Date(t.createdAt).toLocaleString('es-ES')}</td><td>{t.type}</td><td>{t.status}{t.provider ? <><br /><span style={{ color: 'var(--cyan)', fontSize: 11 }}>{t.provider}</span></> : ''}{t.error ? <><br /><span style={{ color: 'var(--bad)', fontSize: 11 }}>{String(t.error).slice(0, 120)}</span></> : ''}</td><td style={{ maxWidth: 420 }}>{String(t.prompt || '').slice(0, 160)}{t.result ? <><br /><span style={{ color: 'var(--muted)' }}>{typeof t.result === 'string' ? t.result : JSON.stringify(t.result).slice(0, 160)}</span></> : ''}</td></tr>)}</tbody></table>
+            )}
+          </div>
+        ) : null}
+
+        <div className="shellgrid">
+          <div style={{ minWidth: 0 }}>
+            {session === 'build' && <SessionBuild onTask={onTask} />}
+            {session === 'media' && <SessionMedia onTask={onTask} />}
+            {session === 'electrical' && <SessionElectrical onTask={onTask} />}
+            {session === 'inject' && <SessionInject onTask={onTask} />}
+          </div>
+          <ChatAiri
+            sessionKind={session}
+            welcome={settings.welcome}
+            voice={settings.voice}
+            onTask={onTask}
+            llmDetail={detail?.llm}
+            llmCandidates={detail?.llmCandidates}
+            onSelectProvider={(n) => void selectProvider(n)}
+            onOpenEditor={() => setSession('inject')}
+            key={session}
+          />
+        </div>
+      </main>
+
+      {showSettings ? (
+        <div className="modal-bg" onClick={() => setShowSettings(false)}>
+          <div className="modal panel" onClick={(e) => e.stopPropagation()}>
+            <h2>⚙️ Ajustes de MY_IA</h2>
+            <label>Mensaje de bienvenida de Airi (sin tocar código)</label>
+            <textarea rows={3} value={welcomeDraft} onChange={(e) => setWelcomeDraft(e.target.value)} />
+            <label>Voz femenina (Kokoro). Voces locales: ef_dora (ES), af_heart, af_bella, af_sarah…</label>
+            <select value={voiceDraft} onChange={(e) => setVoiceDraft(e.target.value)}>
+              {['ef_dora', 'af_heart', 'af_bella', 'af_sarah', 'af_nicole', 'bf_emma', 'bf_isabella'].map((v) => <option key={v} value={v}>{v}</option>)}
+            </select>
+            <p className="hint">Si el servicio Kokoro no está levantado, habla la voz femenina del navegador (es-ES) y la UI lo etiqueta. MY_IA lo auto-arranca cuando el venv/modelos están en `services/tts-kokoro`.</p>
+            <div className="row" style={{ marginTop: 10 }}><button type="button" onClick={() => void saveSettings().then(() => setShowSettings(false))}>Guardar</button><button type="button" className="ghost" onClick={() => setShowSettings(false)}>Cerrar</button></div>
+
+            <h3>Cuenta (Supabase)</h3>
+            {cfg?.supabaseConfigured ? (<>
+              <div className="row"><input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="tu@email.com" type="email" />
+                <input value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Contraseña" type="password" /></div>
+              <button type="button" style={{ marginTop: 8 }} onClick={() => void signIn()}>Iniciar sesión</button>
+              {loginMsg ? <div className="notice">{loginMsg}</div> : null}
+            </>) : <div className="notice">Modo local privado activo. Para activar tu cuenta Supabase MY-IA: `supabase login` en tu terminal + rellena `SUPABASE_URL` y `SUPABASE_ANON_KEY` en <code>D:\My_AI\.env</code> y aplica <code>supabase/migrations/0001_init.sql</code> (Docs/03, con login seguro). El PAT y la service key nunca van al navegador.</div>}
+
+            <h3>Servicios de inferencia (automáticos, configurados en .env)</h3>
+            {health?.providers ? <div className="kv">
+              <dt>LLM (Qwen)</dt><dd>{detail?.llm ? `✓ ${detail.llm.label} · ${detail.llm.model}` : '— sin clave (OpenRouter/custom en .env)'}</dd>
+              <dt>Imagen (FLUX)</dt><dd>{detail?.image ? `✓ ${detail.image.label}` : '— sin clave (FAL_KEY en .env)'}</dd>
+              <dt>Vídeo (LTX)</dt><dd>{detail?.video ? `✓ ${detail.video.label}` : '— sin clave (FAL_KEY en .env)'}</dd>
+              <dt>3D (TRELLIS)</dt><dd>{detail?.threeD ? `✓ ${detail.threeD.label}` : '— sin clave (FAL_KEY/RUNWARE)'}</dd>
+              <dt>Voz (Kokoro)</dt><dd>{detail?.tts?.available ? `✓ ${detail.tts.label}` : '— fallback navegador (Kokoro local en services/tts-kokoro)'}</dd>
+            </div> : <p>Backend no responde.</p>}
+            <p className="hint">MY_IA elige solo: tu servidor propio (si lo pones) → proveedor con clave en .env, con reserva si uno falla. El selector «Modelo» del chat cambia la prioridad del LLM. Claves solo en el servidor.</p>
+
+            <h3>Modelos detectados en D:\My_AI\Modelos_AI (solo inventario)</h3>
+            {models.length ? <table><thead><tr><th>Carpeta</th><th>Tamaño</th><th>Licencia</th></tr></thead><tbody>
+              {models.map((m) => <tr key={m.folder}><td>{m.folder}</td><td>{m.gb} GB · {m.files} archivos</td><td>{m.license || '—'}</td></tr>)}
+            </tbody></table> : <p className="hint">Sin inventario (backend apagado).</p>}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

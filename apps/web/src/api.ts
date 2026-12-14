@@ -1,0 +1,66 @@
+const BASE = (import.meta as any).env?.VITE_API_URL || '';
+
+async function json<T = any>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(`${BASE}${path}`, { headers: { 'Content-Type': 'application/json' }, ...init });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((data as any)?.error || `HTTP ${r.status}`);
+  return data as T;
+}
+async function blob(path: string, body: any): Promise<Blob> {
+  const r = await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || `HTTP ${r.status}`); }
+  return r.blob();
+}
+export function saveBlob(b: Blob, name: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(b); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+export const api = {
+  base: BASE,
+  health: () => json('/api/health'),
+  config: () => json('/api/config'),
+  settings: () => json('/api/settings'),
+  saveSettings: (s: any) => json('/api/settings', { method: 'PUT', body: JSON.stringify(s) }),
+  chat: (message: string, sessionKind: string, conversationId?: string) => json('/api/chat', { method: 'POST', body: JSON.stringify({ message, sessionKind, conversationId }) }),
+  conversation: (id: string) => json(`/api/conversations/${id}`),
+  tasks: () => json('/api/tasks'),
+  createTask: (t: any) => json('/api/tasks', { method: 'POST', body: JSON.stringify(t) }),
+  projects: () => json('/api/projects'),
+  createProject: (p: any) => json('/api/projects', { method: 'POST', body: JSON.stringify(p) }),
+  duplicateProject: (id: string) => json(`/api/projects/${id}/duplicate`, { method: 'POST', body: '{}' }),
+  deleteProject: (id: string) => json(`/api/projects/${id}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }), headers: { 'Content-Type': 'application/json' } }),
+  minecraft: (p: any) => blob('/api/generators/minecraft', p),
+  skeleton: (p: any) => blob('/api/generators/skeleton', p),
+  electricalCalc: (p: any) => json('/api/electrical/calc', { method: 'POST', body: JSON.stringify(p) }),
+  arduino: (p: any) => json('/api/generators/arduino', { method: 'POST', body: JSON.stringify(p) }),
+  mediaGenerate: (p: any) => json('/api/media/generate', { method: 'POST', body: JSON.stringify(p) }).catch(async (e: any) => {
+    const r = await fetch(`${BASE}/api/media/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 202) return d; // needs-provider es un estado válido, no un error de red
+    throw new Error(d.error || e.message);
+  }),
+  threeDGenerate: (p: any) => json('/api/three-d/generate', { method: 'POST', body: JSON.stringify(p) }),
+  tools: () => json('/api/tools/detect'),
+  models: () => json('/api/models/inventory'),
+  upload: async (files: FileList | File[], projectId = 'inbox') => {
+    const fd = new FormData(); fd.append('projectId', projectId);
+    const list: File[] = Array.isArray(files) ? (files as File[]) : Array.from(files as FileList);
+    list.forEach((f) => fd.append('files', f));
+    const r = await fetch(`${BASE}/api/files/upload`, { method: 'POST', body: fd });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    return d;
+  },
+  zipFiles: (files: string[]) => blob('/api/files/zip', { files }),
+  ttsBlob: async (text: string, voice?: string): Promise<Blob | null> => {
+    try {
+      const r = await fetch(`${BASE}/api/tts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice }) });
+      if (!r.ok) return null;
+      return await r.blob();
+    } catch { return null; }
+  },
+};
+declare global {
+  interface Window { myiaBridge?: any; }
+}

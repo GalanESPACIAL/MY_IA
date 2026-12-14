@@ -1,0 +1,42 @@
+# Secretos — nunca al repo
+.env
+.env.*
+!.env.example
+*token*
+*secret*
+
+# Modelos de IA locales (varios cientos de GB) — jamás al repo ni al instalador
+Modelos_AI/
+**/*.safetensors
+**/*.gguf
+**/*.pth
+**/*.ckpt
+
+# Cuerpo 3D de Airi (108 MB) — el original vive en Cuerpo_Del_Chat_Airi/ fuera de git
+**/*.glb
+apps/web/public/airi/
+
+# Datos de usuario en runtime
+Proyectos/
+services/api/data/
+apps/desktop/data/
+
+# Build / deps
+node_modules/
+dist/
+release/
+Setup/*.exe
+*.log
+.DS_Store
+Nueva carpeta*/
+Dosc/
+Cuerpo_Del_Chat_Airi/
+apps/desktop/build-resources/
+services/tts-kokoro/.venv/
+services/tts-kokoro/models/
+services/tts-kokoro/__pycache__/
+tools/
+Setup/win-unpacked/
+Setup/*.blockmap
+Setup/builder-debug.yml
+Setup/__uninstaller*

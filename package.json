@@ -1,0 +1,13 @@
+{
+  "name": "myia",
+  "private": true,
+  "version": "1.4.0",
+  "workspaces": ["apps/web", "apps/desktop", "services/api"],
+  "scripts": {
+    "dev:api": "npm --prefix services/api run dev",
+    "dev:web": "npm --prefix apps/web run dev",
+    "build:web": "npm --prefix apps/web run build",
+    "test": "node services/api/src/server.mjs --selftest 2>nul || node -e \"console.log('Arranca con npm run dev:api y prueba GET /api/health')\"",
+    "prepare:airi": "powershell -ExecutionPolicy Bypass -File scripts/prepare-airi.ps1"
+  }
+}

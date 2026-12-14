@@ -1,0 +1,17 @@
+{
+  "name": "@myia/api",
+  "private": true,
+  "version": "1.4.0",
+  "type": "module",
+  "main": "src/server.mjs",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "dev": "node --watch src/server.mjs"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "jszip": "^3.10.1",
+    "multer": "^2.0.1"
+  }
+}
