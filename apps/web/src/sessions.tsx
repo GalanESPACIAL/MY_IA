@@ -921,6 +921,7 @@ export function SessionModels({ onTask }: { onTask: () => void }) {
               <div className="meta">{s.fn}</div>
               <div className="meta" style={{ marginTop: 6 }}>
                 Proveedor: <b style={{ display: 'inline', color: 'var(--text)' }}>{s.providerLabel || 'sin configurar'}</b>{s.model ? <><br />Modelo: {s.model}</> : null}
+                <br />Ejecución: {s.execution_mode === 'local_cpu' ? 'Local (CPU de este PC)' : 'Externa (proveedor / GPU remota)'}
                 <br />Local en disco: {s.local ? `${s.local.folder} · ${s.local.gb} GB · ${s.local.license || '—'}` : 'no detectado'}
                 {s.lastTest ? <><br />Última prueba: {new Date(s.lastTest.at).toLocaleString('es-ES')}{s.lastTest.latencyMs != null ? ` · ${s.lastTest.latencyMs} ms` : ''}</> : null}
               </div>
