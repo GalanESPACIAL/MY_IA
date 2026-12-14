@@ -4,7 +4,10 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $dest = Join-Path $root 'apps\web\public\airi'
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
-Copy-Item (Join-Path $root 'Cuerpo_Del_Chat_Airi\model.glb') (Join-Path $dest 'model.glb') -Force
+$glbSrc = Join-Path $root 'Cuerpo_Del_Chat_Airi\model_ligero.glb'
+if (-not (Test-Path $glbSrc)) { $glbSrc = Join-Path $root 'Cuerpo_Del_Chat_Airi\model.glb' }
+Copy-Item $glbSrc (Join-Path $dest 'model.glb') -Force
+Write-Host "GLB usado: $glbSrc ($([math]::Round((Get-Item $glbSrc).Length/1MB,1)) MB)"
 Copy-Item (Join-Path $root 'Cuerpo_Del_Chat_Airi\jpeg.jpg') (Join-Path $dest 'poster.jpg') -Force
 # Poster optimizado para arranque rápido: 480px/JPEG85 en vez de 2,15 MB (el original no se toca).
 try {

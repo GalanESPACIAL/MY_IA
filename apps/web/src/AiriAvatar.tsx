@@ -20,10 +20,14 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
   stateRef.current = { ...stateRef.current, speaking, listening, mood };
 
   useEffect(() => {
+    let lastThrottle = 0;
     const onMove = (e: MouseEvent) => {
+      const now = Date.now();
+      if (now - lastThrottle < 100) return; // máx. 10 actualizaciones/s del seguimiento (suficiente y sin despertar la GPU sin parar)
+      lastThrottle = now;
       stateRef.current.mouseX = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
       stateRef.current.mouseY = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
-      (stateRef.current as any).lastMove = Date.now();
+      (stateRef.current as any).lastMove = now;
     };
     window.addEventListener('pointermove', onMove);
     return () => window.removeEventListener('pointermove', onMove);
@@ -37,6 +41,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
     if (!use3d || !mountRef.current) return;
     let disposed = false;
     let raf = 0;
+    let idleTimer: any = null;
     (async () => {
       // En el chat compacto se difiere la carga del GLB (108 MB) a un momento idle:
       // la app abre rápida con el retrato y el cuerpo 3D aparece unos segundos después.
@@ -54,7 +59,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         const el = mountRef.current;
         const w = el.clientWidth || 300, h = el.clientHeight || 380;
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
-        renderer.setSize(w, h); renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+        renderer.setSize(w, h); renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
         el.appendChild(renderer.domElement);
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 100);
@@ -111,15 +116,23 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         idle?.play?.();
         let greeted = false;
         const clock = new THREE.Clock();
+        let lastRenderMs = 0;
         const tick = () => {
           if (disposed) return;
-          raf = requestAnimationFrame(tick);
-          const dt = Math.min(0.05, clock.getDelta());
-          const t = clock.elapsedTime;
           const s = stateRef.current;
-          // Sin lag en reposo: si nadie se mueve, no habla y no rota solo, no se renderiza (pose congelada).
+          // Sin lag en reposo: tras 2 s sin actividad el bucle se DETIENE (rechequeo cada 500 ms, coste ~0)
+          // y al volver a mover el ratón / hablar / rotar se reanuda solo.
           const activeNow = s.speaking || apiRef.current.autoRotate || apiRef.current.moveMode || dragging || Date.now() - ((s as any).lastMove || 0) < 2000;
-          if (!activeNow || document.hidden) return;
+          if (!activeNow || document.hidden) {
+            idleTimer = setTimeout(() => { if (!disposed) raf = requestAnimationFrame(tick); }, 500);
+            return;
+          }
+          raf = requestAnimationFrame(tick);
+          const nowMs = performance.now();
+          if (nowMs - lastRenderMs < 50) return; // máx. ~20 fps: el movimiento sutil no necesita 60 (ahorra CPU/GPU)
+          lastRenderMs = nowMs;
+          const dt = Math.min(0.1, clock.getDelta());
+          const t = clock.elapsedTime;
           if (s.mood === 'greet' && !greeted) { greeted = true; playClip(['wave', 'greet', 'hello', 'saludar']); setTimeout(() => { greeted = false; }, 3500); }
           if (s.speaking) playClip(['talk', 'speaking', 'hablar']);
           mixer.update(dt);
@@ -142,7 +155,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         if (!disposed) setError(`No se pudo cargar el 3D (${e?.message || 'error'}). Se muestra el retrato.`);
       }
     })();
-    return () => { disposed = true; cancelAnimationFrame(raf); apiRef.current.ro?.disconnect(); apiRef.current.cleanupDrag?.(); if (mountRef.current) mountRef.current.innerHTML = ''; };
+    return () => { disposed = true; cancelAnimationFrame(raf); clearTimeout(idleTimer); apiRef.current.ro?.disconnect(); apiRef.current.cleanupDrag?.(); if (mountRef.current) mountRef.current.innerHTML = ''; };
   }, [use3d]);
 
   return (
