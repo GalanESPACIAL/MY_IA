@@ -18,7 +18,7 @@ cd D:\My_AI
 npm install
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1   # API :8000 + Web :5173
 ```
-O por separado: `npm run dev:api` y `npm run dev:web`. Prueba: `http://127.0.0.1:8000/api/health`.
+O por separado: `npm run dev:api` y `npm run dev:web`. Comprueba la salud con `scripts/smoke-test.ps1`.
 
 ## Instalador
 ```powershell

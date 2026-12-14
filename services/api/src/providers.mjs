@@ -7,7 +7,10 @@ import path from 'node:path';
 import { cfg, ROOT, store, modelInventory } from './lib.mjs';
 
 export function modelPrefs() { return store.settings()?.models || {}; }
-export function modelEnabled(id) { return modelPrefs()?.[id]?.enabled !== false; }
+export function modelEnabled(id) {
+  if (id === 'gemma') return modelPrefs()?.[id]?.enabled === true; // sin descargar: desactivado por defecto
+  return modelPrefs()?.[id]?.enabled !== false;
+}
 function saveModelPref(id, patch) {
   const s = store.settings() || {};
   s.models = { ...(s.models || {}), [id]: { ...(s.models?.[id] || {}), ...patch } };
@@ -196,12 +199,14 @@ export function ttsInfo() {
 
 /* ---------------- Panel de modelos: estados reales, prueba y activación ---------------- */
 export const MODEL_DEFS = [
+  { id: 'gemma', name: 'Gemma-4-E4B-it', icon: '💬', fn: 'Texto & Visión Multimodal (chat y razonamiento)', folderMatch: 'GEMMA' },
   { id: 'llm', name: 'Qwen3-Coder-Next', icon: '🧠', fn: 'Programación, razonamiento y desarrollo', folderMatch: 'Qwen' },
   { id: 'image', name: 'FLUX.1-schnell', icon: '🎨', fn: 'Generación y edición de imágenes', folderMatch: 'FLUX' },
   { id: 'video', name: 'LTX-2.3', icon: '🎬', fn: 'Generación de vídeo', folderMatch: 'LTX' },
   { id: 'threeD', name: 'TRELLIS.2-4B', icon: '⬡', fn: 'Generación y procesamiento de recursos 3D', folderMatch: 'TRELLIS' },
 ];
 function candidatesFor(id, includeDisabled = false) {
+  if (id === 'gemma') return []; // no descargado en Modelos_AI ni proveedor asignado: honestamente pendiente
   return id === 'llm' ? llmCandidates(includeDisabled) : id === 'image' ? imageCandidates(includeDisabled) : id === 'video' ? videoCandidates(includeDisabled) : threeDCandidates(includeDisabled);
 }
 export function modelStates() {

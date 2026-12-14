@@ -3,172 +3,170 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MY_IA — Vista previa</title>
-<meta name="description" content="MY_IA: plataforma privada de IA con Airi y 4 sesiones — construcción, multimedia, electricidad e inyección de código.">
+<title>MY_IA v1.4.0 | Control de Modelos IA Locales</title>
+<meta name="description" content="MY_IA · Panel web de control de modelos: activa o desactiva los modelos en tu PC (Setup) mediante canal seguro Supabase Realtime.">
 <style>
-:root{--bg:#050b1a;--panel:#0a1730;--panel2:#0d1f3f;--line:#1e3a5f;--cyan:#22d3ee;--blue:#2f6bff;--pink:#f472b6;--text:#e8f4ff;--muted:#8fb3cc;--ok:#34d399;--warn:#fbbf24}
-*{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:radial-gradient(1200px 700px at 80% -10%,#10305e 0%,var(--bg) 55%);color:var(--text);font-family:system-ui,'Segoe UI',Roboto,sans-serif}
-a{color:var(--cyan)}button{font:inherit;background:linear-gradient(90deg,var(--blue),#0891b2);color:#fff;border:1px solid #38bdf8;border-radius:10px;padding:10px 16px;cursor:pointer;font-weight:600}
-button:hover{filter:brightness(1.15)}button.ghost{background:transparent;border-color:var(--line);color:var(--muted)}
-.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
-.topbar{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(5,11,26,.88);backdrop-filter:blur(8px);z-index:10;flex-wrap:wrap}
-.logo{font-size:26px;font-weight:800;letter-spacing:.06em}.logo span{color:var(--cyan)}.logo small{display:block;font-size:10px;color:var(--muted);letter-spacing:.16em}
-.pill{font-size:12px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;color:var(--muted);background:#071224}
-.pill.ok{color:var(--ok);border-color:#065f46}.pill.warn{color:var(--warn);border-color:#92400e}
-.topbar .sp{flex:1}.topbar nav a{color:var(--muted);text-decoration:none;margin-left:16px;font-size:14px}.topbar nav a:hover{color:#fff}
-.hero{display:grid;grid-template-columns:1.15fr .85fr;gap:28px;align-items:center;padding:48px 0 30px}
-@media(max-width:900px){.hero{grid-template-columns:1fr}}
-.hero h1{font-size:52px;line-height:1.05;margin:.15em 0}.hero h1 span{background:linear-gradient(90deg,var(--cyan),var(--blue),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
-.lead{color:var(--muted);font-size:18px;line-height:1.6}
-.welcome{background:rgba(34,211,238,.08);border:1px solid rgba(34,211,238,.4);border-radius:14px;padding:14px 16px;font-size:16px;line-height:1.55;margin:18px 0}
-.airi-photo{width:100%;height:480px;object-fit:cover;object-position:top center;border-radius:20px;border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.5),0 0 40px rgba(34,211,238,.18);display:block}
-.panel{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:18px;margin:16px 0}
-.panel h2{margin:.1em 0 .4em}.panel p{color:var(--muted);line-height:1.6}
-.tabs{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
-.tabs button{background:transparent;border-color:var(--line);color:var(--muted)}.tabs button.active{background:linear-gradient(90deg,rgba(47,107,255,.35),rgba(34,211,238,.2));color:#fff;border-color:var(--cyan)}
-.mock{display:none}.mock.on{display:block}.mockgrid{display:grid;grid-template-columns:340px 1fr;gap:14px}
-@media(max-width:860px){.mockgrid{grid-template-columns:1fr}}
-.chat{background:#071224;border:1px solid var(--line);border-radius:14px;padding:12px}
-.bubble{border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.5;margin:8px 0;max-width:94%}
-.bubble.airi{background:rgba(34,211,238,.1);border:1px solid rgba(34,211,238,.35)}
-.bubble.user{background:rgba(47,107,255,.25);border:1px solid var(--line);margin-left:auto}
-.stage{background:#02060f;border:1px solid var(--line);border-radius:14px;padding:16px;min-height:230px}
-.field{height:38px;background:#071224;border:1px solid var(--line);border-radius:10px;margin:8px 0;color:var(--muted);display:flex;align-items:center;padding:0 12px;font-size:13px}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
-.card{border:1px solid var(--line);border-radius:14px;padding:14px;background:rgba(7,18,36,.65)}.card b{display:block;margin-bottom:6px}
-.meta{font-size:13px;color:var(--muted);line-height:1.55}
-.thumb{height:110px;border-radius:10px;margin-top:8px;border:1px solid var(--line)}
-.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.tiles svg{width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
-code,pre{font-family:Consolas,monospace}pre{background:#040b18;border:1px solid var(--line);border-radius:12px;padding:12px;overflow:auto;font-size:12.5px;color:#bae6fd}
-.kv{display:grid;grid-template-columns:170px 1fr;gap:6px 14px;font-size:14px}.kv dt{color:var(--muted)}.kv dd{margin:0}
-footer{color:var(--muted);font-size:13px;line-height:1.7;padding:30px 0 46px;border-top:1px solid var(--line);margin-top:26px}
-.badge{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:999px;padding:2px 8px;color:var(--muted);margin:2px}
+:root{--bg:#04141c;--panel:#07202b;--line:#0f6f63;--cyan:#19e3c2;--green:#00e68a;--green2:#00c853;--text:#e8fff8;--muted:#8fc7ba;--amber:#fbbf24}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1100px 650px at 75% -10%,#0a3a34 0%,var(--bg) 58%);color:var(--text);font-family:system-ui,'Segoe UI',Roboto,sans-serif}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:1220px;margin:0 auto;padding:0 22px}
+.topbar{display:flex;align-items:center;gap:16px;padding:14px 22px;border-bottom:1px solid #0d4a42;background:rgba(4,20,28,.9);flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;font-size:24px;font-weight:800}
+.logo .cube{color:var(--cyan);font-size:28px;text-shadow:0 0 14px var(--cyan)}
+.logo .ver{font-size:11px;border:1px solid var(--line);border-radius:7px;padding:2px 7px;color:var(--muted)}
+.pill{font-size:12.5px;padding:7px 13px;border:1px solid var(--line);border-radius:9px;color:var(--muted);background:rgba(7,32,43,.8);white-space:nowrap}
+.pill b{color:var(--green)} .pill.warn b{color:var(--amber)}
+.topbar .sp{flex:1}
+h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
+.sub{color:var(--muted);font-size:16px;margin:0 0 20px}
+.notice{display:none;border:1px solid #92400e;background:rgba(251,191,36,.1);color:#fde68a;border-radius:12px;padding:12px 16px;margin:14px 0;font-size:14px;line-height:1.55}
+.notice.on{display:block}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+@media(max-width:1000px){.grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:660px){.grid{grid-template-columns:1fr}}
+.card{background:linear-gradient(180deg,#082733,#041a23);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 0 0 1px rgba(25,227,194,.06),0 10px 34px rgba(0,0,0,.4)}
+.card.on{border-color:var(--cyan);box-shadow:0 0 18px rgba(25,227,194,.28)}
+.tag{display:inline-block;font-size:11.5px;border:1px solid var(--line);border-radius:8px;padding:3px 9px;color:var(--cyan);background:rgba(25,227,194,.07);margin-bottom:12px}
+.card h2{margin:0 0 8px;font-size:21px}
+.card p{color:var(--muted);font-size:14px;line-height:1.55;min-height:44px;margin:0 0 10px}
+.meta{font-size:12.5px;color:var(--muted);line-height:1.6;margin-bottom:14px}
+.meta b{color:var(--text)}
+.toggle{width:100%;border-radius:10px;padding:12px 16px;font-weight:800;letter-spacing:.05em;border:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;font-size:14px}
+.toggle.on{background:linear-gradient(90deg,var(--green),var(--green2));color:#02261a;border-color:var(--green);box-shadow:0 0 16px rgba(0,230,138,.4)}
+.toggle.off{background:rgba(8,39,51,.9);color:var(--muted)}
+.toggle .dot::before{content:"● "}.toggle.off .dot::before{content:"○ "}
+.toggle .act{font-size:12px;text-decoration:underline}
+.toggle:disabled{opacity:.55;cursor:wait}
+.footer{display:flex;gap:22px;flex-wrap:wrap;align-items:center;justify-content:center;color:var(--muted);font-size:13px;padding:26px 0 34px;border-top:1px solid #0d4a42;margin-top:26px}
+.footer button{background:none;border:none;color:var(--cyan);font-size:13px}
+.footer button:hover{text-decoration:underline}
+.config{border:1px solid var(--line);border-radius:14px;padding:16px;margin:6px 0 4px;background:rgba(7,32,43,.65);font-size:13.5px;color:var(--muted);line-height:1.6}
+.config code{color:var(--cyan)}
+.config input{background:#04141c;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:9px 11px;margin:4px 6px 4px 0}
+.config button{background:linear-gradient(90deg,var(--green),var(--green2));border:none;color:#02261a;font-weight:700;border-radius:9px;padding:9px 14px}
 </style>
 </head>
 <body>
 <header class="topbar">
-  <div class="logo">MY<span>_IA</span><small>PLATAFORMA PRIVADA DE IA</small></div>
-  <span class="pill ok">● Airi en las 4 sesiones</span>
-  <span class="pill warn">● Inferencia externa (tus modelos, fuera del instalador)</span>
+  <div class="logo"><span class="cube">⬡</span> My_AI <span class="ver">v1.4.0</span></div>
   <span class="sp"></span>
-  <nav><a href="#sesiones">Sesiones</a><a href="#modelos">Modelos</a><a href="#arquitectura">Arquitectura</a></nav>
+  <span class="pill warn" id="pillPuente">● Puente Local: <b>SIN CONECTAR</b> (relay)</span>
+  <span class="pill">🖥️ GPU: NVIDIA GeForce GT 730 | <b style="color:var(--cyan)">IA externa</b></span>
+  <span class="pill">⚡ Latencia: <b id="pillLatencia">—</b> | Enlace Web–Local: pendiente</span>
 </header>
 <main class="wrap">
-  <section class="hero">
-    <div>
-      <span class="badge">Windows 10/11 x64 · Web + Escritorio</span><span class="badge">Sin ChatGPT API</span><span class="badge">Supabase MY-IA</span>
-      <h1>My <span>IA</span>, tu taller privado de creación</h1>
-      <p class="lead">Videojuegos, aplicaciones, imágenes, vídeos, planos eléctricos e inventos con código para Arduino/ESP32 — coordinados por <b style="color:#fff">Airi</b> y sus agentes. Los modelos grandes corren en tu servidor de inferencia; la app instalada es ligera y se conecta a tus servicios.</p>
-      <div class="welcome">«¡Oh, mi gran señor todopoderoso, creador de toda la programación de la Dark Web! Espero su mensaje, mi sabio señor»<br><small style="color:var(--muted)">— Airi (mensaje editable en Ajustes, sin tocar código)</small></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <button type="button" onclick="hablarBienvenida()">🔊 Escuchar la bienvenida</button>
-        <button type="button" class="ghost" onclick="document.getElementById('sesiones').scrollIntoView({behavior:'smooth'})">Ver las 4 sesiones ↓</button>
-      </div>
-      <p class="meta" id="vozNota" style="margin-top:10px">Esta página es una vista previa estática. La app completa (web local + escritorio) se instala con MY_IA_Setup.exe.</p>
-    </div>
-    <div>
-      <img class="airi-photo" src="Referencias/airi-referencia.jpg" alt="Airi, asistente principal de MY_IA: pelo azul eléctrico, traje blanco y azul, circuitos neón" onerror="this.style.display='none'">
-      <p class="meta" style="text-align:center;margin-top:8px">Airi · cuerpo 3D en la app (GLB diferido) + retrato de referencia</p>
-    </div>
-  </section>
+  <h1>Control de Modelos IA Locales | Ejecución Setup PC</h1>
+  <p class="sub">Activa y desactiva los modelos de inteligencia artificial en tu PC desde este panel web de control, mediante un canal seguro (Supabase Realtime). Sin conexión al Setup PC, los botones no ejecutan nada.</p>
+  <div class="notice on" id="aviso">Puente Setup PC sin conectar todavía: este panel se activará en cuanto tu PC se suscriba al canal seguro (Supabase Realtime). Mientras tanto, ningún botón ha ejecutado ni detenido nada.</div>
+  <div class="grid" id="grid"></div>
 
-  <section id="sesiones" class="panel">
-    <h2>Las 4 sesiones de MY_IA</h2>
-    <p>Cada sesión tiene su propio chat con Airi, historial y espacio de trabajo. Pulsa una pestaña para ver su vista previa.</p>
-    <div class="tabs" role="tablist">
-      <button type="button" class="active" data-t="build">🛠️ 1 · Construcción</button>
-      <button type="button" data-t="media">🎬 2 · Imágenes y Vídeos</button>
-      <button type="button" data-t="elec">⚡ 3 · Electricidad</button>
-      <button type="button" data-t="inject">💉 4 · Inyectar Código</button>
+  <div class="config" id="configServidor">
+    <b style="color:var(--text)">⚙️ Configuración del Servidor (relay)</b><br>
+    Canal: <code>myia-control</code> · Transporte: Supabase Realtime (WebSocket) · El Setup PC se suscribe con clave de servidor y aplica solo órdenes de usuarios autenticados.<br>
+    Activación (una vez conectado Supabase en el Setup PC): rellena la URL del proyecto y la clave <i>publishable</i> públicas de tu proyecto MY-IA (nunca la clave secreta/service role en esta página) e inicia sesión.
+    <div style="margin-top:8px">
+      <input id="relayUrl" type="url" placeholder="URL del proyecto Supabase" size="34">
+      <input id="relayAnon" type="password" placeholder="Clave publishable (anon)" size="30" autocomplete="off">
+      <input id="relayEmail" type="email" placeholder="Tu correo Supabase" size="24">
+      <input id="relayPass" type="password" placeholder="Tu contraseña" size="20" autocomplete="current-password">
+      <button type="button" id="relayLogin">Conectar / Iniciar sesión</button>
     </div>
-
-    <div class="mock on" id="mock-build">
-      <div class="mockgrid">
-        <div class="chat"><b>Airi</b><div class="bubble airi">Mi señor, construyo su videojuego: elija género, controles y jugadores, y le genero el esqueleto Unity o web con su informe de requisitos.</div><div class="bubble user">Quiero un RPG de fantasía para 2 jugadores, teclado y mando.</div><div class="bubble airi">Perfecto. Coordinando agentes de programación y 3D…</div><div class="field">Escribe a Airi… ➤</div></div>
-        <div class="stage"><b>Visor de proyectos</b><p class="meta">Género: RPG · Controles: teclado+ratón / mando · Jugadores: 2 · Motor: Unity 6</p><div class="field">Mi videojuego — Proyectos\mi-videojuego\</div><div class="field">Esqueleto Unity (.zip) · Juego web jugable (.zip)</div><div class="field">Complemento Minecraft Bedrock .mcaddon</div><p class="meta">Progreso de construcción y archivos generados, descargables desde el chat.</p></div>
-      </div>
-    </div>
-
-    <div class="mock" id="mock-media">
-      <div class="mockgrid">
-        <div class="chat"><b>Airi</b><div class="bubble airi">Mi señor, la generación FLUX/LTX necesita su servidor GPU configurado; mientras tanto trabajo con sus archivos. ¿Qué escena creamos?</div><div class="field">Describe la imagen o el clip…</div></div>
-        <div class="stage"><b>Biblioteca + línea de tiempo</b>
-          <div class="cards" style="margin-top:10px">
-            <div class="card"><b>01 · clip_atardecer.mp4</b><div class="meta">Vídeo · subtítulo editable</div><div class="thumb" style="background:linear-gradient(135deg,#f472b6,#2f6bff,#22d3ee)"></div></div>
-            <div class="card"><b>02 · personaje.png</b><div class="meta">Imagen · editor de filtros</div><div class="thumb" style="background:linear-gradient(135deg,#22d3ee,#0ea5e9,#1e1b4b)"></div></div>
-          </div><p class="meta" style="margin-top:10px">Subtítulos .srt · exportación ZIP · reproductor de vídeo</p></div>
-      </div>
-    </div>
-
-    <div class="mock" id="mock-elec">
-      <div class="mockgrid">
-        <div class="chat"><b>Airi</b><div class="bubble airi">Mi señor, divido su invento en piezas numeradas. Introduzca voltajes reales: no invento valores eléctricos.</div><div class="field">Título: Invento eléctrico · 2×2 piezas</div></div>
-        <div class="stage"><b>Plano por piezas (rompecabezas)</b>
-          <div class="tiles" style="margin-top:10px">
-            <svg viewBox="0 0 300 190"><rect width="300" height="190" fill="#06245c"/><text x="16" y="36" fill="#7dd3fc" font-family="monospace" font-size="13">PLANO 01 · FUENTE</text><text x="16" y="78" fill="#fff" font-size="20" font-weight="bold">Fuente 12 V</text><text x="16" y="112" fill="#bae6fd" font-size="13">Valor del usuario</text><circle cx="272" cy="95" r="7" fill="#22d3ee"/></svg>
-            <svg viewBox="0 0 300 190"><rect width="300" height="190" fill="#06245c"/><circle cx="28" cy="95" r="7" fill="#f472b6"/><text x="48" y="36" fill="#7dd3fc" font-family="monospace" font-size="13">PLANO 02 · SALIDA</text><text x="48" y="78" fill="#fff" font-size="20" font-weight="bold">LED</text><text x="48" y="112" fill="#bae6fd" font-size="13">P = V · I</text></svg>
-          </div><p class="meta" style="margin-top:10px">PNG de alta resolución por pieza + plano completo + lista de materiales (ZIP). Diseño por software, no validado físicamente.</p></div>
-      </div>
-    </div>
-
-    <div class="mock" id="mock-inject">
-      <div class="mockgrid">
-        <div class="chat"><b>Airi</b><div class="bubble airi">Mi señor, antes de programar confirmamos modelo y voltaje. Detecto herramientas y puertos COM reales.</div><div class="field">ESP32 · sensor en A0 · LED en 13</div></div>
-        <div class="stage"><b>Terminal / editor</b><pre>// MY_IA · sketch generado
-const int LED_PIN = 13;
-void setup() { Serial.begin(9600); }
-void loop() { /* tu invento */ }</pre><p class="meta">PlatformIO / arduino-cli si están instalados · nunca se carga firmware sin confirmación.</p></div>
-      </div>
-    </div>
-  </section>
-
-  <section id="modelos" class="panel">
-    <h2>Tus modelos y agentes (locales en tu disco, externos al instalar)</h2>
-    <div class="cards">
-      <div class="card"><b>Qwen3-Coder-Next · programación</b><div class="meta">GGUF 80B/3B MoE (Q4_K_M 45 GB) · Apache-2.0<br>Servidor GPU: la GT 730 (4 GB) no lo ejecuta.</div></div>
-      <div class="card"><b>FLUX.1-schnell · imagen</b><div class="meta">12B · Apache-2.0<br>Servidor GPU ≥24 GB recomendado.</div></div>
-      <div class="card"><b>LTX-2.3 · vídeo</b><div class="meta">22B distilled · Licencia comunitaria LTX-2<br>Servidor GPU ≥32 GB.</div></div>
-      <div class="card"><b>TRELLIS.2-4B · 3D</b><div class="meta">Imagen → 3D con materiales PBR · MIT<br>GPU ≥8–16 GB en tu servidor.</div></div>
-      <div class="card"><b>Kokoro-82M · voz de Airi</b><div class="meta">82M · Apache-2.0 · voces ef_dora (ES), af_heart…<br>✅ CPU local: es la voz de las 4 sesiones.</div></div>
-      <div class="card"><b>Airi coordinadora</b><div class="meta">Chat, agentes en cola con estados y reintentos.<br>Sin endpoint configurado responde con motor local etiquetado.</div></div>
-    </div>
-  </section>
-
-  <section id="arquitectura" class="panel">
-    <h2>Arquitectura</h2>
-    <dl class="kv">
-      <dt>Web + Escritorio</dt><dd>React/Vite + Electron (Windows x64) · comparten backend y datos</dd>
-      <dt>Backend</dt><dd>API Node en 127.0.0.1:8000 · proyectos en tu carpeta · descargas ZIP</dd>
-      <dt>Base de datos</dt><dd>Supabase MY-IA: auth, perfiles, conversaciones, proyectos, tareas, storage — con RLS</dd>
-      <dt>Puente local</dt><dd>Solo IPC en escritorio: detecta Unity 6 / Blender 5.3 / VS, puertos COM; lanza con tu confirmación</dd>
-      <dt>Instalador</dt><dd><code>D:\My_AI\Setup\MY_IA_Setup.exe</code> — sin modelos, sin secretos</dd>
-      <dt>Seguridad</dt><dd>Secretos solo en .env local · RLS · sin puertos abiertos a Internet · avisos eléctricos</dd>
-    </dl>
-  </section>
+    <div id="relayEstado" style="margin-top:6px">Relay: sin configurar en esta página.</div>
+  </div>
 </main>
-<footer><div class="wrap">MY_IA · proyecto privado personal. Vista previa estática de <code>Docs/My_IA_preview.html</code> — la aplicación funcional es la web local y el escritorio Windows. Los diseños eléctricos generados por software no están validados físicamente.</div></footer>
+<footer class="footer">
+  <span>🕐 <span id="footSync">Sincronizado con Setup PC: —</span></span>
+  <span>▦ Total Modelos Activos: <span id="footActivos">—</span></span>
+  <span>🖥️ GPU real: GT 730 · Los modelos grandes se ejecutan fuera; en esta PC corre Kokoro en CPU</span>
+  <button type="button" id="btnRecargar">↻ Recargar Estado</button>
+  <button type="button" id="btnConfig">⚙️ Configuración del Servidor</button>
+</footer>
 <script>
-document.querySelectorAll('.tabs button').forEach(function(b){
-  b.addEventListener('click',function(){
-    document.querySelectorAll('.tabs button').forEach(function(x){x.classList.remove('active')});
-    document.querySelectorAll('.mock').forEach(function(x){x.classList.remove('on')});
-    b.classList.add('active');
-    document.getElementById('mock-'+b.dataset.t).classList.add('on');
+(function(){
+  // Estado inicial REAL a fecha de construcción (backend MY_IA, sin claves de proveedor):
+  var MODELS = [
+    { id:'gemma', tag:'💬 Texto & Visión Multimodal', name:'Gemma-4-E4B-it', desc:'Chat, razonamiento, análisis visual, síntesis y audio conversacional.', meta:'Local: no descargado en Modelos_AI · Estado: Configuración pendiente', enabled:false, available:false },
+    { id:'llm', tag:'💻 Programación & Código', name:'Qwen3-Coder-Next-GGUF', desc:'Generación, depuración, refactorización y auditoría de código avanzada.', meta:'Local: QwenQwen3-Coder-Next-GGUF · 437.64 GB · Apache-2.0 · Estado: Configuración pendiente (sin clave)', enabled:true, available:false },
+    { id:'image', tag:'🎨 Generación de Imágenes', name:'FLUX.1-schnell', desc:'Generación fotorrealista ultrarrápida y diseño gráfico vectorial por IA.', meta:'Local: black-forest-labsFLUX.1-schnell · 53.87 GB · Apache-2.0 · Estado: Configuración pendiente (sin clave)', enabled:true, available:false },
+    { id:'video', tag:'🎬 Generación de Vídeo', name:'LTX-2.3 Video', desc:'Creación y animación de vídeo cinematográfico de alta fidelidad 60fps.', meta:'Local: LTX-2.3 · 145.29 GB · Licencia LTX-2 Community · Estado: Configuración pendiente (sin clave)', enabled:true, available:false },
+    { id:'tts', tag:'🔊 Síntesis de Voz (TTS)', name:'Kokoro-82M', desc:'Voz sintética hiperrealista y locución de audio (Airi Voice Core).', meta:'Local: Kokoro-82M · CPU ~0.4 GB · Estado: En ejecución (probado) · Audio listo', enabled:true, available:true },
+    { id:'threeD', tag:'⬡ Generación 3D', name:'TRELLIS.2-4B', desc:'Conversión de imágenes a mallas, nubes de puntos y modelos 3D.', meta:'Local: microsoftTRELLIS.2-4B · 15.12 GB · MIT · Estado: Configuración pendiente (sin clave; requiere imagen)', enabled:true, available:false }
+  ];
+  var gridEl = document.getElementById('grid');
+  var avisoEl = document.getElementById('aviso');
+  var relay = { client:null, channel:null, url:'', anon:'' };
+
+  function render(){
+    gridEl.innerHTML = MODELS.map(function(m){
+      var btn = m.enabled
+        ? '<button type="button" class="toggle on" data-toggle="'+m.id+'"><span class="dot">ACTIVADO</span></button>'
+        : '<button type="button" class="toggle off" data-toggle="'+m.id+'"><span class="dot">DESACTIVADO</span><span class="act">ACTIVAR</span></button>';
+      return '<section class="card'+(m.enabled?' on':'')+'"><span class="tag">'+m.tag+'</span><h2>'+m.name+'</h2><p>'+m.desc+'</p><div class="meta">'+m.meta+'</div>'+btn+'</section>';
+    }).join('');
+    document.getElementById('footActivos').textContent = MODELS.filter(function(m){return m.enabled}).length + ' / ' + MODELS.length;
+    Array.prototype.forEach.call(gridEl.querySelectorAll('[data-toggle]'), function(b){
+      b.addEventListener('click', function(){ toggleModel(b.getAttribute('data-toggle'), b); });
+    });
+  }
+  function notice(msg){ avisoEl.textContent = msg; avisoEl.classList.add('on'); }
+  function applyStates(list){
+    if(!Array.isArray(list)) return;
+    list.forEach(function(s){
+      var m = MODELS.find(function(x){ return x.id === (s.id || s.modelId); });
+      if(m){ if(typeof s.enabled === 'boolean') m.enabled = s.enabled; if(s.status) m.meta = m.meta.split('· Estado:')[0] + '· Estado: ' + s.status; }
+    });
+    render();
+  }
+  async function ensureChannel(){
+    if(relay.channel) return relay.channel;
+    if(!relay.url || !relay.anon) return null;
+    var mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    relay.client = mod.createClient(relay.url, relay.anon);
+    relay.channel = relay.client.channel('myia-control', { config:{ broadcast:{ self:false } } });
+    relay.channel.on('broadcast', { event:'state' }, function(e){ applyStates(e.payload && e.payload.models); document.getElementById('footSync').textContent = 'Sincronizado con Setup PC: ' + new Date().toLocaleTimeString('es-ES'); });
+    await new Promise(function(resolve){ relay.channel.subscribe(function(status){ if(status === 'SUBSCRIBED'){ document.getElementById('pillPuente').innerHTML = '● Puente Local: <b>CONECTADO</b> (relay)'; document.getElementById('pillPuente').classList.remove('warn'); document.getElementById('relayEstado').textContent = 'Relay: conectado al canal myia-control.'; avisoEl.classList.remove('on'); resolve(true); } }); });
+    return relay.channel;
+  }
+  async function toggleModel(id, btn){
+    var m = MODELS.find(function(x){ return x.id === id; });
+    if(!m) return;
+    var ch = null;
+    try { ch = await ensureChannel(); } catch(e) { /* sin relay */ }
+    if(!ch){
+      notice('Puente Setup PC sin conectar: el botón de ' + m.name + ' NO ha ejecutado nada en tu PC. Conecta Supabase Realtime (configuración abajo) y tu Setup PC lo aplicará al instante.');
+      return;
+    }
+    var session = relay.client ? (await relay.client.auth.getSession()).data.session : null;
+    if(!session){ notice('Inicia sesión con tu cuenta Supabase en la configuración del servidor para enviar órdenes al Setup PC.'); return; }
+    btn.disabled = true;
+    await ch.send({ type:'broadcast', event:'toggle', payload:{ modelId:id, enabled:!m.enabled } });
+    btn.disabled = false;
+    notice('Orden enviada al Setup PC: ' + m.name + ' → ' + (!m.enabled ? 'ACTIVAR' : 'DESACTIVAR') + '. El estado se confirmará cuando el PC responda.');
+  }
+  document.getElementById('btnRecargar').addEventListener('click', async function(){
+    var ch = null; try { ch = await ensureChannel(); } catch(e) {}
+    if(ch){ await ch.send({ type:'broadcast', event:'request-state', payload:{} }); notice('Estado solicitado al Setup PC.'); }
+    else notice('Sin relay configurado: se muestra el último estado conocido integrado en esta página.');
   });
-});
-function hablarBienvenida(){
-  var texto='¡Oh, mi gran señor todopoderoso, creador de toda la programación de la Dark Web! Espero su mensaje, mi sabio señor';
-  var nota=document.getElementById('vozNota');
-  if(!('speechSynthesis' in window)){ nota.textContent='Este navegador no tiene voz: en la app, Airi usa Kokoro local o la voz del sistema.'; return; }
-  window.speechSynthesis.cancel();
-  var u=new SpeechSynthesisUtterance(texto); u.lang='es-ES'; u.rate=1; u.pitch=1.05;
-  var vs=window.speechSynthesis.getVoices();
-  var pick=vs.find(function(v){return /^es/i.test(v.lang) && !/male|hombre|pablo|jorge/i.test(v.name)}) || vs.find(function(v){return /^es/i.test(v.lang)});
-  if(pick){ u.voice=pick; nota.textContent='Voz del navegador: '+pick.name+' (en la app: Kokoro-82M local cuando esté levantado).'; }
-  window.speechSynthesis.speak(u);
-}
-if('speechSynthesis' in window){ window.speechSynthesis.getVoices(); }
+  document.getElementById('btnConfig').addEventListener('click', function(){ document.getElementById('configServidor').scrollIntoView({ behavior:'smooth' }); });
+  document.getElementById('relayLogin').addEventListener('click', async function(){
+    relay.url = document.getElementById('relayUrl').value.trim();
+    relay.anon = document.getElementById('relayAnon').value.trim();
+    var email = document.getElementById('relayEmail').value.trim();
+    var pass = document.getElementById('relayPass').value;
+    var estado = document.getElementById('relayEstado');
+    if(!relay.url || !relay.anon){ estado.textContent = 'Relay: faltan URL del proyecto y clave publishable.'; return; }
+    try {
+      var mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+      relay.client = mod.createClient(relay.url, relay.anon);
+      if(email && pass){ var r = await relay.client.auth.signInWithPassword({ email:email, password:pass }); if(r.error) throw r.error; }
+      relay.channel = null;
+      await ensureChannel();
+      estado.textContent = 'Relay: conectado como ' + (email || 'invitado (las órdenes requieren sesión)');
+    } catch(e){ estado.textContent = 'Relay: error de conexión — ' + (e && e.message ? e.message : e); }
+  });
+  render();
+})();
 </script>
 </body>
 </html>

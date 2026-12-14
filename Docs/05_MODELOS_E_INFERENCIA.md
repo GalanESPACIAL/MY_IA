@@ -31,7 +31,7 @@ TRELLIS.2 necesita **imagen inicial** (URL pública): se genera con FLUX en la S
 
 ## Voz · Kokoro-82M local (automática)
 
-Sin clave ni pago: **kokoro-onnx en CPU** con Python 3.12 aislado vía `uv` (tu Python 3.15 queda intacto; kokoro-onnx exige <3.14). Voz ES femenina `ef_dora` (G2P español con espeak incluido en el paquete). MY_IA **auto-arranca** el servicio en `127.0.0.1:8010` en la primera frase si el venv/modelos están en `services/tts-kokoro` (`.venv` + `models\*.onnx`); si no, la web usa voz femenina del navegador y lo etiqueta. Instalación reproducible: `scripts\enable-kokoro.ps1`.
+Sin clave ni pago: **kokoro-onnx en CPU** con Python 3.12 aislado vía `uv` (tu Python 3.15 queda intacto; kokoro-onnx exige <3.14). Voz ES femenina `ef_dora` (G2P español con espeak incluido en el paquete). MY_IA **auto-arranca** el servicio de voz local (puerto interno solo de esta máquina) en la primera frase si el venv/modelos están en `services/tts-kokoro` (`.venv` + `models\*.onnx`); si no, la web usa voz femenina del navegador y lo etiqueta. Instalación reproducible: `scripts\enable-kokoro.ps1`.
 
 ## Cuotas y seguridad
 

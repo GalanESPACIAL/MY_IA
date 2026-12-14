@@ -9,6 +9,8 @@ import { buildMinecraftAddon, buildSkeleton, electricalCalc, arduinoSketch } fro
 import { spawn } from 'node:child_process';
 import { llmCandidates, chatWithFallback, generateImage, generateVideo, generateThreeD, providerSummary, kokoroLocalInfo, imageCandidates, videoCandidates, threeDCandidates, modelStates, testModel, setModelEnabled } from './providers.mjs';
 import crypto from 'node:crypto';
+import { createRelay } from './relay.mjs';
+let relay = null;
 
 const app = express();
 app.use(cors({ origin: true }));
@@ -56,7 +58,7 @@ function replyLocal(text, sessionKind) {
 
 function pubProviders() {
   const s = providerSummary();
-  return { providers: { llm: Boolean(s.llm), image: Boolean(s.image), video: Boolean(s.video), threeD: Boolean(s.threeD), tts: Boolean(s.tts?.available), supabase: providers.supabase }, providersDetail: s };
+  return { providers: { llm: Boolean(s.llm), image: Boolean(s.image), video: Boolean(s.video), threeD: Boolean(s.threeD), tts: Boolean(s.tts?.available), supabase: providers.supabase }, providersDetail: s, relay: relay ? { configured: relay.state.configured, connected: relay.state.connected } : { configured: false, connected: false } };
 }
 app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'MY_IA', version: '0.1.0', supabaseConfigured: providers.supabase, ...pubProviders(), time: nowISO() }));
 app.get('/api/config', (_req, res) => { const p = pubProviders(); res.json({ supabaseConfigured: providers.supabase, ...p, llmModel: p.providersDetail.llm?.model || cfg.llmModel, settings: settings(), supabase: providers.supabase ? { url: cfg.supabaseUrl, anonKey: cfg.supabaseAnon } : null }); });
@@ -71,6 +73,7 @@ app.post('/api/models/:id/enable', (req, res) => {
     const kindOf = (t) => t.type === 'generate-image' ? 'image' : t.type === 'generate-video' ? 'video' : t.type === 'generate-3d' ? 'threeD' : 'llm';
     const running = store.tasks().filter((t) => !['completed', 'failed', 'cancelled'].includes(t.status) && kindOf(t) === req.params.id).length;
     const state = setModelEnabled(req.params.id, req.body?.enabled !== false);
+    try { relay?.broadcastState(); } catch { /* noop */ }
     res.json({ state, running });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
@@ -363,4 +366,8 @@ if (fs.existsSync(webDist)) {
 }
 
 app.use((err, _req, res, _next) => { console.error('[MY_IA API]', err.message); res.status(err.status || 500).json({ error: err.message || 'Error interno' }); });
-app.listen(cfg.port, '127.0.0.1', () => console.log(`[MY_IA API] http://127.0.0.1:${cfg.port} · Supabase: ${providers.supabase ? 'configurado' : 'modo local'} · LLM: ${providerSummary().llm?.label || 'sin proveedor (Airi local)'} · Voz: ${providerSummary().tts.label}`));
+relay = createRelay({
+  onCommand: ({ modelId, enabled }) => { if (modelId && typeof enabled === 'boolean') { try { setModelEnabled(modelId, enabled); } catch { /* noop */ } } },
+  getState: () => modelStates(),
+});
+app.listen(cfg.port, '127.0.0.1', () => console.log(`[MY_IA API] interna del Setup (loopback, sin acceso web) · Supabase: ${providers.supabase ? 'configurado' : 'modo local'} · LLM: ${providerSummary().llm?.label || 'sin proveedor (Airi local)'} · Voz: ${providerSummary().tts.label} · Relay: ${relay.state.configured ? (relay.state.connected ? 'conectando…' : 'configurado') : 'sin configurar'}`));

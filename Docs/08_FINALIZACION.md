@@ -16,7 +16,7 @@ Fecha: 2026-12-14 · Versión: **1.4.0** · Repo: `GalanESPACIAL/MY_IA` (PRIVATE
 | Sesión 3 Electricidad | ✓ (cálculo probado) | Plano por piezas numeradas en cuadrícula, estilos técnico/PCB, líneas de corte, puentes, capas, importar plano cortado, exportaciones SVG/PNG/**DXF CNC**, lista de materiales y memoria con fórmulas y advertencias. Cálculo probado por API; export visual compilado sin E2E de navegador. |
 | Sesión 4 Inyectar | ✓ detección/código | Detecta Unity/Blender/VS/PlatformIO/arduino-cli/COM1 (API y puente Node probados); sketch Arduino/ESP32 generado y descargable; terminal con log/copiar/autoscroll; paquete de drivers ZIP. Compilar→ `ok:false` honesto sin herramientas (probado en `bridge.cjs` directo). |
 | Airi | ✓ cuerpo · ✓ voz Kokoro | Cuerpo 3D (`Cuerpo_Del_Chat_Airi/model.glb`) en el chat de las 4 sesiones, carga única con retrato mientras carga; **sin rig** (0 skins/clips: gestos de cuerpo entero únicamente). **Kokoro-ONNX instalado y probado**: venv Python 3.12 aislado (tu 3.15 intacto), WAV real 3,7 s/24 kHz de «Hola mi señor, soy Airi…» vía API (auto-arranque :8010). Lento en esta CPU (~70 s con arranque en la primera frase): limitación registrada. |
-| Web en navegador | ✓ | Servida por la API en `http://127.0.0.1:8000` y abierta en el navegador de OpenCode: sesiones, chat de Airi, panel de modelos y estado de backend verificados visualmente (snapshot + captura). El dev-server Vite (:5173) falló porque `esbuild` desapareció de `node_modules` (problema conocido del PC, ver riesgos); la build de producción es la que se sirve. |
+| Web en navegador | ✓ | Servida por la API local del Setup (loopback interno; sin dirección web pública) y abierta en el navegador de OpenCode durante la verificación: sesiones, chat de Airi, panel de modelos y estado de backend verificados visualmente (snapshot + captura). El dev-server Vite falló porque `esbuild` desapareció de `node_modules` (problema conocido del PC, ver riesgos); la build de producción es la que se sirve. |
 | Escritorio + puente | ✓ arranque | `Setup\MY_IA_Setup.exe` reconstruido: payload `MY_IA.exe` **x64 (PE AMD64)**, stub NSIS x86 estándar. App empaquetada lanzada: API+web+Airi OK. Puente IPC (detectar/puertos/compilar-con-confirmación) probado a nivel `bridge.cjs` en Node; diálogos Electron no ejercitados E2E. La web muestra «Escritorio conectado/desconectado» según `window.myiaBridge`. |
 | CI GitHub Actions | ✓ en verde | `.github/workflows/ci.yml` (windows-latest, Node 22): instalación, `node --check` ×2, build web y smoke en modo CI (`MYIA_CI=1`). **Run `49331361505` superada en 56 s** (todos los pasos ✓, verificado con `gh run watch --exit-status` = 0). |
 
@@ -49,12 +49,19 @@ Después yo verifico el proyecto MY-IA, enlazo con tu ref y subo la migración s
 
 | Dirección | Valor |
 |---|---|
-| Web local (producción) | `http://127.0.0.1:8000` (dev Vite: `:5173`) |
+| Web (superficie pública) | Panel de control: `Docs/My_IA_preview.html` en el repo (GitHub Pages requiere repo público — hoy privado por tu elección, ver §Limitaciones); la app completa se sirve desde el Setup PC por su loopback interno, sin dirección web |
 | Repositorio | `https://github.com/GalanESPACIAL/MY_IA` |
 | Endpoint webhook | `POST /api/github/webhook` en el backend — **503** si no hay `GITHUB_WEBHOOK_SECRET`; con secreto verifica HMAC `x-hub-signature-256` y solo registra la tarea (no ejecuta nada) |
 | Escritorio | Sin URL: puente IPC local, sin puertos a Internet |
 
-GitHub no puede llegar a un `localhost` sin túnel/ hosting público HTTPS; por eso hoy la automatización es **CI en cada push** (Actions), no webhook. Al desplegar el backend en un hosting privado, el webhook queda listo sin tocar código.
+GitHub no puede llegar a una máquina local sin túnel/hosting público HTTPS; por eso hoy la automatización es **CI en cada push** (Actions), no webhook. Al desplegar el backend en un hosting privado, el webhook queda listo sin tocar código.
+
+## Actualización de arquitectura v1.4.1 — Panel web de modelos + relay al Setup PC
+
+- **`Docs/My_IA_preview.html` rehecha como panel exclusivo de control de modelos** (sin chat ni pestañas), con el diseño oscuro azul-verde neón de la referencia: 6 tarjetas (Gemma-4-E4B-it, Qwen3-Coder-Next-GGUF, FLUX.1-schnell, LTX-2.3 Video, Kokoro-82M, TRELLIS.2-4B) y botón directo ACTIVAR/DESACTIVAR por modelo. Datos **reales**: Kokoro en ejecución local probada; el resto «Configuración pendiente» (sin clave); Gemma ni siquiera está descargado en `Modelos_AI` (aparece como no descargado, desactivado por defecto — tampoco se fingen GPU RTX ni VRAM de la maqueta).
+- **Relay web↔Setup PC por Supabase Realtime** (`services/api/src/relay.mjs`): el backend del Setup se conecta **saliente** por WebSocket al canal privado `myia-control`; la página envía órdenes `toggle` solo con sesión Supabase autenticada y políticas RLS de `supabase/migrations/0002_realtime.sql`; el PC aplica la preferencia local y responde con el estado real. Sin Supabase conectado, el relay queda `configured:false` y la página lo dice en pantalla (ningún botón ejecuta nada en falso).
+- **Sin enlace local como superficie web:** fuera del panel y de los textos para el usuario toda dirección loopback con puerto; la app de escritorio sigue hablando con su backend empaquetado por loopback interno (bind solo-local, sin exposición a la red) — es transporte entre procesos de la misma máquina, no el canal web↔PC, que ahora es el relay. El smoke/dev de desarrollo también usan ese loopback interno iniciado por el propio script.
+- **La URL pública de la preview vivirá solo con repo público + Pages** (hoy privado por tu elección reiterada): el archivo está en el repo listo para servirse en cuanto cambies la visibilidad.
 
 ## Limitaciones que quedan
 

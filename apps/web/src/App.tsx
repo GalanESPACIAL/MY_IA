@@ -68,7 +68,7 @@ export default function App() {
           ))}
         </nav>
         <span className="spacer" />
-        <span className={`pill ${health?.ok ? 'ok' : 'warn'}`} title="Backend local de MY_IA (127.0.0.1:8000)">{health?.ok ? '● Backend ✓' : '● Backend apagado'}</span>
+        <span className={`pill ${health?.ok ? 'ok' : 'warn'}`} title="Backend local de MY_IA">{health?.ok ? '● Backend ✓' : '● Backend apagado'}</span>
         <span className={`pill ${health?.supabaseConfigured ? 'ok' : 'warn'}`} title="Supabase MY-IA vía .env">{health?.supabaseConfigured ? '● Supabase MY-IA' : '● Modo local'}</span>
         <span className="pill" title="Datos reales de este equipo (la inferencia pesada va a tu servidor externo)">GPU local: GT 730 · IA externa</span>
         <span className={`pill ${bridgeOn ? 'ok' : 'warn'}`} title="Puente local de la app de escritorio (IPC, sin puertos a Internet)">{bridgeOn ? '● Escritorio conectado' : '● Escritorio desconectado'}</span>

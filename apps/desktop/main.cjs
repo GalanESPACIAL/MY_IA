@@ -1,6 +1,6 @@
 // MY_IA · Escritorio Windows x64 (Electron)
 // - Arranca el backend MY_IA empaquetado (server.cjs, ELECTRON_RUN_AS_NODE)
-//   en 127.0.0.1:8000 SOLO local, y carga la web servida por él.
+//   en loopback interno (solo esta máquina, sin acceso web), y carga la web servida por él.
 // - Puente local por IPC (bridge.cjs): sin puertos expuestos a Internet.
 // - Los modelos de IA NO van en el instalador: se conectan por .env.
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
@@ -119,7 +119,7 @@ app.whenReady().then(async () => {
   if (!(await healthCheck())) {
     startApi();
     const ok = await waitHealthy();
-    if (!ok) dialog.showErrorBox('MY_IA', 'El backend local (127.0.0.1:8000) no arrancó. Revisa que no haya otro programa usando el puerto 8000 y reintenta.');
+    if (!ok) dialog.showErrorBox('MY_IA', 'El backend local no arrancó. Cierra MY_IA si quedó abierto y reintenta.');
   }
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

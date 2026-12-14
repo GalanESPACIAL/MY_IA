@@ -858,7 +858,7 @@ export function SessionModels({ onTask }: { onTask: () => void }) {
 
       <div className="panel" style={{ marginTop: 14 }}>
         <h2>🔑 Claves de proveedores (solo en este equipo)</h2>
-        <p>Formulario seguro: la clave se envía únicamente a tu backend local (`127.0.0.1`) y se guarda en `D:\My_AI\.env` (fuera de git). La interfaz **nunca** la vuelve a mostrar; solo verás «configurada». Nunca la pegues en el chat.</p>
+        <p>Formulario seguro: la clave se envía únicamente a tu backend local del Setup y se guarda en `D:\My_AI\.env` (fuera de git). La interfaz **nunca** la vuelve a mostrar; solo verás «configurada». Nunca la pegues en el chat.</p>
         <div className="row">
           <select value={provider} onChange={(e) => setProvider(e.target.value)} style={{ flex: '0 0 230px' }} aria-label="Proveedor">
             <option value="fal">fal.ai — FAL_KEY (FLUX · LTX · TRELLIS)</option>
