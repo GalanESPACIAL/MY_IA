@@ -44,10 +44,7 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
 .footer{display:flex;gap:22px;flex-wrap:wrap;align-items:center;justify-content:center;color:var(--muted);font-size:13px;padding:26px 0 34px;border-top:1px solid #0d4a42;margin-top:26px}
 .footer button{background:none;border:none;color:var(--cyan);font-size:13px}
 .footer button:hover{text-decoration:underline}
-.config{border:1px solid var(--line);border-radius:14px;padding:16px;margin:6px 0 4px;background:rgba(7,32,43,.65);font-size:13.5px;color:var(--muted);line-height:1.6}
-.config code{color:var(--cyan)}
-.config input{background:#04141c;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:9px 11px;margin:4px 6px 4px 0}
-.config button{background:linear-gradient(90deg,var(--green),var(--green2));border:none;color:#02261a;font-weight:700;border-radius:9px;padding:9px 14px}
+/* (configuración del relay: sin panel en la página pública) */
 </style>
 </head>
 <body>
@@ -64,19 +61,6 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   <div class="notice on" id="aviso">Puente Setup PC sin conectar todavía: este panel se activará en cuanto tu PC se suscriba al canal seguro (Supabase Realtime). Mientras tanto, ningún botón ha ejecutado ni detenido nada.</div>
   <div class="grid" id="grid"></div>
 
-  <div class="config" id="configServidor">
-    <b style="color:var(--text)">⚙️ Configuración del Servidor (relay)</b><br>
-    Canal: <code>myia-control</code> · Transporte: Supabase Realtime (WebSocket) · El Setup PC se suscribe con clave de servidor y aplica solo órdenes de usuarios autenticados.<br>
-    Activación (una vez conectado Supabase en el Setup PC): rellena la URL del proyecto y la clave <i>publishable</i> públicas de tu proyecto MY-IA (nunca la clave secreta/service role en esta página) e inicia sesión.
-    <div style="margin-top:8px">
-      <input id="relayUrl" type="url" placeholder="URL del proyecto Supabase" size="34">
-      <input id="relayAnon" type="password" placeholder="Clave publishable (anon)" size="30" autocomplete="off">
-      <input id="relayEmail" type="email" placeholder="Tu correo Supabase" size="24">
-      <input id="relayPass" type="password" placeholder="Tu contraseña" size="20" autocomplete="current-password">
-      <button type="button" id="relayLogin">Conectar / Iniciar sesión</button>
-    </div>
-    <div id="relayEstado" style="margin-top:6px">Relay: sin configurar en esta página.</div>
-  </div>
 </main>
 <footer class="footer">
   <span>🕐 <span id="footSync">Sincronizado con Setup PC: —</span></span>
@@ -84,7 +68,6 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   <span>🖥️ GPU real: GT 730 · Los modelos grandes se ejecutan fuera; en esta PC corre Kokoro en CPU</span>
   <span>🖥️ Carga GPU: — (la inferencia grande va fuera de esta PC)</span>
   <button type="button" id="btnRecargar">↻ Recargar Estado</button>
-  <button type="button" id="btnConfig">⚙️ Configuración del Servidor</button>
 </footer>
 <script>
 (function(){
@@ -129,8 +112,7 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     });
     Array.prototype.forEach.call(gridEl.querySelectorAll('[data-edit]'), function(b){
       b.addEventListener('click', function(){
-        document.getElementById('configServidor').scrollIntoView({ behavior:'smooth' });
-        notice('Las claves de proveedor se editan en la app Setup (pestaña Modelos IA), nunca en esta página pública. Aquí solo se configura el relay de Supabase (URL + clave publishable + tu sesión).');
+        notice('Las claves de proveedor se editan en la app Setup (pestaña Modelos IA), nunca en esta página pública.');
       });
     });
   }
@@ -150,7 +132,7 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     relay.client = mod.createClient(relay.url, relay.anon);
     relay.channel = relay.client.channel('myia-control', { config:{ broadcast:{ self:false } } });
     relay.channel.on('broadcast', { event:'state' }, function(e){ applyStates(e.payload && e.payload.models); document.getElementById('footSync').textContent = 'Sincronizado con Setup PC: ' + new Date().toLocaleTimeString('es-ES'); });
-    await new Promise(function(resolve){ relay.channel.subscribe(function(status){ if(status === 'SUBSCRIBED'){ document.getElementById('pillPuente').innerHTML = '● Puente Local: <b>CONECTADO</b> (relay)'; document.getElementById('pillPuente').classList.remove('warn'); document.getElementById('relayEstado').textContent = 'Relay: conectado al canal myia-control.'; avisoEl.classList.remove('on'); resolve(true); } }); });
+    await new Promise(function(resolve){ relay.channel.subscribe(function(status){ if(status === 'SUBSCRIBED'){ document.getElementById('pillPuente').innerHTML = '● Puente Local: <b>CONECTADO</b> (relay)'; document.getElementById('pillPuente').classList.remove('warn'); avisoEl.classList.remove('on'); resolve(true); } }); });
     return relay.channel;
   }
   async function toggleModel(id, btn){
@@ -174,23 +156,7 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     if(ch){ await ch.send({ type:'broadcast', event:'request-state', payload:{} }); notice('Estado solicitado al Setup PC.'); }
     else notice('Sin relay configurado: se muestra el último estado conocido integrado en esta página.');
   });
-  document.getElementById('btnConfig').addEventListener('click', function(){ document.getElementById('configServidor').scrollIntoView({ behavior:'smooth' }); });
-  document.getElementById('relayLogin').addEventListener('click', async function(){
-    relay.url = document.getElementById('relayUrl').value.trim();
-    relay.anon = document.getElementById('relayAnon').value.trim();
-    var email = document.getElementById('relayEmail').value.trim();
-    var pass = document.getElementById('relayPass').value;
-    var estado = document.getElementById('relayEstado');
-    if(!relay.url || !relay.anon){ estado.textContent = 'Relay: faltan URL del proyecto y clave publishable.'; return; }
-    try {
-      var mod = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
-      relay.client = mod.createClient(relay.url, relay.anon);
-      if(email && pass){ var r = await relay.client.auth.signInWithPassword({ email:email, password:pass }); if(r.error) throw r.error; }
-      relay.channel = null;
-      await ensureChannel();
-      estado.textContent = 'Relay: conectado como ' + (email || 'invitado (las órdenes requieren sesión)');
-    } catch(e){ estado.textContent = 'Relay: error de conexión — ' + (e && e.message ? e.message : e); }
-  });
+  /* Sin panel de relay en la página: la conexión con el Setup PC se configura en el código del proyecto al activar Supabase. */
   render();
 })();
 </script>
