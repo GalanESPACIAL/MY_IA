@@ -31,12 +31,16 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
 .card p{color:var(--muted);font-size:14px;line-height:1.55;min-height:44px;margin:0 0 10px}
 .meta{font-size:12.5px;color:var(--muted);line-height:1.6;margin-bottom:14px}
 .meta b{color:var(--text)}
-.toggle{width:100%;border-radius:10px;padding:12px 16px;font-weight:800;letter-spacing:.05em;border:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;font-size:14px}
-.toggle.on{background:linear-gradient(90deg,var(--green),var(--green2));color:#02261a;border-color:var(--green);box-shadow:0 0 16px rgba(0,230,138,.4)}
-.toggle.off{background:rgba(8,39,51,.9);color:var(--muted)}
-.toggle .dot::before{content:"● "}.toggle.off .dot::before{content:"○ "}
-.toggle .act{font-size:12px;text-decoration:underline}
-.toggle:disabled{opacity:.55;cursor:wait}
+.cardfoot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.switch{width:54px;height:27px;border-radius:999px;border:1px solid var(--line);background:#0a2e3d;position:relative;flex:0 0 auto;padding:0}
+.switch .knob{position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:50%;background:#5b7a72;transition:left .25s}
+.switch.on{background:linear-gradient(90deg,var(--green),var(--green2));border-color:var(--green);box-shadow:0 0 14px rgba(0,230,138,.4)}
+.switch.on .knob{left:29px;background:#eafff5}
+.switch:disabled{opacity:.55;cursor:wait}
+.swlabel{font-size:13px;font-weight:800;letter-spacing:.04em;color:var(--muted)}
+.swlabel.on{color:var(--green)}
+.minibtn{background:rgba(8,39,51,.9);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:6px 10px;font-size:11.5px}
+.minibtn:hover{color:#fff;border-color:var(--cyan)}
 .footer{display:flex;gap:22px;flex-wrap:wrap;align-items:center;justify-content:center;color:var(--muted);font-size:13px;padding:26px 0 34px;border-top:1px solid #0d4a42;margin-top:26px}
 .footer button{background:none;border:none;color:var(--cyan);font-size:13px}
 .footer button:hover{text-decoration:underline}
@@ -78,6 +82,7 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   <span>🕐 <span id="footSync">Sincronizado con Setup PC: —</span></span>
   <span>▦ Total Modelos Activos: <span id="footActivos">—</span></span>
   <span>🖥️ GPU real: GT 730 · Los modelos grandes se ejecutan fuera; en esta PC corre Kokoro en CPU</span>
+  <span>🖥️ Carga GPU: — (la inferencia grande va fuera de esta PC)</span>
   <button type="button" id="btnRecargar">↻ Recargar Estado</button>
   <button type="button" id="btnConfig">⚙️ Configuración del Servidor</button>
 </footer>
@@ -96,16 +101,37 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   var avisoEl = document.getElementById('aviso');
   var relay = { client:null, channel:null, url:'', anon:'' };
 
+  var ENV_HINT = { gemma:'(Gemma: sin proveedor local configurado)', llm:'OPENROUTER_API_KEY', image:'FAL_KEY', video:'FAL_KEY', tts:'(Kokoro es local: no necesita clave API)', threeD:'FAL_KEY o RUNWARE_API_KEY' };
   function render(){
     gridEl.innerHTML = MODELS.map(function(m){
-      var btn = m.enabled
-        ? '<button type="button" class="toggle on" data-toggle="'+m.id+'"><span class="dot">ACTIVADO</span></button>'
-        : '<button type="button" class="toggle off" data-toggle="'+m.id+'"><span class="dot">DESACTIVADO</span><span class="act">ACTIVAR</span></button>';
-      return '<section class="card'+(m.enabled?' on':'')+'"><span class="tag">'+m.tag+'</span><h2>'+m.name+'</h2><p>'+m.desc+'</p><div class="meta">'+m.meta+'</div>'+btn+'</section>';
+      var foot = '<div class="cardfoot">'
+        + '<button type="button" role="switch" aria-checked="'+m.enabled+'" aria-label="Activar o desactivar '+m.name+'" class="switch'+(m.enabled?' on':'')+'" data-toggle="'+m.id+'"><span class="knob"></span></button>'
+        + '<span class="swlabel'+(m.enabled?' on':'')+'">'+(m.enabled?'ACTIVADO':'DESACTIVADO')+'</span>'
+        + '<span style="flex:1"></span>'
+        + '<button type="button" class="minibtn" data-copy="'+m.id+'">⧉ Copiar Clave API</button>'
+        + '<button type="button" class="minibtn" data-edit="'+m.id+'">✎ Editar Clave API</button>'
+        + '</div>';
+      return '<section class="card'+(m.enabled?' on':'')+'"><span class="tag">'+m.tag+'</span><h2>'+m.name+'</h2><p>'+m.desc+'</p><div class="meta">'+m.meta+'</div>'+foot+'</section>';
     }).join('');
     document.getElementById('footActivos').textContent = MODELS.filter(function(m){return m.enabled}).length + ' / ' + MODELS.length;
     Array.prototype.forEach.call(gridEl.querySelectorAll('[data-toggle]'), function(b){
       b.addEventListener('click', function(){ toggleModel(b.getAttribute('data-toggle'), b); });
+    });
+    Array.prototype.forEach.call(gridEl.querySelectorAll('[data-copy]'), function(b){
+      b.addEventListener('click', async function(){
+        var id = b.getAttribute('data-copy'); var hint = ENV_HINT[id] || id;
+        var text = hint.indexOf('OPENROUTER') === 0 || hint.indexOf('FAL_KEY') === 0 || hint.indexOf('RUNWARE') === 0
+          ? hint + '=<tu-clave>  (configúrala en la app Setup → Modelos IA; nunca la compartas por chat)'
+          : hint;
+        try { await navigator.clipboard.writeText(text); notice('Copiado al portapapeles: ' + text); }
+        catch(e){ notice('Variable de este modelo: ' + hint + ' (configúrala en la app Setup → Modelos IA; por seguridad las claves reales nunca se muestran ni se copian desde esta página pública).'); }
+      });
+    });
+    Array.prototype.forEach.call(gridEl.querySelectorAll('[data-edit]'), function(b){
+      b.addEventListener('click', function(){
+        document.getElementById('configServidor').scrollIntoView({ behavior:'smooth' });
+        notice('Las claves de proveedor se editan en la app Setup (pestaña Modelos IA), nunca en esta página pública. Aquí solo se configura el relay de Supabase (URL + clave publishable + tu sesión).');
+      });
     });
   }
   function notice(msg){ avisoEl.textContent = msg; avisoEl.classList.add('on'); }
