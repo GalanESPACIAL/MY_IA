@@ -1,0 +1,74 @@
+# MY_IA — 08 Informe de finalización (orden final de ingeniería)
+
+Fecha: 2026-12-14 · Versión: **1.4.0** · Repo: `GalanESPACIAL/MY_IA` (PRIVATE, `main`) · Base auditada: `71c289c` (no se rehízo nada: se partió del código existente).
+
+## Qué está terminado y probado (evidencia real)
+
+| Área | Estado | Evidencia |
+|---|---|---|
+| Git | ✓ | HEAD local/remoto sincronizados (ls-remote); `GALAX-PC-REPAIR` intacto (push 2026-12-11, solo lectura). |
+| Smoke general | ✓ 14/14 | `scripts/smoke-test.ps1` ejecutado 2 veces en esta orden: health, providers, chat, cálculo+rechazo, Arduino, `.mcaddon`, esqueleto Unity, tools, inventario, upload/download/ZIP, media 202 honesto. |
+| Panel Modelos IA | ✓ | Pestaña «Modelos IA» visible en el navegador de OpenCode (captura): tarjetas Qwen/FLUX/LTX/TRELLIS con proveedor, estado real, modelo local (GB/licencia), última prueba y botones **Probar conexión / Activar / Desactivar** funcionando contra la API (test sin clave = `config-pending` con error guardado; desactivar/activar imagen probado conservando tareas en curso). |
+| Claves seguras (formulario) | ✓ | `POST /api/providers/keys` escribe solo en el `.env` local del backend, valida formato y **nunca devuelve la clave**; `DELETE` la borra. Sin claves hoy (todas vacías en `.env` salvo defaults no secretos). |
+| Coordinador de agentes | ✓ | Mensaje de videojuego con personaje 3D e imágenes → 4 tareas enlazadas: coordinadora P1 (completed) + Qwen code P1 + TRELLIS P2 + FLUX P2, todas `needs-provider` sin clave (probado). Cola con prioridad, `POST /tasks/:id/cancel` y `/retry` probados. |
+| Sesión 1 Construcción | ✓ (con límites) | Visor 3D (ejes/rejilla/Rotar/Mover/Zoom/Restablecer), importar imagen, descargar ZIP del visor, proyectos CRUD, esqueleto Unity/Web (+`STEAM_PREPARACION.txt`), `.mcaddon` válido (manifiestos/UUID/dependencias en el ZIP), **importar mundo probado** (zip de prueba → copia en `Proyectos/`, original intacto). |
+| Sesión 2 Media | ✓ editor | Biblioteca, preview imagen/vídeo, presets (incl. cámara lenta 0,5×), upscale 2× y recorte de estabilización aplicados **al exportar PNG**, voz por clip (Kokoro), música por clip, transiciones de preview, pistas T1/FX/V2/V1/A1/A2, `.srt`, ZIP. Generación = `needs-provider` sin clave. |
+| Sesión 3 Electricidad | ✓ (cálculo probado) | Plano por piezas numeradas en cuadrícula, estilos técnico/PCB, líneas de corte, puentes, capas, importar plano cortado, exportaciones SVG/PNG/**DXF CNC**, lista de materiales y memoria con fórmulas y advertencias. Cálculo probado por API; export visual compilado sin E2E de navegador. |
+| Sesión 4 Inyectar | ✓ detección/código | Detecta Unity/Blender/VS/PlatformIO/arduino-cli/COM1 (API y puente Node probados); sketch Arduino/ESP32 generado y descargable; terminal con log/copiar/autoscroll; paquete de drivers ZIP. Compilar→ `ok:false` honesto sin herramientas (probado en `bridge.cjs` directo). |
+| Airi | ✓ cuerpo · ✓ voz Kokoro | Cuerpo 3D (`Cuerpo_Del_Chat_Airi/model.glb`) en el chat de las 4 sesiones, carga única con retrato mientras carga; **sin rig** (0 skins/clips: gestos de cuerpo entero únicamente). **Kokoro-ONNX instalado y probado**: venv Python 3.12 aislado (tu 3.15 intacto), WAV real 3,7 s/24 kHz de «Hola mi señor, soy Airi…» vía API (auto-arranque :8010). Lento en esta CPU (~70 s con arranque en la primera frase): limitación registrada. |
+| Web en navegador | ✓ | Servida por la API en `http://127.0.0.1:8000` y abierta en el navegador de OpenCode: sesiones, chat de Airi, panel de modelos y estado de backend verificados visualmente (snapshot + captura). El dev-server Vite (:5173) falló porque `esbuild` desapareció de `node_modules` (problema conocido del PC, ver riesgos); la build de producción es la que se sirve. |
+| Escritorio + puente | ✓ arranque | `Setup\MY_IA_Setup.exe` reconstruido: payload `MY_IA.exe` **x64 (PE AMD64)**, stub NSIS x86 estándar. App empaquetada lanzada: API+web+Airi OK. Puente IPC (detectar/puertos/compilar-con-confirmación) probado a nivel `bridge.cjs` en Node; diálogos Electron no ejercitados E2E. La web muestra «Escritorio conectado/desconectado» según `window.myiaBridge`. |
+| CI GitHub Actions | ✓ en verde | `.github/workflows/ci.yml` (windows-latest, Node 22): instalación, `node --check` ×2, build web y smoke en modo CI (`MYIA_CI=1`). **Run `49331361505` superada en 56 s** (todos los pasos ✓, verificado con `gh run watch --exit-status` = 0). |
+
+## Modelos y proveedores (estado real, sin inventar disponibilidad)
+
+| Modelo | Local (disco) | Proveedor elegido (orden automático) | En vivo hoy |
+|---|---|---|---|
+| Qwen3-Coder-Next | GGUF 437,6 GB (varias cuantizaciones) | Propio `LLM_BASE_URL` → OpenRouter `qwen/qwen3-coder-next` ($0.12/$0.80·1M)* → DeepInfra → Together (FP8 deprecado) | ✗ sin clave (`config-pending` probado) |
+| FLUX.1-schnell | 53,9 GB | Propio → **fal.ai** ($0.003/MP)* → DeepInfra (más barato/ paso) → Replicate | ✗ sin clave |
+| LTX-2.3 | 145,3 GB | Propio → **fal.ai** por segundo* → Replicate LTX-2 Fast | ✗ sin clave |
+| TRELLIS.2-4B | 15,1 GB | Propio → **fal.ai** ($0.30/1024)* → Runware (~$0.02–0.05)* | ✗ sin clave; requiere imagen de partida |
+| Kokoro-82M | 0,34 GB | **Local** (kokoro-onnx CPU) | ✓ probado (lento en A8) |
+
+\* Precios públicos verificados el 2026-12-14 en las páginas de cada proveedor/modelo (detalle en `05_MODELOS_E_INFERENCIA.md`). **Coste contratado: 0 €** — no se creó ninguna cuenta ni se activó nada facturable. El coste futuro es solo por uso generado con tus claves.
+
+## Supabase — BLOQUEADO POR TU LOGIN (con evidencia)
+
+- La CLI v3.6.0 instalada **se niega** a loguear desde entornos no interactivos/agente: `LoginMissingTokenError: Cannot use automatic login flow inside non-TTY environments. Please provide --token flag or set the SUPABASE_ACCESS_TOKEN environment variable.`
+- `supabase projects list` responde: *«This needs a Supabase account… run supabase login in their own terminal»*. Sin `config.toml`, sin token almacenado, `.env` con solo `SUPABASE_URL` (proyecto MY-IA de tu captura).
+- **No aplicado aún**: link, `db push` de `0001_init.sql`, tablas/RLS/buckets. Migración lista y revisada en el repo.
+- Desbloqueo (1 comando en **tu** terminal, flujo de navegador como el de GitHub):
+
+```powershell
+D:\My_AI\tools\supabase-cli\supabase.exe login
+```
+
+Después yo verifico el proyecto MY-IA, enlazo con tu ref y subo la migración sin imprimir secretos. El PAT pegado en un chat anterior debe considerarse expuesto: revócalo y usa uno nuevo solo en ese prompt.
+
+## Webhook de GitHub (investigado + preparado, no activado)
+
+| Dirección | Valor |
+|---|---|
+| Web local (producción) | `http://127.0.0.1:8000` (dev Vite: `:5173`) |
+| Repositorio | `https://github.com/GalanESPACIAL/MY_IA` |
+| Endpoint webhook | `POST /api/github/webhook` en el backend — **503** si no hay `GITHUB_WEBHOOK_SECRET`; con secreto verifica HMAC `x-hub-signature-256` y solo registra la tarea (no ejecuta nada) |
+| Escritorio | Sin URL: puente IPC local, sin puertos a Internet |
+
+GitHub no puede llegar a un `localhost` sin túnel/ hosting público HTTPS; por eso hoy la automatización es **CI en cada push** (Actions), no webhook. Al desplegar el backend en un hosting privado, el webhook queda listo sin tocar código.
+
+## Limitaciones que quedan
+
+1. Sin claves de proveedor no hay generación en vivo de Qwen/FLUX/LTX/TRELLIS (todo queda `needs-provider` visible, nunca simulado).
+2. Kokoro funciona pero es lento en un A8-6600K (frases largas = decenas de segundos).
+3. Airi sin rig: sin gestos corporales por huesos ni expresiones faciales.
+4. Sin PlatformIO/arduino-cli no hay compilación/flash real; instalarlos requiere tu autorización.
+5. Render final de vídeo (MP4 con efectos/upscale) requiere proveedor o editor externo; el ZIP lleva assets reales.
+6. No hay pipeline headless de Unity/Blender (solo detección, lanzamiento con confirmación y esqueletos).
+7. Los binarios de `node_modules` desaparecen periódicamente en este PC (builds resueltas con reinstalación + caché npx; `build-installer.ps1` ya lo refleja). Instalador sin firma digital (SmartScreen avisará).
+8. Carpeta de prueba `Proyectos\smoke-myia-…` y `mundoaudit-mundo-…` (de esta verificación): borrables cuando quieras.
+
+## Archivos modificados en esta orden
+
+`services/api/src/providers.mjs` (estados/prueba/activación) · `services/api/src/server.mjs` (rutas modelos/claves/tareas/webhook/import-world/coordinador) · `services/api/src/generators.mjs` (guía Steam) · `apps/web/src/App.tsx` (pestaña Modelos, pill puente, acciones de tareas) · `apps/web/src/api.ts` · `apps/web/src/sessions.tsx` (SessionModels + importar mundo) · `scripts/smoke-test.ps1` (modo CI) · `scripts/enable-kokoro.ps1` (detección uv) · `.github/workflows/ci.yml` (nuevo) · `Docs/08_FINALIZACION.md` (nuevo) · `Docs/07_AUDITORIA.md` (actualización) · `README.md`.
+
+Versión sin cambios: **1.4.0**. Sin XAMPP. Sin tocar `GALAX-PC-REPAIR` ni `Modelos_AI`.

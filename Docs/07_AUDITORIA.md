@@ -47,3 +47,18 @@ Método: evidencia en vivo (comandos, smoke test `scripts/smoke-test.ps1` = **14
 ## Mapa rápido (pedido original → estado)
 
 Web ✓ · Escritorio x64 ✓ · Puente local ✓ (sin E2E) · 4 sesiones ✓ · Airi 3D ✓ (sin rig) · Voz ~ (navegador; Kokoro pendiente) · Agentes ✓ código / ✗ en vivo sin claves · Modelos: inventario ✓, ejecución externa lista, en vivo ✗ · Supabase: esquema ✓, conexión ✗ (login tuyo) · GitHub ✓ privado+push (Pages ✗ por elección) · Juegos/apps ✓ esqueletos · Minecraft ✓ .mcaddon · Imagen/vídeo: editor ✓, generación ✗ claves · Planos ✓ · Dispositivos: código+detalles ✓, flash ✗ herramientas · Proyectos/descargas/ZIP ✓ · Instalador ✓ probado.
+
+---
+
+## Actualización post-auditoría — Orden final de ingeniería (2026-12-14, después)
+
+Informe completo en **`08_FINALIZACION.md`**. Cambios sobre esta auditoría:
+
+- **Panel Modelos IA** (pestaña nueva): estados reales por modelo, **Probar conexión** (sin clave = `config-pending` honesto, con latency/error guardados), **Activar/Desactivar** (no interrumpe tareas en curso; sin nuevos trabajos al desactivar), formulario seguro de claves → solo al `.env` local del backend, nunca de vuelta a la interfaz.
+- **Coordinador**: un videojuego con personaje 3D e imágenes genera el plan enlazado Qwen→TRELLIS→FLUX con prioridades P1–P3 (probado: 4 pasos); tareas con Cancelar/Reintentar probados.
+- **Kokoro instalado y probado**: venv Python 3.12 (uv) + kokoro-onnx int8 en CPU; WAV real generado vía API con auto-arranque (lento en A8: ~70 s incl. arranque para una frase corta).
+- **Webhook GitHub** preparado (`POST /api/github/webhook`, HMAC con secreto; hoy 503 sin secreto y sin URL pública — CI es la automatización activa).
+- **CI**: `.github/workflows/ci.yml` (build web + smoke en modo CI).
+- **Importar mundo Minecraft** sobre copia (probado) y guía Steam en el esqueleto.
+- **Supabase sigue BLOQUEADO por login**: la CLI rechaza el flujo automático en entornos no interactivos (evidencia en 08). Nada aplicado aún en la nube.
+- Instalador reconstruido y re-verificado (arranque + PE x64) con todo lo anterior.
