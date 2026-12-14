@@ -34,6 +34,10 @@ function planGameTasks(text, sessionKind) {
   const main = addTask({ type: 'plan-game', sessionKind, prompt: text, status: 'completed', priority: 'P1', agent: 'airi-coordinadora', result: 'Plan del coordinador' });
   const steps = [main];
   const push = (t) => steps.push(addTask({ ...t, parentId: main.id, sessionKind, prompt: text }));
+  try {
+    const gemma = modelStates().find((s) => s.id === 'gemma');
+    if (gemma?.local) push({ type: 'coordinate', agent: 'gemma-4-coordinador', model: 'Gemma-4-E4B-it', priority: 'P1', status: 'needs-provider', result: 'Coordinación y razonamiento (requiere motor Gemma configurado: endpoint llama.cpp/transformers o proveedor)' });
+  } catch { /* noop */ }
   push({ type: 'code', agent: 'agente-programacion', model: 'Qwen3-Coder-Next', priority: 'P1', status: llmCandidates().length ? 'queued' : 'needs-provider', result: 'Programación del juego' });
   if (/personaje|criatura|3d|drag[oó]n|monstruo|mascota/.test(text.toLowerCase())) push({ type: 'generate-3d', agent: 'agente-3d', model: 'TRELLIS.2', priority: 'P2', status: threeDCandidates().length ? 'queued' : 'needs-provider', result: 'Recursos 3D del personaje/criatura' });
   if (/imagen|textura|personaje|escenario|sprite|fondo/.test(text.toLowerCase())) push({ type: 'generate-image', agent: 'agente-visual', model: 'FLUX.1-schnell', priority: 'P2', status: imageCandidates().length ? 'queued' : 'needs-provider', result: 'Imágenes y texturas' });
@@ -248,7 +252,9 @@ app.post('/api/projects/import-world', upload.single('file'), async (req, res) =
       fs.writeFileSync(out, data);
       count++;
     }
-    res.status(201).json({ folder: path.basename(dest), files: count, bytes: total, note: 'Copia de trabajo: tu mundo original no se ha tocado.' });
+    const proj = { id: newId(), name: `${name} (mundo importado)`, kind: 'minecraft-world', sessionKind: 'build', engine: 'minecraft-bedrock', genre: 'mundo', controls: [], players: 1, status: 'draft', folder: path.basename(dest), createdAt: nowISO(), updatedAt: nowISO() };
+    const allP = store.projects(); allP.unshift(proj); store.saveProjects(allP);
+    res.status(201).json({ folder: path.basename(dest), files: count, bytes: total, project: proj, note: 'Copia de trabajo: tu mundo original no se ha tocado.' });
   } catch (e) { res.status(400).json({ error: `No se pudo importar el mundo: ${e.message}` }); }
 });
 app.post('/api/files/upload', upload.array('files', 20), (req, res) => {
@@ -275,6 +281,15 @@ app.post('/api/files/zip', async (req, res) => {
   for (const rel of files) { const dest = safeJoin(PROJECTS_ROOT, String(rel)); if (dest && fs.existsSync(dest) && fs.statSync(dest).isFile()) zip.file(path.basename(dest), fs.readFileSync(dest)); }
   const buf = await zip.generateAsync({ type: 'nodebuffer' });
   res.setHeader('Content-Disposition', 'attachment; filename="MY_IA_descarga.zip"'); res.send(buf);
+});
+app.post('/api/files/zip-folder', async (req, res) => {
+  const dest = safeJoin(PROJECTS_ROOT, String(req.body?.folder || ''));
+  if (!dest || !fs.existsSync(dest) || !fs.statSync(dest).isDirectory()) return res.status(404).json({ error: 'Carpeta no encontrada en Proyectos' });
+  const zip = new JSZip(); let count = 0, total = 0;
+  const walk = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (count >= 5000) return; const p = path.join(d, e.name); if (e.isDirectory()) walk(p, `${rel}${e.name}/`); else if (e.isFile()) { const data = fs.readFileSync(p); total += data.length; if (total > 1e9) return; zip.file(`${rel}${e.name}`, data); count++; } } };
+  walk(dest, '');
+  const buf = await zip.generateAsync({ type: 'nodebuffer' });
+  res.setHeader('Content-Disposition', `attachment; filename="${path.basename(dest)}.zip"`); res.send(buf);
 });
 
 // --- Media / 3D: proxy honesto a tu servidor de inferencia
@@ -331,6 +346,7 @@ async function ensureKokoro() {
 app.post('/api/tts', async (req, res) => {
   const text = String(req.body?.text || '').slice(0, 1200);
   if (!text) return res.status(400).json({ error: 'Texto vacío' });
+  if (store.settings()?.models?.tts?.enabled === false) return res.status(503).json({ code: 'tts-disabled', fallback: 'speechSynthesis', error: 'Voz Kokoro desactivada desde el panel de modelos.' });
   const base = await ensureKokoro();
   if (!base) return res.status(503).json({ code: 'tts-unavailable', fallback: 'speechSynthesis', error: 'Kokoro local no disponible todavía (venv/modelos en services/tts-kokoro). En la web se usa la voz femenina del navegador.' });
   try {

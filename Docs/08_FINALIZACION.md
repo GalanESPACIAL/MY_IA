@@ -92,6 +92,42 @@ Matiz honesto: Pages sirve la página **estática**; el control real de modelos 
 
 ---
 
+## Orden maestra definitiva — continuación y clasificación de pruebas (2026-12-14, después)
+
+Solo se ha hecho lo que faltaba; nada de lo que funcionaba se ha rehecho. Cambios: Gemma integrado como modelo detectado, panel Android/AOSP (solo lectura, ADB/Fastboot reales por API+puente), plantillas de hardware + paso progresivo en Electricidad, esqueleto Android/APK, `.mcpack` + animación de criatura, importación de mundos como proyecto descargable en ZIP, Kokoro **desactivable de verdad** (`tts-disabled` probado), KiCad detectado (no instalado), ventana 1280×800, y `scripts/rig-airi-blender.py` preparado **sin ejecutar** (el GLB original sigue intacto y sin rig).
+
+**Gemma-4-E4B-it (verificado en esta orden):** descarga **completa** — `model.safetensors` de 15.252 MB, 2.130 tensores BF16, ~8,0B parámetros, tamaño exacto según offsets de cabecera (integridad OK, probado con parseo de cabecera sin cargar pesos); config `Gemma4ForConditionalGeneration`, licencia Apache-2.0 (README local). **Generación local no intentada**: 15,25 GB en bf16 no caben en los 16 GB de RAM del equipo (sin cuantizar ni GPU útil) — requiere GPU externa ≥16 GB o GGUF cuantizado + llama.cpp (no instalados). Estado honesto: *descargado completo, configuración pendiente*.
+
+| Prueba (§15) | Clasificación | Evidencia |
+|---|---|---|
+| Gemma archivos/integridad | APROBADO | Parseo de cabecera safetensors: offsets cuadran al byte |
+| Gemma generación | BLOQUEADO POR CREDENCIALES/RECURSOS | Sin motor viable en local; test API = `config-pending` |
+| Qwen archivos / ejecución | APROBADO (archivos) / BLOQUEADO POR CREDENCIALES | Inventario GGUF; test API sin clave |
+| TRELLIS / FLUX / LTX archivos | APROBADO (inventario) | Carpeta/tamaño/licencia en `models/states` |
+| TRELLIS/FLUX/LTX ejecución | BLOQUEADO POR CREDENCIALES | Sin claves; `needs-provider` probado |
+| Kokoro (6º) | **APROBADO** | WAV real previo + desactivación real (`tts-disabled`) probada ahora |
+| Colaboración (coordinador) | APROBADO | Plan de 5 pasos incl. Gemma `coordinate` (needs-provider) |
+| Backend / smoke | APROBADO | `scripts/smoke-test.ps1` 14/14 re-ejecutado |
+| Frontend / sesiones | APROBADO (compilación+API) | Build OK; E2E de clics no re-ejecutado esta orden |
+| Web (panel modelos) | APROBADO | En vivo en `…/MY_IA/Docs/My_IA_preview.html` (200); tarjetas renderizadas verificadas antes |
+| Setup / instalador | APROBADO | Reconstruido, arrancado empaquetado, PE x64, `resources/` sin modelos |
+| Comunicación web↔escritorio | PENDIENTE DE PROVEEDOR (Supabase) | Relay codificado y migración 0002 lista; sin login/claves no hay canal activo — la página lo muestra como SIN CONECTAR |
+| Supabase | BLOQUEADO POR CREDENCIALES | CLI: flujo automático imposible en no-TTY; falta tu `supabase login` en tu terminal + claves en `.env` |
+| Importación / exportación / ZIP | APROBADO | upload, download, zip, import-world, zip-folder (129 B, 1 entrada, PK válido) |
+| Unity / Blender | APROBADO (detección) | API+puente los encuentran; build headless no ejecutado |
+| Minecraft | APROBADO (estructura) | `.mcaddon`/`.mcpack` con manifiesto/animación validados; instalación en juego real no ejecutada |
+| Electrónica (cálculo/plantillas) | APROBADO (cálculo API) | Plantillas/paso progresivo compilados; sin E2E de clics |
+| USB/COM | APROBADO (detección) | COM1 en API y puente |
+| ADB/Fastboot/Android | PENDIENTE DE HARDWARE | Binarios ausentes y sin dispositivo: 0 dispositivos (honesto) |
+| GitHub / CI | APROBADO | Push verificado por ls-remote; runs de CI anteriores en verde (la de este commit se verifica tras el push con `gh run list`) |
+
+**Conflictos de la orden que no se han decidido en silencio:**
+
+1. **Privacidad del repo:** la orden pide «repositorio privado» (§1/§14) y a la vez el panel en `github.io` (§1/§4), que en plan Free exige **público** (estado actual, puesto por tu petición expresa anterior del enlace). No se ha cambiado la visibilidad en esta orden. **Tu palabra decide:** «público» (el enlace sigue vivo) o «privado» (el enlace volverá a 404).
+2. **Mayúsculas de la URL:** la orden escribe `…/docs/My_IA_preview.html` (minúscula); comprobado hoy: esa variante devuelve **404**; la que responde 200 es con **D mayúscula** (`…/MY_IA/Docs/My_IA_preview.html`), que es la ruta real del archivo en el repo. Se mantiene la canónica verificada.
+
+---
+
 ## Orden maestra — continuación, integración y pruebas (2026-12-14, después)
 
 Base conservada (`2207ffa`, sin reconstruir lo que funcionaba). Cambios de esta orden:

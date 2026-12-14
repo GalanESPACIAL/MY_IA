@@ -85,7 +85,7 @@ h1{font-size:34px;margin:26px 0 6px;text-shadow:0 0 22px rgba(25,227,194,.35)}
 (function(){
   // Estado inicial REAL a fecha de construcción (backend MY_IA, sin claves de proveedor):
   var MODELS = [
-    { id:'gemma', tag:'💬 Texto & Visión Multimodal', name:'Gemma-4-E4B-it', desc:'Chat, razonamiento, análisis visual, síntesis y audio conversacional.', meta:'Local: gemma-4-E4B-it · descarga incompleta (.crdownload, sin pesos .safetensors aún) · Estado: Configuración pendiente', enabled:false, available:false },
+    { id:'gemma', tag:'💬 Texto & Visión Multimodal', name:'Gemma-4-E4B-it', desc:'Chat, razonamiento, análisis visual, síntesis y audio conversacional.', meta:'Local: gemma-4-E4B-it · COMPLETO (model.safetensors 15,25 GB · 2130 tensores BF16 · ~8B params) · Estado: Configuración pendiente (sin motor viable en esta GPU/RAM)', enabled:false, available:false },
     { id:'llm', tag:'💻 Programación & Código', name:'Qwen3-Coder-Next-GGUF', desc:'Generación, depuración, refactorización y auditoría de código avanzada.', meta:'Local: QwenQwen3-Coder-Next-GGUF · 437.64 GB · Apache-2.0 · Estado: Configuración pendiente (sin clave)', enabled:true, available:false },
     { id:'image', tag:'🎨 Generación de Imágenes', name:'FLUX.1-schnell', desc:'Generación fotorrealista ultrarrápida y diseño gráfico vectorial por IA.', meta:'Local: black-forest-labsFLUX.1-schnell · 53.87 GB · Apache-2.0 · Estado: Configuración pendiente (sin clave)', enabled:true, available:false },
     { id:'video', tag:'🎬 Generación de Vídeo', name:'LTX-2.3 Video', desc:'Creación y animación de vídeo cinematográfico de alta fidelidad 60fps.', meta:'Local: LTX-2.3 · 145.29 GB · Licencia LTX-2 Community · Estado: Configuración pendiente (sin clave)', enabled:true, available:false },

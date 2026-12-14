@@ -138,6 +138,7 @@ export async function detectTools() {
     node: nodeV, git: gitV, python: pyV,
     comPorts,
     android: { adb: { available: adbV.ok, version: adbV.ok ? adbV.out.split('\n')[0] : '' }, fastboot: { available: fbV.ok }, devices: androidDevices },
+    kicad: (() => { const base = String.raw`C:\Program Files\KiCad`; try { if (!fs.existsSync(base)) return { available: false, path: null }; const vers = fs.readdirSync(base); for (const v of vers) { const p = path.join(base, v, 'bin', 'kicad-cli.exe'); if (fs.existsSync(p)) return { available: true, path: p }; } } catch { /* noop */ } return { available: false, path: null }; })(),
     checkedAt: nowISO(),
   };
 }

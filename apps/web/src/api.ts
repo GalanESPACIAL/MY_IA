@@ -57,6 +57,7 @@ export const api = {
     if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
     return d;
   },
+  zipFolder: (folder: string) => blob('/api/files/zip-folder', { folder }),
   upload: async (files: FileList | File[], projectId = 'inbox') => {
     const fd = new FormData(); fd.append('projectId', projectId);
     const list: File[] = Array.isArray(files) ? (files as File[]) : Array.from(files as FileList);

@@ -141,7 +141,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
         {projects.length === 0 ? <p>Aún no hay proyectos. Crea el primero arriba.</p> : (
           <div className="cards">{projects.map((p) => (
             <div className="card" key={p.id}><b>{p.name}</b><div className="meta">{p.engine} · {p.genre} · {p.players} jugador(es)<br />{p.folder ? `Proyectos\\${p.folder}` : ''}<br />{new Date(p.createdAt).toLocaleString('es-ES')}</div>
-              <div className="row" style={{ marginTop: 8 }}><button type="button" className="mini" onClick={async () => { await api.duplicateProject(p.id); await refresh(); }}>Duplicar</button>
+              <div className="row" style={{ marginTop: 8 }}>{p.kind === 'minecraft-world' && p.folder ? <button type="button" className="mini" onClick={async () => { try { const b = await api.zipFolder(p.folder); saveBlob(b, `${p.folder}.zip`); } catch (e: any) { setErr(e.message); } }}>⬇ Descargar copia (.zip)</button> : null}<button type="button" className="mini" onClick={async () => { await api.duplicateProject(p.id); await refresh(); }}>Duplicar</button>
                 <button type="button" className="mini danger" onClick={async () => { if (confirm(`¿Mover «${p.name}» a la papelera? No se borra definitivamente.`)) { await api.deleteProject(p.id); await refresh(); } }}>Eliminar*</button></div>
             </div>))}</div>
         )}

@@ -253,7 +253,7 @@ export async function testModel(id) {
   return { id, ...result, provider: c?.name || null, providerLabel: c?.label || null };
 }
 export function setModelEnabled(id, enabled) {
-  if (!MODEL_DEFS.some((d) => d.id === id)) throw new Error('Modelo desconocido');
+  if (!MODEL_DEFS.some((d) => d.id === id) && id !== 'tts') throw new Error('Modelo desconocido');
   saveModelPref(id, { enabled: Boolean(enabled) });
   return modelStates().find((s) => s.id === id);
 }
