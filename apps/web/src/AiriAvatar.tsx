@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
  * se reproducen automáticamente por nombre. Incluye rejilla/ejes y controles
  * Rotar · Mover · Zoom · Restablecer, como en el visor de referencia.
  */
-export default function AiriAvatar({ speaking = false, listening = false, mood = 'idle', backdropImage = '', initial3d = false, compact = false }: { speaking?: boolean; listening?: boolean; mood?: string; backdropImage?: string; initial3d?: boolean; compact?: boolean }) {
+export default function AiriAvatar({ speaking = false, listening = false, mood = 'idle', backdropImage = '', initial3d = false, compact = false, cube = false }: { speaking?: boolean; listening?: boolean; mood?: string; backdropImage?: string; initial3d?: boolean; compact?: boolean; cube?: boolean }) {
   const mountRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef({ speaking, listening, mood, mouseX: 0, mouseY: 0 });
   const apiRef = useRef<any>({});
@@ -70,7 +70,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         const rim = new THREE.DirectionalLight(0x19e3c2, 1.1); rim.position.set(-3, 1.5, -2); scene.add(rim);
         // Rejilla + ejes X/Y/Z SOLO en el visor grande (en el chat compacto no van: avatar limpio)
         if (!compact) {
-          const grid = new THREE.GridHelper(9, 18, 0x1e5f86, 0x123a5f);
+          const grid = new THREE.GridHelper(9, 18, 0x2a7f8c, 0x16424d);
           grid.position.y = -0.02; scene.add(grid);
           scene.add(new THREE.AxesHelper(2.6));
         }
@@ -89,7 +89,18 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         apiRef.current.setBackdrop = setBackdrop;
         if (apiRef.current.backdropImage) setBackdrop(apiRef.current.backdropImage);
         const loader = new GLTFLoader();
-        const gltf: any = await loader.loadAsync('airi/model.glb');
+        let gltf: any;
+        if (cube) {
+          // Escena del Visor (referencia): cubo neón sobre la rejilla, no la figura de Airi.
+          const geo = new THREE.BoxGeometry(1.25, 1.25, 1.25);
+          const grp = new THREE.Group();
+          grp.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x0d4a3a, transparent: true, opacity: 0.55 })));
+          grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x19e3c2 })));
+          grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.62, 0.62, 0.62)), new THREE.LineBasicMaterial({ color: 0x00e68a })));
+          gltf = { scene: grp, animations: [] };
+        } else {
+          gltf = await loader.loadAsync('airi/model.glb');
+        }
         if (disposed) return;
         const model = gltf.scene;
         const box = new THREE.Box3().setFromObject(model);
@@ -98,6 +109,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         const scale = 2.35 / Math.max(size.y || 1, 0.001);
         model.scale.setScalar(scale);
         model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+        if (cube) { model.scale.setScalar(1.0); model.position.set(0, 0.63, 0); }
         const group = new THREE.Group(); group.add(model); scene.add(group);
         const baseY = 0;
         apiRef.current.zoomBy = (f: number) => { camera.position.z = Math.min(9, Math.max(2.2, camera.position.z * f)); };
@@ -119,13 +131,14 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         let greeted = false;
         const clock = new THREE.Clock();
         let lastRenderMs = 0;
+        let renderedOnce = false;
         const tick = () => {
           if (disposed) return;
           const s = stateRef.current;
           // Sin lag en reposo: tras 2 s sin actividad el bucle se DETIENE (rechequeo cada 500 ms, coste ~0)
           // y al volver a mover el ratón / hablar / rotar se reanuda solo.
           const activeNow = s.speaking || apiRef.current.autoRotate || apiRef.current.moveMode || dragging || Date.now() - ((s as any).lastMove || 0) < 2000;
-          if (!activeNow || document.hidden) {
+          if ((!activeNow || document.hidden) && renderedOnce) {
             idleTimer = setTimeout(() => { if (!disposed) raf = requestAnimationFrame(tick); }, 500);
             return;
           }
@@ -147,6 +160,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
           group.rotation.z = s.listening ? 0.06 : Math.sin(t * 1.1) * 0.015;
           camera.lookAt(0, 1.08, 0);
           renderer.render(scene, camera);
+          renderedOnce = true;
         };
         tick();
         setLoaded(true);
@@ -174,7 +188,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         </div>
       ) : null}
       <div className="airi-3d-bar">
-        <span>{compact ? (loaded ? 'Airi 3D' : use3d ? 'Cargando…' : 'Airi') : loaded ? 'Airi 3D · rejilla/ejes · cuerpo entero' : use3d ? 'Cargando cuerpo 3D…' : 'Retrato de Airi'}</span>
+        <span>{compact ? (loaded ? 'Airi 3D' : use3d ? 'Cargando…' : 'Airi') : cube ? (loaded ? 'Escena 3D · rejilla/ejes' : 'Cargando escena…') : loaded ? 'Airi 3D · rejilla/ejes · cuerpo entero' : use3d ? 'Cargando cuerpo 3D…' : 'Retrato de Airi'}</span>
         <button type="button" className="mini" onClick={() => { setUse3d((v) => !v); setLoaded(false); setError(''); }}>{use3d ? (compact ? 'Foto' : 'Ver retrato') : (compact ? 'Cuerpo 3D' : 'Cargar cuerpo 3D')}</button>
       </div>
       {error ? <div className="warn">{error}</div> : null}

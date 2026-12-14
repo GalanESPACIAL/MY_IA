@@ -92,9 +92,9 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { bord
 .viewer-tall .airi-poster { height: 300px; object-fit: contain; object-position: center; background: #051a24; }
 .viewer-tall .airi-canvas { height: 420px; }
 @media (max-width: 1180px) { .viewer-tall .airi-poster { height: 260px !important; object-fit: contain; object-position: center; background: #051a24; } .viewer-tall .airi-canvas { height: 300px !important; } }
-.chat-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.chat-head b { font-size: 17px; }
-.modelsel { margin-left: auto; width: auto; max-width: 190px; font-size: 12px; padding: 6px 8px; }
+.chat-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.chat-head b { font-size: 17px; white-space: nowrap; }
+.modelsel { margin-left: auto; flex: 1 1 96px; min-width: 0; width: auto; max-width: 190px; font-size: 12px; padding: 6px 8px; }
 .chat-body { display: grid; grid-template-columns: 150px minmax(0,1fr); gap: 10px; }
 .airi-side { position: relative; }
 .airi-side img { width: 100%; height: 296px; object-fit: cover; object-position: top center; border-radius: 14px; border: 1px solid var(--line); display: block; }
@@ -146,6 +146,9 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { bord
   .panel { padding: 11px; }
   .topbar { padding: 8px 12px; gap: 8px; }
   .maintabs button { padding: 6px 10px; font-size: 13px; }
+  .modelsel { max-width: 150px; flex-basis: 84px; }
+  .chat-head b { font-size: 15px; }
+  .iconbtn { width: 30px; height: 30px; font-size: 12px; }
   .logo { font-size: 20px; }
 }
 @media (max-width: 900px) {

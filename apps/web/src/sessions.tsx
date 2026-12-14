@@ -71,9 +71,9 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
     <div>
       <div className="panel">
         <h2>⬡ Visor Cuerpo 3D</h2>
-        <p>El cuerpo de Airi y tus personajes/recursos. Controles: Rotar (auto), Mover (arrastra), Zoom y Restablecer. La rejilla y los ejes X/Y/Z son del visor real.</p>
+        <p>Escena 3D con rejilla y ejes X/Y/Z. Controles: Rotar (auto), Mover (arrastra), Zoom y Restablecer.</p>
         {err ? <div className="err">{err}</div> : null}{msg ? <div className="notice">{msg}</div> : null}
-        <div className="viewer-tall"><AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} initial3d /></div>
+        <div className="viewer-tall"><AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} initial3d cube /></div>
         <div className="row" style={{ marginTop: 10, justifyContent: 'space-between' }}>
           <label style={{ flex: '0 1 260px', textTransform: 'none', letterSpacing: 0 }}>🖼️ Importar Imagen
             <input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setBackdropFile(f); setBackdrop(URL.createObjectURL(f)); } }} /></label>
