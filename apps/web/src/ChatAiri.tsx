@@ -17,10 +17,10 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
   const [listening, setListening] = useState(false);
   const [voiceMode, setVoiceMode] = useState('');
   const [convId, setConvId] = useState<string>(() => localStorage.getItem(`myia-conv-${sessionKind}`) || '');
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const msgsRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs]);
+  useEffect(() => { const el = msgsRef.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs]); // solo la lista del chat, sin desplazar la ventana
 
   // Sin remontar al cambiar de sesión: el cuerpo 3D de Airi se carga una sola vez
   // y permanece en el chat de las 4 sesiones; solo cambia la conversación activa.
@@ -101,15 +101,14 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
           <span className="airi-badge">Airi ● {busy ? 'Generando' : speaking ? 'Hablando' : 'Activa'}</span>
           <button type="button" className="mini ghost" style={{ width: '100%', marginTop: 8 }} onClick={() => void sayWelcome()}>🔊 Bienvenida</button>
         </div>
-        <div className="chat-msgs">
+        <div className="chat-msgs" ref={msgsRef}>
           {msgs.map((m, i) => (
             <div key={i} className={`msg ${m.role === 'user' ? 'user' : 'airi'}`} style={{ maxWidth: '100%' }}>
               {m.content}
               {m.source ? <span className="src">{m.source === 'llm-provider' ? 'modelo conectado (.env)' : m.source === 'bienvenida' ? 'mensaje editable en Ajustes' : m.source}</span> : null}
             </div>
           ))}
-          <div ref={bottomRef} />
-        </div>
+          </div>
       </div>
       {voiceMode ? <div className="hint">Voz: {voiceMode}</div> : null}
       <div className="chat-tools">

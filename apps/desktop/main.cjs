@@ -87,6 +87,7 @@ function createWindow() {
     width: winW, height: winH, minWidth: 640, minHeight: 480,
     title: 'MY_IA',
     backgroundColor: '#04141c',
+    title: 'MY_IA - Plataforma Personal de IA',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

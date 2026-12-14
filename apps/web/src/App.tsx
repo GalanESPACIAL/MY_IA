@@ -69,7 +69,7 @@ export default function App() {
           ))}
         </nav>
         <span className="spacer" />
-        <span className="header-status" title="GPU detectada en esta computadora (la inferencia pesada va a tu servidor externo)">GPU: {gpuName || 'detectando…'} | {health?.relay?.connected ? 'Conectado a MY_IA Cloud' : bridgeOn ? 'App de escritorio (puente local)' : 'Modo local'} | Kokoro CPU Local</span>
+        <span className="header-status" title="GPU detectada en esta computadora · inferencia pesada en la nube, Kokoro en CPU local"><span style={{ color: 'var(--neon)' }}>●</span> GPU: {gpuName || 'detectando…'} | Modo Cloud + Kokoro CPU Local</span>
         <button type="button" className="ghost mini" title="Cola de tareas y agentes" onClick={() => setShowTasks((v) => !v)}>📋 {tasks.length}</button>
         <button type="button" className="mini" title="Ajustes" onClick={() => setShowSettings(true)}>⚙️</button>
       </header>
