@@ -407,4 +407,12 @@ relay = createRelay({
   },
   getState: () => modelStates(),
 });
-app.listen(cfg.port, '127.0.0.1', () => console.log(`[MY_IA API] interna del Setup (loopback, sin acceso web) · Supabase: ${providers.supabase ? 'configurado' : 'modo local'} · LLM: ${providerSummary().llm?.label || 'sin proveedor (Airi local)'} · Voz: ${providerSummary().tts.label} · Relay: ${relay.state.configured ? (relay.state.connected ? 'conectando…' : 'configurado') : 'sin configurar'}`));
+const apiLog = () => console.log(`[MY_IA API] interna del Setup (sin acceso web) · Supabase: ${providers.supabase ? 'configurado' : 'modo local'} · LLM: ${providerSummary().llm?.label || 'sin proveedor (Airi local)'} · Voz: ${providerSummary().tts.label} · Relay: ${relay.state.configured ? (relay.state.connected ? 'conectando…' : 'configurado') : 'sin configurar'}`);
+if (process.env.MYIA_PIPE_PATH) {
+  // Modo app de escritorio: transporte interno por tubo nombrado (sin puerto TCP visible para la interfaz).
+  const pipeServer = app.listen(process.env.MYIA_PIPE_PATH, apiLog);
+  pipeServer.on('error', (e) => console.error('[MY_IA API] tubo interno no disponible, usando loopback interno:', e.message));
+  app.listen(cfg.port, '127.0.0.1').on('error', (e) => console.error('[MY_IA API] loopback secundario no disponible (sigue el tubo interno):', e.message)); // compatibilidad de desarrollo/pruebas en esta misma máquina
+} else {
+  app.listen(cfg.port, '127.0.0.1', apiLog);
+}

@@ -105,9 +105,11 @@ export async function detectTools(force = false) {
     unityEditor = eds[0] || null;
   }
   const blenderExe = firstExisting(CANDIDATES.blender);
-  const blenderVer = blenderExe ? await execTool(blenderExe, ['--version'], 15000) : { ok: false, out: '' };
-  const [nodeV, gitV, pyV] = await Promise.all([
+  // blenderVer se resuelve en paralelo con el resto de comprobaciones (abajo)
+  const [nodeV, gitV, pyV, gpuR, blenderVer] = await Promise.all([
     execTool('node', ['--version']), execTool('git', ['--version']), execTool('python', ['--version']),
+    execTool('powershell.exe', ['-NoProfile', '-Command', '(Get-CimInstance Win32_VideoController | Select-Object -First 1 -ExpandProperty Name)'], 10000),
+    blenderExe ? execTool(blenderExe, ['--version'], 15000) : Promise.resolve({ ok: false, out: '' }),
   ]);
   // Puertos COM: comando allowlist fijo de PowerShell (solo lectura PnP)
   let comPorts = [];
@@ -131,7 +133,6 @@ export async function detectTools(force = false) {
       androidDevices = [{ serial, state: 'device', manufacturer: await gp('ro.product.manufacturer'), model: await gp('ro.product.model'), android: await gp('ro.build.version.release'), arch: await gp('ro.product.cpu.abi') }];
     }
   }
-  const gpuR = await execTool('powershell.exe', ['-NoProfile', '-Command', '(Get-CimInstance Win32_VideoController | Select-Object -First 1 -ExpandProperty Name)'], 10000);
   const result = {
     gpu: { name: gpuR.ok ? gpuR.out.trim() : '' },
     unity: { available: Boolean(unityEditor), path: unityEditor, version: unityEditor ? (unityEditor.match(/Editor\\([^\\]+)/)?.[1] || '') : '' },

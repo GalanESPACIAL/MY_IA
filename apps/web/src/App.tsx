@@ -7,7 +7,6 @@ type SessionId = 'build' | 'media' | 'models' | 'electrical' | 'inject';
 const TABS: { id: SessionId; label: string; icon: string; desc: string }[] = [
   { id: 'build', label: 'Cuerpo 3D', icon: '⬡', desc: 'Construcción: visor 3D, videojuegos, apps y Minecraft' },
   { id: 'media', label: 'Chat My_IA', icon: '💬', desc: 'Sesión 2: editor y reproductor multimedia' },
-  { id: 'models', label: 'Modelos IA', icon: '🧠', desc: 'Los 4 modelos: estado, activación y prueba de conexión' },
   { id: 'electrical', label: 'Electricidad', icon: '⚡', desc: 'Generador de planos y piezas' },
   { id: 'inject', label: 'Inyectar Código', icon: '‹/›', desc: 'Conexión de equipo, drivers y firmware' },
 ];
@@ -70,7 +69,7 @@ export default function App() {
           ))}
         </nav>
         <span className="spacer" />
-        <span className="header-status" title="GPU detectada en esta computadora (la inferencia pesada va a tu servidor externo)">GPU: {gpuName || 'detectando…'} | Backend {health?.ok ? '✓' : '—'} · {health?.supabaseConfigured ? 'Supabase MY-IA' : 'Modo local'} · {bridgeOn ? 'Escritorio conectado' : 'Escritorio desconectado'}</span>
+        <span className="header-status" title="GPU detectada en esta computadora (la inferencia pesada va a tu servidor externo)">GPU: {gpuName || 'detectando…'} | {health?.relay?.connected ? 'Conectado a MY_IA Cloud' : bridgeOn ? 'App de escritorio (puente local)' : 'Modo local'} | Kokoro CPU Local</span>
         <button type="button" className="ghost mini" title="Cola de tareas y agentes" onClick={() => setShowTasks((v) => !v)}>📋 {tasks.length}</button>
         <button type="button" className="mini" title="Ajustes" onClick={() => setShowSettings(true)}>⚙️</button>
       </header>
@@ -123,6 +122,7 @@ export default function App() {
             </select>
             <p className="hint">Si el servicio Kokoro no está levantado, habla la voz femenina del navegador (es-ES) y la UI lo etiqueta. MY_IA lo auto-arranca cuando el venv/modelos están en `services/tts-kokoro`.</p>
             <div className="row" style={{ marginTop: 10 }}><button type="button" onClick={() => void saveSettings().then(() => setShowSettings(false))}>Guardar</button><button type="button" className="ghost" onClick={() => setShowSettings(false)}>Cerrar</button></div>
+            <div className="row" style={{ marginTop: 8 }}><button type="button" className="ghost" onClick={() => { setShowSettings(false); setSession('models'); }}>🧠 Abrir panel de Modelos IA</button></div>
 
             <h3>Cuenta (Supabase)</h3>
             {cfg?.supabaseConfigured ? (<>

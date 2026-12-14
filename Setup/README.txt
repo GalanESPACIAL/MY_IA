@@ -2,7 +2,7 @@ MY_IA_Setup.exe — Instalador de MY_IA (Windows x64)
 ====================================================
 
 Qué instala: la aplicación MY_IA (web empaquetada + backend local en
-127.0.0.1:8000 solo en tu PC + puente de escritorio).
+loopback interno solo en tu PC + puente de escritorio).
 
 Qué NO instala: ningún modelo de IA (FLUX, LTX, TRELLIS, Qwen, Kokoro).
 Los modelos viven en tu servidor de inferencia y se conectan por .env
