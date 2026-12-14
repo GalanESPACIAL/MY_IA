@@ -86,7 +86,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: winW, height: winH, minWidth: 640, minHeight: 480,
     title: 'MY_IA',
-    backgroundColor: '#050b1a',
+    backgroundColor: '#04141c',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

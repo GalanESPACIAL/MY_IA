@@ -66,8 +66,8 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         const CAM0 = new THREE.Vector3(0, 1.1, 4.2);
         camera.position.copy(CAM0);
         scene.add(new THREE.AmbientLight(0xffffff, 1.6));
-        const key = new THREE.DirectionalLight(0x9fd8ff, 2.2); key.position.set(2, 3, 4); scene.add(key);
-        const rim = new THREE.DirectionalLight(0xf472b6, 1.1); rim.position.set(-3, 1.5, -2); scene.add(rim);
+        const key = new THREE.DirectionalLight(0x8affd1, 2.2); key.position.set(2, 3, 4); scene.add(key);
+        const rim = new THREE.DirectionalLight(0x19e3c2, 1.1); rim.position.set(-3, 1.5, -2); scene.add(rim);
         // Rejilla + ejes X/Y/Z como en el visor de referencia
         const grid = new THREE.GridHelper(9, 18, 0x1e5f86, 0x123a5f);
         grid.position.y = -0.02; scene.add(grid);
