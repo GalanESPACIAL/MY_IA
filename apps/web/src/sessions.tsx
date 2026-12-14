@@ -446,7 +446,7 @@ function dxfPieces(title: string, cols: number, rows: number, tileMm: number) {
 
 export function SessionElectrical({ onTask }: { onTask: () => void }) {
   const [title, setTitle] = useState('Invento eléctrico');
-  const [cols, setCols] = useState(3); const [rows, setRows] = useState(3);
+  const [cols, setCols] = useState(3); const [rows, setRows] = useState(5); // 3x5 = 15 piezas, como en la referencia
   const [tileMm, setTileMm] = useState(100);
   const [style, setStyle] = useState<'pcb' | 'tech'>('pcb');
   const [cut, setCut] = useState(true);
@@ -536,6 +536,7 @@ export function SessionElectrical({ onTask }: { onTask: () => void }) {
   }, [cols, rows]);
   const svgOpts = { style, cut, bridges, layer };
   const fullSvg = useMemo(() => blueprintSVG(title, comps, undefined, svgOpts), [title, comps, style, cut, bridges, layer]);
+  const tileSvgs = useMemo(() => tiles.map((t) => blueprintSVG(title, comps, t.view, svgOpts)), [tiles, title, comps, style, cut, bridges, layer]); // memoizado: no recalcular 15+ SVG por tecla
 
   const doCalc = async (scroll = false) => {
     setErr('');
@@ -638,12 +639,12 @@ export function SessionElectrical({ onTask }: { onTask: () => void }) {
         {tiles.map((t, i) => (
           <div key={t.n} className={`tile card ${i === selTile ? 'on' : ''}`} onClick={() => setSelTile(i)}>
             <b>Plano {String(t.n).padStart(2, '0')}</b>
-            {imported ? <div className="tileimg" style={{ backgroundImage: `url(${imported.url})`, backgroundSize: `${cols * 100}% ${rows * 100}%`, backgroundPosition: `${cols > 1 ? (t.col / (cols - 1)) * 100 : 50}% ${rows > 1 ? (t.row / (rows - 1)) * 100 : 50}%` }} /> : <div dangerouslySetInnerHTML={{ __html: blueprintSVG(title, comps, t.view, svgOpts) }} />}
+            {imported ? <div className="tileimg" style={{ backgroundImage: `url(${imported.url})`, backgroundSize: `${cols * 100}% ${rows * 100}%`, backgroundPosition: `${cols > 1 ? (t.col / (cols - 1)) * 100 : 50}% ${rows > 1 ? (t.row / (rows - 1)) * 100 : 50}%` }} /> : <div dangerouslySetInnerHTML={{ __html: tileSvgs[i] }} />}
           </div>))}
       </div>
       <h3>Vista ampliada · Plano {String((selTile ?? 0) + 1).padStart(2, '0')} (zoom {zoom.toFixed(1)}×)</h3>
       <input type="range" min={1} max={3} step={0.1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ width: 220 }} aria-label="Zoom del plano" />
-      <div className="zoomwrap"><div style={{ width: `${zoom * 100}%`, minWidth: 320 }} dangerouslySetInnerHTML={{ __html: tiles[selTile] ? blueprintSVG(title, comps, tiles[selTile].view, svgOpts) : fullSvg }} /></div>
+      <div className="zoomwrap"><div style={{ width: `${zoom * 100}%`, minWidth: 320 }} dangerouslySetInnerHTML={{ __html: tileSvgs[selTile] || fullSvg }} /></div>
       {!imported && <><h3>Plano completo</h3><div className="zoomwrap"><div dangerouslySetInnerHTML={{ __html: fullSvg }} /></div></>}
       {imported && <><h3>Plano importado completo (con cuadrícula {cols}×{rows})</h3><div className="zoomwrap" style={{ position: 'relative' }}><img src={imported.url} alt="Plano importado" style={{ width: '100%', display: 'block' }} /><div style={{ position: 'absolute', inset: 0, backgroundImage: `linear-gradient(to right, rgba(244,114,182,.8) 2px, transparent 2px), linear-gradient(to bottom, rgba(244,114,182,.8) 2px, transparent 2px)`, backgroundSize: `${100 / cols}% ${100 / rows}%` }} /></div></>}
       <div className="row" style={{ marginTop: 12 }}>

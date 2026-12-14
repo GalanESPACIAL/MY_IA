@@ -3,7 +3,7 @@
 //   en loopback interno (solo esta máquina, sin acceso web), y carga la web servida por él.
 // - Puente local por IPC (bridge.cjs): sin puertos expuestos a Internet.
 // - Los modelos de IA NO van en el instalador: se conectan por .env.
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell, screen } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -61,8 +61,12 @@ function startApi() {
 }
 
 function createWindow() {
+  // Tamaño según el monitor real (p. ej. 1024x728 útil en un 19"): nunca desborda la pantalla.
+  const wa = screen.getPrimaryDisplay().workAreaSize;
+  const winW = Math.max(640, Math.min(1280, wa.width - 16));
+  const winH = Math.max(480, Math.min(800, wa.height - 16));
   mainWindow = new BrowserWindow({
-    width: 1280, height: 800, minWidth: 900, minHeight: 600,
+    width: winW, height: winH, minWidth: 640, minHeight: 480,
     title: 'MY_IA',
     backgroundColor: '#050b1a',
     autoHideMenuBar: true,

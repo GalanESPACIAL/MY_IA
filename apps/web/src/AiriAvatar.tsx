@@ -37,6 +37,15 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
     let disposed = false;
     let raf = 0;
     (async () => {
+      // En el chat compacto se difiere la carga del GLB (108 MB) a un momento idle:
+      // la app abre rápida con el retrato y el cuerpo 3D aparece unos segundos después.
+      if (compact) {
+        await new Promise((r) => {
+          if ('requestIdleCallback' in window) window.requestIdleCallback(() => r(undefined), { timeout: 2500 });
+          else setTimeout(r, 1800);
+        });
+        if (disposed) return;
+      }
       try {
         const THREE = await import('three');
         const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');

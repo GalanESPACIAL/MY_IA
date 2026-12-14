@@ -119,3 +119,19 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { bord
 .airi-compact-media { height: 296px !important; }
 .airi-side .airi-3d-bar { margin-top: 6px; }
 .airi-side .airi-badge { z-index: 5; }
+
+/* --- Compacto para monitores pequeños (p. ej. 1024x768): que todo quepa sin desbordar --- */
+@media (max-width: 1180px) {
+  .shellgrid { grid-template-columns: minmax(0,1fr) 300px; }
+  .chat-body { grid-template-columns: 92px minmax(0,1fr); }
+  .airi-side img, .airi-compact-media { height: 215px !important; }
+  .main { padding: 10px; }
+  .panel { padding: 11px; }
+  .topbar { padding: 8px 12px; gap: 8px; }
+  .maintabs button { padding: 6px 10px; font-size: 13px; }
+  .logo { font-size: 20px; }
+}
+@media (max-width: 900px) {
+  .shellgrid { grid-template-columns: 1fr; }
+  .chat-body { grid-template-columns: 84px minmax(0,1fr); }
+}
