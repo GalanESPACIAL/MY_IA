@@ -40,3 +40,4 @@ Setup/win-unpacked/
 Setup/*.blockmap
 Setup/builder-debug.yml
 Setup/__uninstaller*
+supabase/.temp/
