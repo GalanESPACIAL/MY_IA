@@ -79,3 +79,13 @@ GitHub no puede llegar a una máquina local sin túnel/hosting público HTTPS; p
 `services/api/src/providers.mjs` (estados/prueba/activación) · `services/api/src/server.mjs` (rutas modelos/claves/tareas/webhook/import-world/coordinador) · `services/api/src/generators.mjs` (guía Steam) · `apps/web/src/App.tsx` (pestaña Modelos, pill puente, acciones de tareas) · `apps/web/src/api.ts` · `apps/web/src/sessions.tsx` (SessionModels + importar mundo) · `scripts/smoke-test.ps1` (modo CI) · `scripts/enable-kokoro.ps1` (detección uv) · `.github/workflows/ci.yml` (nuevo) · `Docs/08_FINALIZACION.md` (nuevo) · `Docs/07_AUDITORIA.md` (actualización) · `README.md`.
 
 Versión sin cambios: **1.4.0**. Sin XAMPP. Sin tocar `GALAX-PC-REPAIR` ni `Modelos_AI`.
+
+## Actualización — enlace público en vivo (2026-12-14, después del informe)
+
+Por petición expresa del usuario («que tenga este https://…»), el repo pasó de **PRIVATE a PUBLIC** (aceptando las consecuencias que exige GitHub CLI; el contenido está auditado: sin `.env`, sin tokens, sin modelos, sin el `.exe`) y se activó **GitHub Pages** (`main`, `/`, https enforced). Verificado:
+
+- API de Pages: `status: "built"`, `public: true`, `html_url: https://galanespacial.github.io/MY_IA/`
+- La URL `https://galanespacial.github.io/MY_IA/Docs/My_IA_preview.html` responde **200** con el panel de modelos (verificado también renderizado en navegador: 6 tarjetas, sin ninguna referencia loopback).
+- Homepage del repo fijada a `https://galanespacial.github.io/MY_IA/`.
+
+Matiz honesto: Pages sirve la página **estática**; el control real de modelos en el PC se activa al conectar Supabase Realtime (login pendiente, ver §Supabase), momento en el que los botones de la página —ya cableados a ese canal— ejecutarán sobre el Setup PC.
