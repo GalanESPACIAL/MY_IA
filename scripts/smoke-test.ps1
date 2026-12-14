@@ -27,10 +27,11 @@ try {
   Invoke-WebRequest 'http://127.0.0.1:8000/api/generators/skeleton' -Method Post -ContentType 'application/json' -Body '{"projectName":"AuditJuego","engine":"unity","genre":"rpg","controls":["teclado+raton"],"players":2}' -OutFile $tmpSk
   Check 'POST skeleton Unity .zip >1KB' ((Get-Item $tmpSk).Length -gt 1000)
   $tools = Invoke-RestMethod 'http://127.0.0.1:8000/api/tools/detect' -TimeoutSec 40
-  Check 'GET /api/tools/detect Unity+Blender' ($tools.unity.available -and $tools.blender.available)
+  if ($env:MYIA_CI -eq '1') { Check 'GET /api/tools/detect responde (CI sin Unity/Blender)' ($null -ne $tools) }
+  else { Check 'GET /api/tools/detect Unity+Blender' ($tools.unity.available -and $tools.blender.available) }
   Write-Host "  COM: $($tools.comPorts -join ', ') | PlatformIO: $($tools.platformio.available) | arduino-cli: $($tools.arduinoCli.available)"
   $inv = Invoke-RestMethod 'http://127.0.0.1:8000/api/models/inventory' -TimeoutSec 90
-  Check "GET /api/models/inventory ($($inv.Count) carpetas)" ($inv.Count -ge 5)
+  Check "GET /api/models/inventory ($($inv.Count) carpetas)" (($inv.Count -ge 5) -or (-not (Test-Path (Join-Path $root 'Modelos_AI'))))
   # Subida + descarga + ZIP (curl.exe para multipart)
   $f = Join-Path $env:TEMP 'myia-audit.txt'; Set-Content $f 'contenido de auditoria MY_IA'
   $upJson = & curl.exe -s -F "projectId=audit" -F "files=@$f" 'http://127.0.0.1:8000/api/files/upload'

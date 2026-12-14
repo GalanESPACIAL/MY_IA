@@ -4,7 +4,15 @@
 // Claves SOLO del servidor (.env), nunca al navegador. Ver Docs/05_MODELOS_E_INFERENCIA.md.
 import fs from 'node:fs';
 import path from 'node:path';
-import { cfg, ROOT, store } from './lib.mjs';
+import { cfg, ROOT, store, modelInventory } from './lib.mjs';
+
+export function modelPrefs() { return store.settings()?.models || {}; }
+export function modelEnabled(id) { return modelPrefs()?.[id]?.enabled !== false; }
+function saveModelPref(id, patch) {
+  const s = store.settings() || {};
+  s.models = { ...(s.models || {}), [id]: { ...(s.models?.[id] || {}), ...patch } };
+  store.saveSettings(s);
+}
 
 const K = {
   openrouter: () => process.env.OPENROUTER_API_KEY || '',
@@ -33,7 +41,7 @@ async function fetchJson(url, init, timeoutMs) {
 }
 
 /* ---------------- LLM (OpenAI-compatible) ---------------- */
-export function llmCandidates() {
+export function llmCandidates(includeDisabled = false) {
   const list = [];
   if (cfg.llmBase) list.push({ name: 'custom', label: 'Tu servidor (tus GGUF)', base: cfg.llmBase, key: cfg.llmKey, model: cfg.llmModel });
   if (K.openrouter()) list.push({ name: 'openrouter', label: 'OpenRouter · Parasail', base: 'https://openrouter.ai/api/v1', key: K.openrouter(), model: process.env.OPENROUTER_LLM_MODEL || 'qwen/qwen3-coder-next' });
@@ -42,8 +50,9 @@ export function llmCandidates() {
   if (K.fireworks() && process.env.FIREWORKS_LLM_MODEL) list.push({ name: 'fireworks', label: 'Fireworks AI', base: 'https://api.fireworks.ai/inference/v1', key: K.fireworks(), model: process.env.FIREWORKS_LLM_MODEL });
   const ordered = reorder(list, 'LLM_PROVIDER');
   const pref = store.settings()?.llmProvider; // selector del Chat My_IA (Ajustes del servidor)
-  if (pref) { const i = ordered.findIndex((c) => c.name === pref); if (i > 0) return [ordered[i], ...ordered.slice(0, i), ...ordered.slice(i + 1)]; }
-  return ordered;
+  let out = ordered;
+  if (pref) { const i = ordered.findIndex((c) => c.name === pref); if (i > 0) out = [ordered[i], ...ordered.slice(0, i), ...ordered.slice(i + 1)]; }
+  return (modelEnabled('llm') || includeDisabled) ? out : [];
 }
 export async function chatWithFallback(messages) {
   const errors = [];
@@ -94,13 +103,13 @@ async function replicateRun(model, token, input, timeoutMs) {
 const clampDuration = (s) => { const n = Number(s) || 6; return n <= 6 ? '6' : n <= 8 ? '8' : '10'; };
 const falSize = (aspect) => ({ '16:9': 'landscape_16_9', '9:16': 'portrait_16_9', '4:3': 'landscape_4_3', '1:1': 'square_hd' }[aspect] || 'landscape_16_9');
 
-export function imageCandidates() {
+export function imageCandidates(includeDisabled = false) {
   const list = [];
   if (cfg.imageUrl) list.push({ name: 'custom', label: 'Tu servidor de imagen' });
   if (K.fal()) list.push({ name: 'fal', label: 'fal.ai · FLUX.1 schnell' });
   if (K.deepinfra()) list.push({ name: 'deepinfra', label: 'DeepInfra · FLUX-1-schnell (el más barato)' });
   if (K.replicate()) list.push({ name: 'replicate', label: 'Replicate · flux-schnell' });
-  return reorder(list, 'IMAGE_PROVIDER');
+  return (modelEnabled('image') || includeDisabled) ? reorder(list, 'IMAGE_PROVIDER') : [];
 }
 async function imageVia(c, prompt, params) {
   if (c.name === 'custom') return customMedia(cfg.imageUrl, { prompt, params }, 300000);
@@ -114,12 +123,12 @@ async function imageVia(c, prompt, params) {
   if (!u) throw new Error('Replicate no devolvió imagen'); return { url: u };
 }
 
-export function videoCandidates() {
+export function videoCandidates(includeDisabled = false) {
   const list = [];
   if (cfg.videoUrl) list.push({ name: 'custom', label: 'Tu servidor de vídeo' });
   if (K.fal()) list.push({ name: 'fal', label: 'fal.ai · LTX-2.3' });
   if (K.replicate()) list.push({ name: 'replicate', label: 'Replicate · LTX-2 Fast' });
-  return reorder(list, 'VIDEO_PROVIDER');
+  return (modelEnabled('video') || includeDisabled) ? reorder(list, 'VIDEO_PROVIDER') : [];
 }
 async function videoVia(c, prompt, params) {
   if (c.name === 'custom') return customMedia(cfg.videoUrl, { prompt, params }, 900000);
@@ -134,12 +143,12 @@ async function videoVia(c, prompt, params) {
   if (!u) throw new Error('Replicate no devolvió vídeo'); return { url: u };
 }
 
-export function threeDCandidates() {
+export function threeDCandidates(includeDisabled = false) {
   const list = [];
   if (cfg.threeDUrl) list.push({ name: 'custom', label: 'Tu servidor 3D (TRELLIS propio)' });
   if (K.fal()) list.push({ name: 'fal', label: 'fal.ai · TRELLIS.2 ($0.30/1024)' });
   if (K.runware()) list.push({ name: 'runware', label: 'Runware · TRELLIS.2 (~$0.02-0.05)' });
-  return reorder(list, 'THREE_D_PROVIDER');
+  return (modelEnabled('threeD') || includeDisabled) ? reorder(list, 'THREE_D_PROVIDER') : [];
 }
 async function threeDVia(c, { prompt, imageUrl, params }) {
   if (c.name === 'custom') return customMedia(cfg.threeDUrl, { prompt, imageUrl, params }, 600000);
@@ -183,6 +192,65 @@ export function ttsInfo() {
   const local = kokoroLocalInfo();
   if (local.available) return { provider: 'kokoro-local', label: 'Kokoro-82M local (auto-arranque)', available: true, ...local };
   return { provider: null, label: 'Sin Kokoro: fallback voz del navegador', available: false };
+}
+
+/* ---------------- Panel de modelos: estados reales, prueba y activación ---------------- */
+export const MODEL_DEFS = [
+  { id: 'llm', name: 'Qwen3-Coder-Next', icon: '🧠', fn: 'Programación, razonamiento y desarrollo', folderMatch: 'Qwen' },
+  { id: 'image', name: 'FLUX.1-schnell', icon: '🎨', fn: 'Generación y edición de imágenes', folderMatch: 'FLUX' },
+  { id: 'video', name: 'LTX-2.3', icon: '🎬', fn: 'Generación de vídeo', folderMatch: 'LTX' },
+  { id: 'threeD', name: 'TRELLIS.2-4B', icon: '⬡', fn: 'Generación y procesamiento de recursos 3D', folderMatch: 'TRELLIS' },
+];
+function candidatesFor(id, includeDisabled = false) {
+  return id === 'llm' ? llmCandidates(includeDisabled) : id === 'image' ? imageCandidates(includeDisabled) : id === 'video' ? videoCandidates(includeDisabled) : threeDCandidates(includeDisabled);
+}
+export function modelStates() {
+  const inv = (() => { try { return modelInventory(); } catch { return []; } })();
+  return MODEL_DEFS.map((d) => {
+    const all = candidatesFor(d.id, true);
+    const first = all[0] || null;
+    const enabled = modelEnabled(d.id);
+    const lastTest = modelPrefs()?.[d.id]?.lastTest || null;
+    const status = !first ? 'config-pending' : !enabled ? 'disabled' : lastTest ? (lastTest.ok ? 'available' : 'error') : 'ready';
+    const local = inv.find((i) => i.folder.toUpperCase().includes(d.folderMatch.toUpperCase())) || null;
+    return { ...d, enabled, configured: Boolean(first), provider: first?.name || null, providerLabel: first?.label || null, model: first?.model || null, status, lastTest, local: local ? { folder: local.folder, gb: local.gb, files: local.files, license: local.license } : null };
+  });
+}
+async function probe(url, headers = {}) {
+  const t0 = Date.now();
+  const r = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
+  return { ok: r.ok, status: r.status, latencyMs: Date.now() - t0 };
+}
+export async function testModel(id) {
+  const def = MODEL_DEFS.find((d) => d.id === id);
+  if (!def) throw new Error('Modelo desconocido');
+  const c = candidatesFor(id, true)[0];
+  let result;
+  if (!c) result = { ok: false, status: 'config-pending', error: 'Sin clave/proveedor configurado en .env (ver panel: formulario seguro de claves).', latencyMs: null };
+  else if (!modelEnabled(id)) result = { ok: false, status: 'disabled', error: 'Modelo desactivado: actívalo para probar la conexión.', latencyMs: null };
+  else {
+    try {
+      let p;
+      if (id === 'llm') p = await probe(`${c.base}/models`, c.key ? { Authorization: `Bearer ${c.key}` } : {});
+      else if (c.name === 'fal') {
+        const mid = id === 'image' ? (process.env.FAL_IMAGE_MODEL || 'fal-ai/flux/schnell') : id === 'video' ? (process.env.FAL_VIDEO_MODEL || 'fal-ai/ltx-2.3/text-to-video') : 'fal-ai/trellis-2';
+        p = await probe(`https://api.fal.ai/v1/models/${mid}`, { Authorization: `Key ${K.fal()}` });
+      } else if (c.name === 'replicate') {
+        const mid = id === 'image' ? 'black-forest-labs/flux-schnell' : 'lightricks/ltx-2-fast';
+        p = await probe(`https://api.replicate.com/v1/models/${mid}`, { Authorization: `Bearer ${K.replicate()}` });
+      } else if (c.name === 'deepinfra') p = await probe('https://api.deepinfra.com/v1/openai/models', { Authorization: `Bearer ${K.deepinfra()}` });
+      else if (c.name === 'runware') { result = { ok: false, status: 'ready', error: 'Runware no tiene ping sin coste: la conexión se probará en la primera generación 3D.', latencyMs: null }; }
+      else { const u = id === 'image' ? cfg.imageUrl : id === 'video' ? cfg.videoUrl : cfg.threeDUrl; p = await probe(u); if (p.status >= 500) throw new Error(`HTTP ${p.status}`); p.ok = true; }
+      if (!result) result = p.ok ? { ok: true, status: 'available', error: null, latencyMs: p.latencyMs } : { ok: false, status: 'error', error: `El proveedor respondió HTTP ${p.status} (credenciales o modelo no válidos).`, latencyMs: p.latencyMs };
+    } catch (e) { result = { ok: false, status: 'error', error: String(e.message).slice(0, 220), latencyMs: null }; }
+  }
+  saveModelPref(id, { lastTest: { at: new Date().toISOString(), ok: result.ok, status: result.status, error: result.error, latencyMs: result.latencyMs } });
+  return { id, ...result, provider: c?.name || null, providerLabel: c?.label || null };
+}
+export function setModelEnabled(id, enabled) {
+  if (!MODEL_DEFS.some((d) => d.id === id)) throw new Error('Modelo desconocido');
+  saveModelPref(id, { enabled: Boolean(enabled) });
+  return modelStates().find((s) => s.id === id);
 }
 
 export function providerSummary() {

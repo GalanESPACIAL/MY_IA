@@ -23,6 +23,8 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
   const [backdrop, setBackdrop] = useState('');
   const [backdropFile, setBackdropFile] = useState<File | null>(null);
   const [last3d, setLast3d] = useState<any>(null);
+  const [worldFile, setWorldFile] = useState<File | null>(null);
+  const [worldName, setWorldName] = useState('Mi mundo');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
@@ -129,6 +131,11 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
 
       <div className="panel" style={{ marginTop: 14 }}>
         <h2>📁 Mis proyectos</h2>
+        <div className="row" style={{ marginBottom: 12 }}>
+          <input value={worldName} onChange={(e) => setWorldName(e.target.value)} placeholder="Nombre de la copia del mundo" style={{ flex: '0 0 200px' }} />
+          <input type="file" accept=".zip,.mcworld" onChange={(e) => setWorldFile(e.target.files?.[0] || null)} aria-label="Archivo de mundo Minecraft" />
+          <button type="button" className="ghost" disabled={!worldFile} onClick={async () => { if (!worldFile) return; setErr(''); try { const r: any = await api.importWorld(worldFile, worldName); setMsg(`Mundo importado sobre copia: Proyectos\\${r.folder} (${r.files} archivos). Tu mundo original no se ha tocado.`); onTask(); } catch (e: any) { setErr(e.message); } }}>Importar mundo (sobre copia)</button>
+        </div>
         {projects.length === 0 ? <p>Aún no hay proyectos. Crea el primero arriba.</p> : (
           <div className="cards">{projects.map((p) => (
             <div className="card" key={p.id}><b>{p.name}</b><div className="meta">{p.engine} · {p.genre} · {p.players} jugador(es)<br />{p.folder ? `Proyectos\\${p.folder}` : ''}<br />{new Date(p.createdAt).toLocaleString('es-ES')}</div>
@@ -761,6 +768,116 @@ export function SessionInject({ onTask }: { onTask: () => void }) {
         <label>Editor</label>
         <textarea value={code} onChange={(e) => setCode(e.target.value)} rows={16} spellCheck={false} style={{ fontFamily: 'Consolas, monospace', fontSize: 13 }} />
         <div className="warn">⚠️ Antes de programar: confirma modelo y voltaje (Uno 5 V, ESP32 3,3 V). No instales drivers sin verificar origen/firma. Haz respaldo del firmware anterior cuando la placa lo permita. Los datos de voltaje/temperatura mostrados proceden del dispositivo real, nunca se inventan.</div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- MODELOS IA · panel de administración ---------------- */
+const STATUS_LABEL: Record<string, string> = { available: 'Disponible', ready: 'Listo (sin probar)', disabled: 'Desactivado', 'config-pending': 'Configuración pendiente', error: 'Error', connecting: 'Conectando…' };
+export function SessionModels({ onTask }: { onTask: () => void }) {
+  const [states, setStates] = useState<any[]>([]);
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const [msg, setMsg] = useState('');
+  const [provider, setProvider] = useState('fal');
+  const [key, setKey] = useState('');
+  const [tts, setTts] = useState<any>(null);
+
+  const load = async () => {
+    try { setStates(await api.modelsStates()); } catch (e: any) { setErr(e.message); }
+    try { const c = await api.config(); setTts(c.providersDetail?.tts); } catch { /* noop */ }
+  };
+  useEffect(() => { void load(); }, []);
+
+  const test = async (id: string) => {
+    setBusy(id); setErr(''); setMsg('');
+    try { const r: any = await api.testModel(id); setStates(r.states); setMsg(r.result.ok ? `Conexión OK (${r.result.latencyMs} ms vía ${r.result.providerLabel || r.result.provider})` : `Sin conexión: ${r.result.error}`); }
+    catch (e: any) { setErr(e.message); }
+    finally { setBusy(''); onTask(); }
+  };
+  const toggle = async (st: any) => {
+    if (st.enabled && !confirm(`¿Desactivar ${st.name}? No recibirá trabajos nuevos; los que estén en curso se conservan y no se interrumpen.`)) return;
+    setBusy(st.id); setErr('');
+    try { const r: any = await api.setModelEnabled(st.id, !st.enabled); setMsg(r.running > 0 ? `${st.name} ${!st.enabled ? 'activado' : 'desactivado'} · ${r.running} tarea(s) en curso conservadas` : `${st.name} ${!st.enabled ? 'activado' : 'desactivado'}`); await load(); }
+    catch (e: any) { setErr(e.message); }
+    finally { setBusy(''); onTask(); }
+  };
+  const saveKey = async () => {
+    if (!key.trim()) { setErr('Escribe la clave primero.'); return; }
+    if (!confirm(`Guardar la clave de ${provider} SOLO en el .env de este equipo (backend local)? No se mostrará completa en la interfaz ni se subirá a GitHub.`)) return;
+    setErr(''); setMsg('');
+    try { await api.saveProviderKey(provider, key.trim()); setKey(''); setMsg('Clave guardada en el servidor (configurada; no se muestra). Ahora pulsa «Probar conexión» en el modelo correspondiente.'); await load(); }
+    catch (e: any) { setErr(e.message); }
+  };
+  const removeKey = async () => {
+    if (!confirm(`¿Quitar la clave de ${provider} del .env local?`)) return;
+    try { await api.deleteProviderKey(provider); setMsg('Clave eliminada del .env local.'); await load(); } catch (e: any) { setErr(e.message); }
+  };
+
+  return (
+    <div>
+      <div className="panel">
+        <h2>🧠 Modelos de inteligencia artificial</h2>
+        <p>Los 4 modelos del coordinador. Cada estado viene de una comprobación real contra el proveedor (botón «Probar conexión»); sin clave en el servidor el estado es «Configuración pendiente» y Airi deja los trabajos en cola sin inventar resultados. La configuración se guarda en el backend y es la misma para web y escritorio.</p>
+        {err ? <div className="err">{err}</div> : null}{msg ? <div className="notice">{msg}</div> : null}
+        <div className="cards">
+          {states.map((s) => (
+            <div className="card" key={s.id}>
+              <div style={{ fontSize: 30 }}>{s.icon}</div>
+              <b>{s.name}</b>
+              <div className="meta">{s.fn}</div>
+              <div className="meta" style={{ marginTop: 6 }}>
+                Proveedor: <b style={{ display: 'inline', color: 'var(--text)' }}>{s.providerLabel || 'sin configurar'}</b>{s.model ? <><br />Modelo: {s.model}</> : null}
+                <br />Local en disco: {s.local ? `${s.local.folder} · ${s.local.gb} GB · ${s.local.license || '—'}` : 'no detectado'}
+                {s.lastTest ? <><br />Última prueba: {new Date(s.lastTest.at).toLocaleString('es-ES')}{s.lastTest.latencyMs != null ? ` · ${s.lastTest.latencyMs} ms` : ''}</> : null}
+              </div>
+              <div style={{ margin: '8px 0' }}>
+                <span className={`pill ${s.status === 'available' ? 'ok' : s.status === 'error' ? 'warn' : ''}`}>{busy === s.id ? '● Conectando…' : `● ${STATUS_LABEL[s.status] || s.status}`}</span>
+                <span className={`pill ${s.enabled ? 'ok' : ''}`}>{s.enabled ? 'Activado' : 'Desactivado'}</span>
+              </div>
+              {s.lastTest?.error ? <div className="err" style={{ margin: '6px 0' }}>{s.lastTest.error}</div> : null}
+              <div className="row">
+                <button type="button" className="mini" disabled={busy === s.id} onClick={() => void test(s.id)}>{busy === s.id ? 'Probando…' : 'Probar conexión'}</button>
+                <button type="button" className={`mini ${s.enabled ? 'danger' : ''}`} disabled={busy === s.id} onClick={() => void toggle(s)}>{s.enabled ? 'Desactivar' : 'Activar'}</button>
+              </div>
+            </div>
+          ))}
+        </div>
+        {states.length === 0 ? <p className="meta">Cargando estados desde el backend…</p> : null}
+        <h3>Voz de Airi · Kokoro-82M (local)</h3>
+        <div className="card">
+          <b>🎙️ Kokoro TTS</b>
+          <div className="meta">{tts ? tts.label : 'Cargando…'} · Misma voz en las 4 sesiones. En este PC corre en CPU (Python 3.12 aislado vía uv, sin tocar tu Python 3.15).</div>
+          <div className="row" style={{ marginTop: 8 }}>
+            <button type="button" className="mini" onClick={() => void speak('Hola, mi señor. Soy Airi, su asistente de MY_IA.', 'ef_dora')}>🔊 Probar voz</button>
+            <span className="meta">Si Kokoro no está instalado, habla la voz femenina del navegador y la UI lo etiqueta.</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="panel" style={{ marginTop: 14 }}>
+        <h2>🔑 Claves de proveedores (solo en este equipo)</h2>
+        <p>Formulario seguro: la clave se envía únicamente a tu backend local (`127.0.0.1`) y se guarda en `D:\My_AI\.env` (fuera de git). La interfaz **nunca** la vuelve a mostrar; solo verás «configurada». Nunca la pegues en el chat.</p>
+        <div className="row">
+          <select value={provider} onChange={(e) => setProvider(e.target.value)} style={{ flex: '0 0 230px' }} aria-label="Proveedor">
+            <option value="fal">fal.ai — FAL_KEY (FLUX · LTX · TRELLIS)</option>
+            <option value="openrouter">OpenRouter — OPENROUTER_API_KEY (Qwen)</option>
+            <option value="deepinfra">DeepInfra — DEEPINFRA_API_KEY</option>
+            <option value="replicate">Replicate — REPLICATE_API_TOKEN</option>
+            <option value="runware">Runware — RUNWARE_API_KEY (TRELLIS barato)</option>
+            <option value="together">Together — TOGETHER_API_KEY</option>
+          </select>
+          <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="Pega aquí la clave (solo viaja a tu backend local)" autoComplete="off" />
+          <button type="button" onClick={() => void saveKey()}>Guardar clave</button>
+          <button type="button" className="ghost" onClick={() => void removeKey()}>Quitar clave</button>
+        </div>
+        <p className="hint">Sin contratar nada: crear la cuenta/clave en cada proveedor es tu paso (altas gratuitas, pago solo por uso generado). Servidor propio: rellena `LLM_BASE_URL`/`IMAGE_API_URL`/… en `.env` y tendrá prioridad sobre los proveedores alojados.</p>
+      </div>
+
+      <div className="panel" style={{ marginTop: 14 }}>
+        <h2>🤝 Coordinador de agentes</h2>
+        <p>Airi analiza cada petición y asigna solo los modelos necesarios (ej.: videojuego con personaje 3D → Qwen programa, TRELLIS genera el recurso, FLUX prepara texturas). Cada tarea lleva agente, modelo, prioridad (P1–P3), reintentos y estado en **Tareas** (con Cancelar/Reintentar). Los modelos desactivados no reciben trabajos nuevos.</p>
       </div>
     </div>
   );

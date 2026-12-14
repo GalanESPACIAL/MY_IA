@@ -1,0 +1,27 @@
+name: MY_IA CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependencias
+        run: npm install
+      - name: Sintaxis del backend
+        run: node --check services/api/src/server.mjs
+      - name: Sintaxis de proveedores
+        run: node --check services/api/src/providers.mjs
+      - name: Compilar web (tsc + vite)
+        run: npm run build:web
+      - name: Smoke test de la API (modo CI)
+        env:
+          MYIA_CI: '1'
+        run: powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1

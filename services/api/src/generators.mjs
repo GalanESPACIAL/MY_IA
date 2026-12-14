@@ -86,6 +86,16 @@ export async function buildSkeleton({ projectName, engine, genre, controls = [],
     zip.file('game.js', `// MY_IA · ${projectName} — minijuego web jugable (canvas)\nconst c=document.getElementById('g'),x=c.getContext('2d');\nconst p={x:80,y:430,w:36,h:52,s:4};const keys={};const shots=[];let score=0;\naddEventListener('keydown',e=>keys[e.key.toLowerCase()]=1);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);\nc.addEventListener('click',e=>{const r=c.getBoundingClientRect();shots.push({x:p.x+18,y:p.y+10,vx:(e.clientX-r.left-(p.x+18))*.06,vy:(e.clientY-r.top-(p.y+10))*.06});});\nfunction loop(){x.fillStyle='#071224';x.fillRect(0,0,960,540);x.fillStyle='#22d3ee';x.fillRect(0,500,960,40);\n if(keys['a']||keys['arrowleft'])p.x-=p.s; if(keys['d']||keys['arrowright'])p.x+=p.s;\n if((keys['w']||keys['arrowup'])&&p.y>=420)p.y-=140; p.y=Math.min(448,p.y+4);\n x.fillStyle='#f472b6';x.fillRect(p.x,p.y,p.w,p.h);\n shots.forEach(s=>{s.x+=s.vx;s.y+=s.vy;x.fillStyle='#fff';x.fillRect(s.x,s.y,6,6)});\n x.fillStyle='#e6f6ff';x.font='18px system-ui';x.fillText('Puntos: '+score+'  ·  Recoge disparando a los círculos (próximo paso)',14,26);\n requestAnimationFrame(loop);} loop();\n`);
     zip.file('LEEME.txt', 'Abre index.html en el navegador. Sin dependencias.');
   }
+  zip.file('STEAM_PREPARACION.txt', `MY_IA · Preparación para Steam (guía, sin publicar nada)
+Proyecto: ${projectName} · Motor: ${engine}
+
+1) Cuenta Steamworks (partner.steampowered.com) y pago de la cuota de publicación que exija Valve en su momento (no gestionado por MY_IA).
+2) Estructura de contenido (depot): un build Windows x64 probado (Unity Build Settings > Windows > x64, o el ejecutable de tu motor).
+3) Imágenes de cápsula y capturas según las especificaciones vigentes de Steamworks (revisa la guía oficial al subirlas; no se fijan tamaños aquí para no quedar obsoletos).
+4) Logros/estadísticas: vía Steamworks SDK si tu juego los usa (no incluido en este esqueleto).
+5) Prueba el build en una máquina limpia antes de subirlo a un depot de pruebas; genera también una versión ZIP portable de respaldo.
+6) Informe de requisitos de este proyecto: ver README_MYIA.md.
+`);
   return { buffer: await zip.generateAsync({ type: 'nodebuffer' }), report };
 }
 

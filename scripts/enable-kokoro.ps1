@@ -6,8 +6,15 @@ $svc = 'D:\My_AI\services\tts-kokoro'
 Set-Location $svc
 Write-Host '1/5 Instalando uv (aislado, pip de usuario)…'
 python -m pip install --user uv
-$uv = Join-Path $env:APPDATA 'Python\Python315\Scripts\uv.exe'
-if (-not (Test-Path $uv)) { $uv = (Get-Command uv -ErrorAction SilentlyContinue)?.Source }
+$uv = $null
+$pyScripts = (python -c "import sysconfig; print(sysconfig.get_path('scripts'))")
+$cands = @(
+  (Join-Path $env:APPDATA 'Python\Python315\Scripts\uv.exe'),
+  (Join-Path $env:LOCALAPPDATA 'Python\pythoncore-3.15-64\Scripts\uv.exe')
+)
+if ($pyScripts) { $cands += (Join-Path $pyScripts 'uv.exe') }
+foreach ($c in $cands) { if ($c -and (Test-Path $c)) { $uv = $c; break } }
+if (-not $uv) { $cmd = Get-Command uv -ErrorAction SilentlyContinue; if ($cmd) { $uv = $cmd.Source } }
 if (-not $uv) { throw 'uv no encontrado tras instalar. Revisa: python -m uv --version' }
 Write-Host "uv: $uv"
 Write-Host '2/5 Creando venv Python 3.12…'

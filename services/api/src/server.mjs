@@ -7,18 +7,19 @@ import path from 'node:path';
 import { cfg, providers, store, nowISO, newId, SLUG, safeJoin, detectTools, modelInventory, PROJECTS_ROOT, ROOT, supabaseSync } from './lib.mjs';
 import { buildMinecraftAddon, buildSkeleton, electricalCalc, arduinoSketch } from './generators.mjs';
 import { spawn } from 'node:child_process';
-import { llmCandidates, chatWithFallback, generateImage, generateVideo, generateThreeD, providerSummary, kokoroLocalInfo, imageCandidates, videoCandidates, threeDCandidates } from './providers.mjs';
+import { llmCandidates, chatWithFallback, generateImage, generateVideo, generateThreeD, providerSummary, kokoroLocalInfo, imageCandidates, videoCandidates, threeDCandidates, modelStates, testModel, setModelEnabled } from './providers.mjs';
+import crypto from 'node:crypto';
 
 const app = express();
 app.use(cors({ origin: true }));
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '2mb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
 
 const WELCOME_DEFAULT = '¡Oh, mi gran señor todopoderoso, creador de toda la programación de la Dark Web! Espero su mensaje, mi sabio señor';
 const settings = () => ({ welcome: WELCOME_DEFAULT, voice: 'ef_dora', ...(store.settings() || {}) });
 
 function addTask(t) {
   const tasks = store.tasks();
-  const task = { id: newId(), status: 'queued', attempts: 0, createdAt: nowISO(), ...t };
+  const task = { id: newId(), status: 'queued', attempts: 0, priority: 'P2', createdAt: nowISO(), ...t };
   tasks.unshift(task); store.saveTasks(tasks.slice(0, 500));
   return task;
 }
@@ -27,14 +28,28 @@ function patchTask(id, patch) {
   if (t) { Object.assign(t, patch, { updatedAt: nowISO() }); store.saveTasks(tasks); }
   return t;
 }
+function planGameTasks(text, sessionKind) {
+  const main = addTask({ type: 'plan-game', sessionKind, prompt: text, status: 'completed', priority: 'P1', agent: 'airi-coordinadora', result: 'Plan del coordinador' });
+  const steps = [main];
+  const push = (t) => steps.push(addTask({ ...t, parentId: main.id, sessionKind, prompt: text }));
+  push({ type: 'code', agent: 'agente-programacion', model: 'Qwen3-Coder-Next', priority: 'P1', status: llmCandidates().length ? 'queued' : 'needs-provider', result: 'Programación del juego' });
+  if (/personaje|criatura|3d|drag[oó]n|monstruo|mascota/.test(text.toLowerCase())) push({ type: 'generate-3d', agent: 'agente-3d', model: 'TRELLIS.2', priority: 'P2', status: threeDCandidates().length ? 'queued' : 'needs-provider', result: 'Recursos 3D del personaje/criatura' });
+  if (/imagen|textura|personaje|escenario|sprite|fondo/.test(text.toLowerCase())) push({ type: 'generate-image', agent: 'agente-visual', model: 'FLUX.1-schnell', priority: 'P2', status: imageCandidates().length ? 'queued' : 'needs-provider', result: 'Imágenes y texturas' });
+  if (/\bvideo\b|\bvídeo\b|escena|tr[aá]iler|cinem[aá]tica/.test(text.toLowerCase())) push({ type: 'generate-video', agent: 'agente-visual', model: 'LTX-2.3', priority: 'P3', status: videoCandidates().length ? 'queued' : 'needs-provider', result: 'Vídeo/escenas' });
+  return steps;
+}
 function replyLocal(text, sessionKind) {
   const low = text.toLowerCase();
   const has = (...w) => w.some((x) => low.includes(x));
   if (has('minecraft', 'bedrock', 'mcpack', 'mcaddon', 'addon')) return { source: 'airi-local', reply: 'Mi señor, puedo generarle el complemento Bedrock ahora mismo: ve a la Sesión 1 → «Complemento Minecraft Bedrock», dime nombre de la criatura, salud y daño, y descargará el .mcaddon listo para instalar. ¿Desea hostil o pacífica?', task: addTask({ type: 'plan-minecraft', sessionKind, prompt: text, status: 'completed', result: 'Guía Bedrock preparada' }) };
   if (has('plano', 'electr', 'circuito', 'voltaje', 'invento')) return { source: 'airi-local', reply: 'Mi señor, en la Sesión 3 genero el plano por piezas numeradas (01, 02… + completo), con lista de materiales y memoria técnica. Necesito que usted introduzca voltajes/corrientes reales: yo no invento valores eléctricos. Dígame título y componentes.', task: addTask({ type: 'plan-blueprint', sessionKind, prompt: text, status: 'completed', result: 'Guía de plano preparada' }) };
   if (has('arduino', 'esp32', 'firmware', 'inyectar', 'programar placa', 'codigo para')) return { source: 'airi-local', reply: 'Mi señor, en la Sesión 4 genero el sketch (Arduino/ESP32), detecto herramientas (PlatformIO/arduino-cli) y puertos COM. Antes de cargar nada, confirmamos modelo, voltaje y con su permiso. Dígame placa y qué debe hacer.', task: addTask({ type: 'plan-inject', sessionKind, prompt: text, status: 'completed', result: 'Guía de inyección preparada' }) };
-  if (has('imagen', 'foto', 'dibuj', 'video', 'vídeo', 'clip')) return { source: 'airi-local', reply: 'Mi señor, preparé su prompt visual estructurado (visible en tareas). La generación con FLUX.1-schnell / LTX-2.3 necesita el servidor de inferencia externo configurado en .env (IMAGE_API_URL / VIDEO_API_URL); en cuanto exista, se ejecuta y el resultado aparece en la Sesión 2. Prompt guardado: «' + text + '»', task: addTask({ type: has('video', 'vídeo', 'clip') ? 'generate-video' : 'generate-image', sessionKind, prompt: text, status: imageCandidates().length || videoCandidates().length ? 'queued' : 'needs-provider', result: 'Prompt visual estructurado por Airi' }) };
-  if (has('juego', 'game', 'unity', 'videojuego')) return { source: 'airi-local', reply: 'Mi señor, construyo su videojuego: en la Sesión 1 elija género (2D/3D/RPG…), controles (teclado, ratón, mando…), jugadores y motor (Unity 6 o Web). Le genero el esqueleto real con scripts y el informe de requisitos. Si quiere un personaje 3D, TRELLIS.2 lo genera en el servidor 3D configurado.', task: addTask({ type: 'plan-game', sessionKind, prompt: text, status: 'completed', result: 'Plan de juego con controles y jugadores' }) };
+  if (!has('juego', 'videojuego', 'game', 'unity') && has('imagen', 'foto', 'dibuj', 'video', 'vídeo', 'clip')) return { source: 'airi-local', reply: 'Mi señor, preparé su prompt visual estructurado (visible en tareas). La generación con FLUX.1-schnell / LTX-2.3 necesita el servidor de inferencia externo configurado en .env (IMAGE_API_URL / VIDEO_API_URL); en cuanto exista, se ejecuta y el resultado aparece en la Sesión 2. Prompt guardado: «' + text + '»', task: addTask({ type: has('video', 'vídeo', 'clip') ? 'generate-video' : 'generate-image', sessionKind, prompt: text, status: imageCandidates().length || videoCandidates().length ? 'queued' : 'needs-provider', result: 'Prompt visual estructurado por Airi' }) };
+  if (has('juego', 'game', 'unity', 'videojuego')) {
+    const steps = planGameTasks(text, sessionKind);
+    const plan = steps.filter((s) => s.id !== steps[0].id).map((s) => `· ${s.agent} (${s.model}): ${s.status}`).join('\n');
+    return { source: 'airi-local', reply: `Mi señor, coordiné el equipo para su videojuego (tareas en la cola, con prioridad):\n${plan}\nLos que digan needs-provider se ejecutarán al poner la clave de su proveedor en .env. Complete género/controles/jugadores en la Sesión 1 y le genero el esqueleto real.`, task: steps[0], steps };
+  }
   if (has('hola', 'bienven', 'buenas', 'airi')) return { source: 'airi-local', reply: settings().welcome };
   return { source: 'airi-local', reply: 'Mi señor, le escucho. Puedo crearle videojuegos y complementos Minecraft (Sesión 1), imágenes y vídeos (Sesión 2), planos eléctricos por piezas (Sesión 3) y código para Arduino/ESP32 (Sesión 4). Dígame qué construimos y coordino a los agentes. Nota: ningún modelo de IA externo está configurado todavía (.env), así que genero con mis herramientas locales reales y dejo la IA grande en cola hasta que conecte su servidor.', task: addTask({ type: 'chat-local', sessionKind, prompt: text, status: 'completed' }) };
 }
@@ -46,6 +61,45 @@ function pubProviders() {
 app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'MY_IA', version: '0.1.0', supabaseConfigured: providers.supabase, ...pubProviders(), time: nowISO() }));
 app.get('/api/config', (_req, res) => { const p = pubProviders(); res.json({ supabaseConfigured: providers.supabase, ...p, llmModel: p.providersDetail.llm?.model || cfg.llmModel, settings: settings(), supabase: providers.supabase ? { url: cfg.supabaseUrl, anonKey: cfg.supabaseAnon } : null }); });
 app.get('/api/providers', (_req, res) => res.json(providerSummary()));
+app.get('/api/models/states', (_req, res) => res.json(modelStates()));
+app.post('/api/models/:id/test', async (req, res) => {
+  try { const result = await testModel(req.params.id); res.json({ result, states: modelStates() }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/models/:id/enable', (req, res) => {
+  try {
+    const kindOf = (t) => t.type === 'generate-image' ? 'image' : t.type === 'generate-video' ? 'video' : t.type === 'generate-3d' ? 'threeD' : 'llm';
+    const running = store.tasks().filter((t) => !['completed', 'failed', 'cancelled'].includes(t.status) && kindOf(t) === req.params.id).length;
+    const state = setModelEnabled(req.params.id, req.body?.enabled !== false);
+    res.json({ state, running });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+const KEYMAP = { openrouter: 'OPENROUTER_API_KEY', fal: 'FAL_KEY', deepinfra: 'DEEPINFRA_API_KEY', replicate: 'REPLICATE_API_TOKEN', runware: 'RUNWARE_API_KEY', together: 'TOGETHER_API_KEY' };
+const ENV_FILE = path.join(ROOT, '.env');
+function writeEnvVar(name, value) {
+  let cur = fs.existsSync(ENV_FILE) ? fs.readFileSync(ENV_FILE, 'utf8') : '';
+  const re = new RegExp(`^${name}=.*$`, 'm');
+  cur = re.test(cur) ? cur.replace(re, `${name}=${value}`) : cur + (cur && !cur.endsWith('\n') ? '\n' : '') + `${name}=${value}\n`;
+  fs.writeFileSync(ENV_FILE, cur); process.env[name] = value;
+}
+function deleteEnvVar(name) {
+  if (fs.existsSync(ENV_FILE)) { const cur = fs.readFileSync(ENV_FILE, 'utf8').replace(new RegExp(`^${name}=.*$`, 'm'), `${name}=`); fs.writeFileSync(ENV_FILE, cur); }
+  delete process.env[name];
+}
+app.post('/api/providers/keys', (req, res) => {
+  const envName = KEYMAP[String(req.body?.provider || '')];
+  const key = String(req.body?.key || '').trim();
+  if (!envName) return res.status(400).json({ error: 'Proveedor no reconocido' });
+  if (key.length < 8 || /[\s'";]/.test(key)) return res.status(400).json({ error: 'Clave no válida (mínimo 8 caracteres, sin espacios ni comillas).' });
+  writeEnvVar(envName, key); // solo en el .env local del servidor; jamás se devuelve por la API
+  res.json({ ok: true, provider: req.body.provider, configured: true });
+});
+app.delete('/api/providers/keys/:provider', (req, res) => {
+  const envName = KEYMAP[req.params.provider];
+  if (!envName) return res.status(400).json({ error: 'Proveedor no reconocido' });
+  deleteEnvVar(envName);
+  res.json({ ok: true, provider: req.params.provider, configured: false });
+});
 app.get('/api/settings', (_req, res) => res.json(settings()));
 app.put('/api/settings', (req, res) => { const s = { ...settings(), ...(req.body || {}) }; if (typeof s.welcome === 'string') s.welcome = s.welcome.slice(0, 300); store.saveSettings(s); res.json(s); });
 
@@ -82,6 +136,18 @@ app.post('/api/tasks', (req, res) => {
   const { type = 'manual', prompt = '', sessionKind = 'build', params = {} } = req.body || {};
   const has = type === 'generate-image' ? imageCandidates().length : type === 'generate-video' ? videoCandidates().length : type === 'generate-3d' ? threeDCandidates().length : llmCandidates().length;
   res.status(201).json(addTask({ type, prompt: String(prompt).slice(0, 4000), sessionKind, params, status: has ? 'queued' : 'needs-provider' }));
+});
+app.post('/api/tasks/:id/cancel', (req, res) => {
+  const t = store.tasks().find((x) => x.id === req.params.id);
+  if (!t) return res.status(404).json({ error: 'Tarea no encontrada' });
+  if (['completed', 'failed', 'cancelled'].includes(t.status)) return res.status(409).json({ task: t, error: `La tarea ya está ${t.status}` });
+  res.json(patchTask(t.id, { status: 'cancelled', result: 'Cancelada por el usuario; el trabajo ya enviado al proveedor no se interrumpe.' }));
+});
+app.post('/api/tasks/:id/retry', (req, res) => {
+  const t = store.tasks().find((x) => x.id === req.params.id);
+  if (!t) return res.status(404).json({ error: 'Tarea no encontrada' });
+  const has = t.type === 'generate-image' ? imageCandidates().length : t.type === 'generate-video' ? videoCandidates().length : t.type === 'generate-3d' ? threeDCandidates().length : llmCandidates().length;
+  res.json(patchTask(t.id, { status: has ? 'queued' : 'needs-provider', attempts: (t.attempts || 0) + 1, error: null }));
 });
 
 // --- Generadores reales
@@ -158,6 +224,29 @@ app.delete('/api/projects/:id', (req, res) => {
 // --- Archivos
 const BLOCKED_EXT = /\.(exe|msi|bat|cmd|ps1|scr|com|dll|jar)$/i;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: cfg.maxUploadMB * 1024 * 1024 } });
+app.post('/api/projects/import-world', upload.single('file'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Falta el archivo del mundo (.zip/.mcworld)' });
+  try {
+    const name = String(req.body?.name || 'mundo-importado').slice(0, 80);
+    const zip = await JSZip.loadAsync(req.file.buffer);
+    const dest = safeJoin(PROJECTS_ROOT, `${SLUG(name)}-mundo-${newId().slice(0, 8)}`);
+    if (!dest) return res.status(400).json({ error: 'Ruta no válida' });
+    fs.mkdirSync(dest, { recursive: true });
+    let count = 0, total = 0;
+    for (const entry of Object.values(zip.files)) {
+      if (entry.dir || count >= 5000) continue;
+      const data = await entry.async('nodebuffer');
+      total += data.length;
+      if (total > 1e9) return res.status(413).json({ error: 'Mundo demasiado grande al descomprimir (máx. 1 GB).' });
+      const out = safeJoin(dest, entry.name);
+      if (!out) continue;
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      fs.writeFileSync(out, data);
+      count++;
+    }
+    res.status(201).json({ folder: path.basename(dest), files: count, bytes: total, note: 'Copia de trabajo: tu mundo original no se ha tocado.' });
+  } catch (e) { res.status(400).json({ error: `No se pudo importar el mundo: ${e.message}` }); }
+});
 app.post('/api/files/upload', upload.array('files', 20), (req, res) => {
   if (!req.files?.length) return res.status(400).json({ error: 'No llegó ningún archivo' });
   const projectId = String(req.body?.projectId || 'inbox');
@@ -250,6 +339,21 @@ app.post('/api/tts', async (req, res) => {
 });
 app.get('/api/models/inventory', (_req, res) => res.json(modelInventory()));
 app.get('/api/tools/detect', async (_req, res) => res.json(await detectTools()));
+
+// Webhook de GitHub (preparado: solo registra eventos; no ejecuta nada por sí solo).
+// GitHub no puede alcanzar un localhost sin túnel público: requiere GITHUB_WEBHOOK_SECRET
+// y una URL pública https cuando se despliegue el backend. Ver Docs/08_FINALIZACION.md.
+app.post('/api/github/webhook', (req, res) => {
+  const secret = process.env.GITHUB_WEBHOOK_SECRET || '';
+  if (!secret) return res.status(503).json({ error: 'Webhook sin configurar: define GITHUB_WEBHOOK_SECRET en .env y el mismo secreto en GitHub → Settings → Webhooks.' });
+  const sig = String(req.headers['x-hub-signature-256'] || '');
+  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(req.rawBody || '').digest('hex');
+  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return res.status(401).json({ error: 'Firma no válida' });
+  const event = String(req.headers['x-github-event'] || 'unknown');
+  let payload = {}; try { payload = JSON.parse((req.rawBody || '').toString()); } catch { /* noop */ }
+  addTask({ type: 'github-webhook', sessionKind: 'build', status: 'completed', priority: 'P3', agent: 'airi-coordinadora', result: `${event}: ${payload.action || payload.ref || ''}`.slice(0, 200) });
+  res.status(202).json({ received: true, event });
+});
 
 // Web compilada (producción/Electron la sirve el propio backend si existe)
 const webDist = process.env.MYIA_WEB_DIST || path.join(ROOT, 'apps', 'web', 'dist');

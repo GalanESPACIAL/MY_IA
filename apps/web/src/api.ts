@@ -43,6 +43,20 @@ export const api = {
   threeDGenerate: (p: any) => json('/api/three-d/generate', { method: 'POST', body: JSON.stringify(p) }),
   tools: () => json('/api/tools/detect'),
   models: () => json('/api/models/inventory'),
+  modelsStates: () => json('/api/models/states'),
+  testModel: (id: string) => json(`/api/models/${id}/test`, { method: 'POST', body: '{}' }),
+  setModelEnabled: (id: string, enabled: boolean) => json(`/api/models/${id}/enable`, { method: 'POST', body: JSON.stringify({ enabled }) }),
+  saveProviderKey: (provider: string, key: string) => json('/api/providers/keys', { method: 'POST', body: JSON.stringify({ provider, key }) }),
+  deleteProviderKey: (provider: string) => json(`/api/providers/keys/${provider}`, { method: 'DELETE' }),
+  cancelTask: (id: string) => json(`/api/tasks/${id}/cancel`, { method: 'POST', body: '{}' }),
+  retryTask: (id: string) => json(`/api/tasks/${id}/retry`, { method: 'POST', body: '{}' }),
+  importWorld: async (file: File, name: string) => {
+    const fd = new FormData(); fd.append('file', file); fd.append('name', name);
+    const r = await fetch(`${BASE}/api/projects/import-world`, { method: 'POST', body: fd });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    return d;
+  },
   upload: async (files: FileList | File[], projectId = 'inbox') => {
     const fd = new FormData(); fd.append('projectId', projectId);
     const list: File[] = Array.isArray(files) ? (files as File[]) : Array.from(files as FileList);

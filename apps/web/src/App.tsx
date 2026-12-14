@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import ChatAiri from './ChatAiri';
-import { SessionBuild, SessionMedia, SessionElectrical, SessionInject, loadTasks } from './sessions';
+import { SessionBuild, SessionMedia, SessionModels, SessionElectrical, SessionInject, loadTasks } from './sessions';
 
-type SessionId = 'build' | 'media' | 'electrical' | 'inject';
+type SessionId = 'build' | 'media' | 'models' | 'electrical' | 'inject';
 const TABS: { id: SessionId; label: string; icon: string; desc: string }[] = [
   { id: 'build', label: 'Cuerpo 3D', icon: '⬡', desc: 'Construcción: visor 3D, videojuegos, apps y Minecraft' },
   { id: 'media', label: 'Chat My_IA', icon: '💬', desc: 'Sesión 2: editor y reproductor multimedia' },
+  { id: 'models', label: 'Modelos IA', icon: '🧠', desc: 'Los 4 modelos: estado, activación y prueba de conexión' },
   { id: 'electrical', label: 'Electricidad', icon: '⚡', desc: 'Generador de planos y piezas' },
   { id: 'inject', label: 'Inyectar Código', icon: '‹/›', desc: 'Conexión de equipo, drivers y firmware' },
 ];
@@ -26,6 +27,7 @@ export default function App() {
   const [voiceDraft, setVoiceDraft] = useState(settings.voice);
   const [email, setEmail] = useState(''); const [pass, setPass] = useState(''); const [loginMsg, setLoginMsg] = useState('');
   const [tick, setTick] = useState(0);
+  const [bridgeOn] = useState(() => !!(window as any).myiaBridge);
   const onTask = useCallback(() => setTick((t) => t + 1), []);
 
   useEffect(() => {
@@ -69,6 +71,7 @@ export default function App() {
         <span className={`pill ${health?.ok ? 'ok' : 'warn'}`} title="Backend local de MY_IA (127.0.0.1:8000)">{health?.ok ? '● Backend ✓' : '● Backend apagado'}</span>
         <span className={`pill ${health?.supabaseConfigured ? 'ok' : 'warn'}`} title="Supabase MY-IA vía .env">{health?.supabaseConfigured ? '● Supabase MY-IA' : '● Modo local'}</span>
         <span className="pill" title="Datos reales de este equipo (la inferencia pesada va a tu servidor externo)">GPU local: GT 730 · IA externa</span>
+        <span className={`pill ${bridgeOn ? 'ok' : 'warn'}`} title="Puente local de la app de escritorio (IPC, sin puertos a Internet)">{bridgeOn ? '● Escritorio conectado' : '● Escritorio desconectado'}</span>
         <button type="button" className="ghost mini" onClick={() => setShowTasks((v) => !v)}>Tareas ({tasks.length})</button>
         <button type="button" className="mini" onClick={() => setShowSettings(true)}>⚙️ Ajustes</button>
       </header>
@@ -78,8 +81,12 @@ export default function App() {
           <div className="panel" style={{ marginBottom: 14 }}>
             <h2>🧾 Cola de tareas y agentes</h2>
             {tasks.length === 0 ? <p>Sin tareas todavía. Habla con Airi o genera algo.</p> : (
-              <table><thead><tr><th>Fecha</th><th>Tipo</th><th>Estado</th><th>Prompt / resultado</th></tr></thead>
-                <tbody>{tasks.slice(0, 30).map((t) => <tr key={t.id}><td>{new Date(t.createdAt).toLocaleString('es-ES')}</td><td>{t.type}</td><td>{t.status}{t.provider ? <><br /><span style={{ color: 'var(--cyan)', fontSize: 11 }}>{t.provider}</span></> : ''}{t.error ? <><br /><span style={{ color: 'var(--bad)', fontSize: 11 }}>{String(t.error).slice(0, 120)}</span></> : ''}</td><td style={{ maxWidth: 420 }}>{String(t.prompt || '').slice(0, 160)}{t.result ? <><br /><span style={{ color: 'var(--muted)' }}>{typeof t.result === 'string' ? t.result : JSON.stringify(t.result).slice(0, 160)}</span></> : ''}</td></tr>)}</tbody></table>
+              <table><thead><tr><th>Fecha</th><th>Tipo</th><th>Estado</th><th>Prompt / resultado</th><th>Acciones</th></tr></thead>
+                <tbody>{tasks.slice(0, 30).map((t) => <tr key={t.id}><td>{new Date(t.createdAt).toLocaleString('es-ES')}</td><td>{t.type}<br /><span className="meta">{t.priority || 'P2'}{t.agent ? ` · ${t.agent}` : ''}{t.model ? ` · ${t.model}` : ''}</span></td><td>{t.status}{t.provider ? <><br /><span style={{ color: 'var(--cyan)', fontSize: 11 }}>{t.provider}</span></> : ''}{t.error ? <><br /><span style={{ color: 'var(--bad)', fontSize: 11 }}>{String(t.error).slice(0, 120)}</span></> : ''}</td><td style={{ maxWidth: 420 }}>{String(t.prompt || '').slice(0, 160)}{t.result ? <><br /><span style={{ color: 'var(--muted)' }}>{typeof t.result === 'string' ? t.result : JSON.stringify(t.result).slice(0, 160)}</span></> : ''}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {!['completed', 'failed', 'cancelled'].includes(t.status) && <button type="button" className="mini ghost" onClick={async () => { await api.cancelTask(t.id); onTask(); }}>Cancelar</button>}
+                      {['needs-provider', 'failed', 'cancelled'].includes(t.status) && <button type="button" className="mini" onClick={async () => { await api.retryTask(t.id); onTask(); }}>Reintentar</button>}
+                    </td></tr>)}</tbody></table>
             )}
           </div>
         ) : null}
@@ -88,6 +95,7 @@ export default function App() {
           <div style={{ minWidth: 0 }}>
             {session === 'build' && <SessionBuild onTask={onTask} />}
             {session === 'media' && <SessionMedia onTask={onTask} />}
+            {session === 'models' && <SessionModels onTask={onTask} />}
             {session === 'electrical' && <SessionElectrical onTask={onTask} />}
             {session === 'inject' && <SessionInject onTask={onTask} />}
           </div>
