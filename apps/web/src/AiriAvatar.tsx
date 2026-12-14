@@ -68,10 +68,12 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         scene.add(new THREE.AmbientLight(0xffffff, 1.6));
         const key = new THREE.DirectionalLight(0x8affd1, 2.2); key.position.set(2, 3, 4); scene.add(key);
         const rim = new THREE.DirectionalLight(0x19e3c2, 1.1); rim.position.set(-3, 1.5, -2); scene.add(rim);
-        // Rejilla + ejes X/Y/Z como en el visor de referencia
-        const grid = new THREE.GridHelper(9, 18, 0x1e5f86, 0x123a5f);
-        grid.position.y = -0.02; scene.add(grid);
-        scene.add(new THREE.AxesHelper(2.6));
+        // Rejilla + ejes X/Y/Z SOLO en el visor grande (en el chat compacto no van: avatar limpio)
+        if (!compact) {
+          const grid = new THREE.GridHelper(9, 18, 0x1e5f86, 0x123a5f);
+          grid.position.y = -0.02; scene.add(grid);
+          scene.add(new THREE.AxesHelper(2.6));
+        }
         // Fondo: imagen importada por el usuario (plano detrás del modelo)
         let backdrop: any = null;
         const setBackdrop = (src: string) => {

@@ -14,6 +14,7 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceMode, setVoiceMode] = useState('');
   const [convId, setConvId] = useState<string>(() => localStorage.getItem(`myia-conv-${sessionKind}`) || '');
@@ -41,6 +42,16 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
   const sayWelcome = async () => {
     setSpeaking(true);
     try { const mode = await speak(welcome, voice, setVoiceMode); setVoiceMode(mode); } finally { setTimeout(() => setSpeaking(false), 2500); }
+  };
+  const speakLast = async () => {
+    const last = [...msgs].reverse().find((m) => m.role !== 'user');
+    if (!last) return;
+    setSpeaking(true);
+    try { const mode = await speak(last.content, voice, setVoiceMode); setVoiceMode(mode); } finally { setTimeout(() => setSpeaking(false), 2500); }
+  };
+  const clearChat = () => {
+    setMsgs([{ role: 'airi', content: welcome, source: 'bienvenida' }]);
+    setConvId(''); localStorage.removeItem(`myia-conv-${sessionKind}`);
   };
 
   const send = async () => {
@@ -81,6 +92,13 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
     }
   };
 
+  if (collapsed) {
+    return (
+      <section className="panel chat-collapsed" aria-label="Chat My_IA contraído" style={{ position: 'sticky', top: 76 }}>
+        <button type="button" onClick={() => setCollapsed(false)} title="Mostrar el chat de Airi">💬 Chat My_IA</button>
+      </section>
+    );
+  }
   return (
     <section className="panel" aria-label={`Chat My_IA · ${sessionKind}`} style={{ position: 'sticky', top: 76 }}>
       <div className="chat-head">
@@ -94,12 +112,19 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
             <option>{llmDetail ? `Modelo: ${llmDetail.label}` : 'Modelo: Airi local'}</option>
           </select>
         )}
+        <button type="button" className="iconbtn" title="Escuchar el último mensaje de Airi" onClick={() => void speakLast()}>🔊</button>
+        <button type="button" className="iconbtn" title="Silencio" onClick={() => stopSpeaking()}>🔇</button>
+        <button type="button" className="iconbtn" title="Limpiar conversación" onClick={clearChat}>🗑️</button>
+        <button type="button" className="iconbtn" title="Ocultar chat" onClick={() => setCollapsed(true)}>✕</button>
       </div>
       <div className="chat-body">
         <div className="airi-side">
           <AiriAvatar compact initial3d speaking={speaking || busy} listening={!busy && !speaking} mood={speaking ? 'talk' : 'idle'} />
           <span className="airi-badge">Airi ● {busy ? 'Generando' : speaking ? 'Hablando' : 'Activa'}</span>
-          <button type="button" className="mini ghost" style={{ width: '100%', marginTop: 8 }} onClick={() => void sayWelcome()}>🔊 Bienvenida</button>
+          <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+            <button type="button" className="mini ghost" style={{ flex: 1 }} onClick={() => void sayWelcome()}>🔊 Bienvenida</button>
+            <button type="button" className="mini ghost" title="Detener la voz" onClick={() => stopSpeaking()}>Silencio</button>
+          </div>
         </div>
         <div className="chat-msgs" ref={msgsRef}>
           {msgs.map((m, i) => (
@@ -116,12 +141,10 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
         <button type="button" className="mini" onClick={() => fileRef.current?.click()}>⬆ Importar</button>
         <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void importFiles(e.target.files); e.target.value = ''; }} />
         <button type="button" className="mini ghost" onClick={() => fileRef.current?.click()} title="Importar imagen/archivo">📷</button>
-        <button type="button" className="mini ghost" onClick={() => onOpenEditor?.()} title="Ir al editor de código (Inyectar Código)">⌨️ Editor</button>
-        <button type="button" className="mini ghost" onClick={() => stopSpeaking()}>Silencio</button>
       </div>
       <div className="row" style={{ flexWrap: 'nowrap' }}>
         <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void send(); }} placeholder="Escribe un mensaje o comando…" aria-label="Mensaje para Airi" />
-        <button type="button" onClick={() => void send()} disabled={busy || !input.trim()} style={{ flex: '0 0 auto' }} aria-label="Enviar">➤</button>
+        <button type="button" className="sendbtn" onClick={() => void send()} disabled={busy || !input.trim()} aria-label="Enviar">➤ ENVIAR</button>
       </div>
     </section>
   );

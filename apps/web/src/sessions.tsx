@@ -25,6 +25,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
   const [last3d, setLast3d] = useState<any>(null);
   const [worldFile, setWorldFile] = useState<File | null>(null);
   const [worldName, setWorldName] = useState('Mi mundo');
+  const [showTools, setShowTools] = useState(false); // Sesión limpia como la referencia: herramientas de construcción plegadas
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
@@ -72,19 +73,25 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
         <h2>⬡ Visor Cuerpo 3D</h2>
         <p>El cuerpo de Airi y tus personajes/recursos. Controles: Rotar (auto), Mover (arrastra), Zoom y Restablecer. La rejilla y los ejes X/Y/Z son del visor real.</p>
         {err ? <div className="err">{err}</div> : null}{msg ? <div className="notice">{msg}</div> : null}
-        <div className="viewer-tall"><AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} /></div>
+        <div className="viewer-tall"><AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} initial3d /></div>
         <div className="row" style={{ marginTop: 10, justifyContent: 'space-between' }}>
           <label style={{ flex: '0 1 260px', textTransform: 'none', letterSpacing: 0 }}>🖼️ Importar Imagen
             <input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setBackdropFile(f); setBackdrop(URL.createObjectURL(f)); } }} /></label>
           <button type="button" onClick={() => void downloadViewerZip()}>⬇ Descargar .ZIP</button>
         </div>
+        <div style={{ marginTop: 8 }}>
+          <button type="button" className="mini ghost" onClick={() => setShowTools((v) => !v)}>{showTools ? 'Ocultar herramientas de construcción' : '🛠️ Construcción, Minecraft y proyectos'}</button>
+        </div>
+        {showTools ? (<>
         <h3>Generar recurso 3D (TRELLIS.2 · imagen→GLB)</h3>
         <div className="row"><input value={prompt3d} onChange={(e) => setPrompt3d(e.target.value)} placeholder="Prompt (para proveedores texto→3D / notas): dragón mascota, espada de cristal…" /><button type="button" onClick={() => void gen3d()}>Generar 3D</button></div>
         <label>URL pública de la imagen de partida (TRELLIS.2)</label>
         <input value={imageUrl3d} onChange={(e) => setImageUrl3d(e.target.value)} placeholder="https://… (p. ej. la URL de una imagen generada con FLUX en la Sesión 2)" />
         <p className="hint">Proveedor automático según .env (`FAL_KEY` → fal.ai TRELLIS.2 $0.30/1024, `RUNWARE_API_KEY` más barato, o tu `THREE_D_API_URL`). Sin clave/imagen: «needs-provider», sin simular modelos. El GLB resultante no viene rigged: geometría+materiales sí, esqueleto/animaciones requieren rig posterior en Blender.</p>
+        </>) : null}
       </div>
 
+      {showTools ? (<>
       <div className="panel" style={{ marginTop: 14 }}>
         <h2>🛠️ Construcción y Programación</h2>
         <p>Videojuegos (2D/3D/RPG/supervivencia/mundo abierto…), aplicaciones Windows/portables/APK, complementos Bedrock. Unity 6 y Blender se usan si están detectados (Inyectar Código).</p>
@@ -147,6 +154,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
         )}
         <p className="hint">*Eliminar mueve la carpeta a `Proyectos\_papelera\` (recuperable), nunca borrado permanente desde la app.</p>
       </div>
+      </>) : null}
     </div>
   );
 }
