@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
  * se reproducen automáticamente por nombre. Incluye rejilla/ejes y controles
  * Rotar · Mover · Zoom · Restablecer, como en el visor de referencia.
  */
-export default function AiriAvatar({ speaking = false, listening = false, mood = 'idle', backdropImage = '', initial3d = false }: { speaking?: boolean; listening?: boolean; mood?: string; backdropImage?: string; initial3d?: boolean }) {
+export default function AiriAvatar({ speaking = false, listening = false, mood = 'idle', backdropImage = '', initial3d = false, compact = false }: { speaking?: boolean; listening?: boolean; mood?: string; backdropImage?: string; initial3d?: boolean; compact?: boolean }) {
   const mountRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef({ speaking, listening, mood, mouseX: 0, mouseY: 0 });
   const apiRef = useRef<any>({});
@@ -134,9 +134,9 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
 
   return (
     <div className="airi-3d viewerwrap">
-      {!use3d || !loaded ? <img className="airi-poster" src="airi/poster.jpg" alt="Airi — asistente de MY_IA" /> : null}
-      {use3d ? <div ref={mountRef} className={`airi-canvas ${loaded ? 'on' : ''}`} aria-hidden={!loaded} /> : null}
-      {use3d && loaded ? (
+      {!use3d || !loaded ? <img className={`airi-poster ${compact ? 'airi-compact-media' : ''}`} src="airi/poster.jpg" alt="Airi — asistente de MY_IA" /> : null}
+      {use3d ? <div ref={mountRef} className={`airi-canvas ${loaded ? 'on' : ''} ${compact ? 'airi-compact-media' : ''}`} aria-hidden={!loaded} /> : null}
+      {use3d && loaded && !compact ? (
         <div className="viewer-tools">
           <button type="button" className={`mini ${autoRotate ? '' : 'ghost'}`} onClick={() => setAutoRotate((v) => !v)} title="Rotar automáticamente">⟳ Rotar</button>
           <button type="button" className={`mini ${moveMode ? '' : 'ghost'}`} onClick={() => setMoveMode((v) => !v)} title="Arrastra sobre el visor para mover a Airi">✥ Mover</button>
@@ -146,8 +146,8 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         </div>
       ) : null}
       <div className="airi-3d-bar">
-        <span>{loaded ? 'Airi 3D · rejilla/ejes · cuerpo entero' : use3d ? 'Cargando cuerpo 3D…' : 'Retrato de Airi'}</span>
-        <button type="button" className="mini" onClick={() => { setUse3d((v) => !v); setLoaded(false); setError(''); }}>{use3d ? 'Ver retrato' : 'Cargar cuerpo 3D'}</button>
+        <span>{compact ? (loaded ? 'Airi 3D' : use3d ? 'Cargando…' : 'Airi') : loaded ? 'Airi 3D · rejilla/ejes · cuerpo entero' : use3d ? 'Cargando cuerpo 3D…' : 'Retrato de Airi'}</span>
+        <button type="button" className="mini" onClick={() => { setUse3d((v) => !v); setLoaded(false); setError(''); }}>{use3d ? (compact ? 'Foto' : 'Ver retrato') : (compact ? 'Cuerpo 3D' : 'Cargar cuerpo 3D')}</button>
       </div>
       {error ? <div className="warn">{error}</div> : null}
     </div>

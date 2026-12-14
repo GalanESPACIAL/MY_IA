@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { speak, stopSpeaking } from './voice';
+import AiriAvatar from './AiriAvatar';
 
 type Msg = { role: string; content: string; source?: string };
 
@@ -21,11 +22,15 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs]);
 
+  // Sin remontar al cambiar de sesión: el cuerpo 3D de Airi se carga una sola vez
+  // y permanece en el chat de las 4 sesiones; solo cambia la conversación activa.
   useEffect(() => {
     let alive = true;
+    const id = localStorage.getItem(`myia-conv-${sessionKind}`) || '';
+    setConvId(id);
     (async () => {
-      if (convId) {
-        try { const c = await api.conversation(convId); if (alive && c?.messages?.length) { setMsgs(c.messages); return; } } catch { /* nueva */ }
+      if (id) {
+        try { const c = await api.conversation(id); if (alive && c?.messages?.length) { setMsgs(c.messages); return; } } catch { /* nueva */ }
       }
       if (alive) setMsgs([{ role: 'airi', content: welcome, source: 'bienvenida' }]);
     })();
@@ -92,7 +97,7 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
       </div>
       <div className="chat-body">
         <div className="airi-side">
-          <img src="airi/poster.jpg" alt="Airi" className={speaking || busy ? 'talking' : ''} />
+          <AiriAvatar compact initial3d speaking={speaking || busy} listening={!busy && !speaking} mood={speaking ? 'talk' : 'idle'} />
           <span className="airi-badge">Airi ● {busy ? 'Generando' : speaking ? 'Hablando' : 'Activa'}</span>
           <button type="button" className="mini ghost" style={{ width: '100%', marginTop: 8 }} onClick={() => void sayWelcome()}>🔊 Bienvenida</button>
         </div>

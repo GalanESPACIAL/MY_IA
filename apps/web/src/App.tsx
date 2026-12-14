@@ -100,7 +100,6 @@ export default function App() {
             llmCandidates={detail?.llmCandidates}
             onSelectProvider={(n) => void selectProvider(n)}
             onOpenEditor={() => setSession('inject')}
-            key={session}
           />
         </div>
       </main>

@@ -116,3 +116,6 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { bord
 .tileimg { width: 100%; aspect-ratio: 1.4; border-radius: 10px; border: 1px solid var(--line); background-repeat: no-repeat; }
 .city-name { font-size: 13px; }
 .fadein { animation: fadeIn .45s ease; } @keyframes fadeIn { from { opacity: .2; filter: blur(3px); } to { opacity: 1; filter: none; } }
+.airi-compact-media { height: 296px !important; }
+.airi-side .airi-3d-bar { margin-top: 6px; }
+.airi-side .airi-badge { z-index: 5; }

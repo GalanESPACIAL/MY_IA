@@ -70,7 +70,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
         <h2>⬡ Visor Cuerpo 3D</h2>
         <p>El cuerpo de Airi y tus personajes/recursos. Controles: Rotar (auto), Mover (arrastra), Zoom y Restablecer. La rejilla y los ejes X/Y/Z son del visor real.</p>
         {err ? <div className="err">{err}</div> : null}{msg ? <div className="notice">{msg}</div> : null}
-        <AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} initial3d />
+        <AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} />
         <div className="row" style={{ marginTop: 10 }}>
           <label style={{ flex: '1 1 220px', textTransform: 'none', letterSpacing: 0 }}>🖼️ Importar imagen de fondo/escena
             <input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setBackdropFile(f); setBackdrop(URL.createObjectURL(f)); } }} /></label>
