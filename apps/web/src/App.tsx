@@ -20,6 +20,7 @@ export default function App() {
   const [settings, setSettings] = useState<any>({ welcome: localStorage.getItem('myia-welcome') || WELCOME_DEFAULT, voice: localStorage.getItem('myia-voice') || 'ef_dora' });
   const [showSettings, setShowSettings] = useState(false);
   const [showTasks, setShowTasks] = useState(false);
+  const [chatOpen, setChatOpen] = useState(true); // botón ☰ (tres líneas): abre/esconde el chat; al esconderlo el visor se ensancha a todo el ancho
   const [tasks, setTasks] = useState<any[]>([]);
   const [models, setModels] = useState<any[]>([]);
   const [gpuName, setGpuName] = useState('');
@@ -62,6 +63,7 @@ export default function App() {
   return (
     <div>
       <header className="topbar">
+        <button type="button" className="menubtn" aria-pressed={chatOpen} title={chatOpen ? 'Esconder el chat de Airi (el visor ocupa todo el ancho)' : 'Mostrar el chat de Airi'} aria-label="Abrir o esconder el chat" onClick={() => setChatOpen((v) => !v)}><span className="menu-lines" aria-hidden="true"><i /><i /><i /></span></button>
         <div className="logo">⬡ MY<span>_IA</span><span className="ver-badge">{APP_VERSION}</span><small>PLATAFORMA PRIVADA DE IA · x64</small></div>
         <nav className="maintabs" aria-label="Sesiones de MY_IA">
           {TABS.map((s) => (
@@ -89,7 +91,7 @@ export default function App() {
           </div>
         ) : null}
 
-        <div className="shellgrid">
+        <div className={`shellgrid${chatOpen ? '' : ' chat-hidden'}`}>
           <div style={{ minWidth: 0 }}>
             {session === 'build' && <SessionBuild onTask={onTask} />}
             {session === 'media' && <SessionMedia onTask={onTask} />}
@@ -97,16 +99,19 @@ export default function App() {
             {session === 'electrical' && <SessionElectrical onTask={onTask} />}
             {session === 'inject' && <SessionInject onTask={onTask} />}
           </div>
-          <ChatAiri
-            sessionKind={session}
-            welcome={settings.welcome}
-            voice={settings.voice}
-            onTask={onTask}
-            llmDetail={detail?.llm}
-            llmCandidates={detail?.llmCandidates}
-            onSelectProvider={(n) => void selectProvider(n)}
-            onOpenEditor={() => setSession('inject')}
-          />
+          <div className={chatOpen ? '' : 'chat-off'}>
+            <ChatAiri
+              sessionKind={session}
+              welcome={settings.welcome}
+              voice={settings.voice}
+              onTask={onTask}
+              llmDetail={detail?.llm}
+              llmCandidates={detail?.llmCandidates}
+              onSelectProvider={(n) => void selectProvider(n)}
+              onOpenEditor={() => setSession('inject')}
+              onHideChat={() => setChatOpen(false)}
+            />
+          </div>
         </div>
       </main>
 

@@ -27,6 +27,10 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
   const [worldName, setWorldName] = useState('Mi mundo');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  const viewerPanelRef = useRef<HTMLDivElement>(null);
+  const [viewerFull, setViewerFull] = useState(false); // ⛶: visor a pantalla completa (todo el monitor)
+  useEffect(() => { const onFs = () => setViewerFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', onFs); return () => document.removeEventListener('fullscreenchange', onFs); }, []);
+  const toggleViewerFull = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await viewerPanelRef.current?.requestFullscreen(); } catch { /* noop */ } };
 
   const refresh = async () => { try { setProjects(await api.projects()); } catch (e: any) { setErr(e.message); } };
   useEffect(() => { void refresh(); }, []);
@@ -68,8 +72,11 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
 
   return (
     <div>
-      <div className="panel">
-        <h2>⬡ Visor Cuerpo 3D</h2>
+      <div className="panel" ref={viewerPanelRef}>
+        <div className="viewer-head">
+          <h2>⬡ Visor Cuerpo 3D</h2>
+          <button type="button" className="fullbtn" onClick={() => void toggleViewerFull()} title={viewerFull ? 'Salir de pantalla completa' : 'Ver el Visor Cuerpo 3D en toda la pantalla'} aria-label="Ver el Visor Cuerpo 3D en toda la pantalla">{viewerFull ? '⤡' : '⛶'}</button>
+        </div>
         {err ? <div className="err">{err}</div> : null}{msg ? <div className="notice">{msg}</div> : null}
         <div className="viewer-tall"><AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} initial3d cube /></div>
         <div className="viewer-actions">

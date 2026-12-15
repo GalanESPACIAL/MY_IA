@@ -6,9 +6,9 @@ import AiriAvatar from './AiriAvatar';
 type Msg = { role: string; content: string; source?: string };
 
 /** Chat My_IA a la derecha (como en las capturas): Airi vertical + mensajes + mic/importar/editor. */
-export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetail, llmCandidates, onSelectProvider, onOpenEditor }: {
+export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetail, llmCandidates, onSelectProvider, onOpenEditor, onHideChat }: {
   sessionKind: string; welcome: string; voice: string; onTask?: () => void;
-  llmDetail?: any; llmCandidates?: any[]; onSelectProvider?: (name: string) => void; onOpenEditor?: () => void;
+  llmDetail?: any; llmCandidates?: any[]; onSelectProvider?: (name: string) => void; onOpenEditor?: () => void; onHideChat?: () => void;
 }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
@@ -115,7 +115,7 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
         <button type="button" className="iconbtn" title="Escuchar el último mensaje de Airi" onClick={() => void speakLast()}>🔊</button>
         <button type="button" className="iconbtn" title="Silencio" onClick={() => stopSpeaking()}>🔇</button>
         <button type="button" className="iconbtn" title="Limpiar conversación" onClick={clearChat}>🗑️</button>
-        <button type="button" className="iconbtn" title="Ocultar chat" onClick={() => setCollapsed(true)}>✕</button>
+        <button type="button" className="iconbtn" title="Esconder el chat (el botón ☰ de arriba lo vuelve a abrir)" onClick={() => { if (onHideChat) onHideChat(); else setCollapsed(true); }}>✕</button>
       </div>
       <div className="chat-body">
         <div className="airi-side">
