@@ -392,8 +392,29 @@ def mats_for_target(target_words):
             out.append(m)
     return out
 
+def obj_name(o):
+    return o.name
+
 def do_edit():
     bpy.ops.import_scene.gltf(filepath=source)
+    # Normales consistentes tras importar (las split-normals importadas + subdiv dejaban el difuso negro en el visor)
+    for o in bpy.data.objects:
+        if o.type != 'MESH':
+            continue
+        try:
+            o.data.normals_split_custom_clear()
+        except Exception:
+            pass
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.select_all(action='DESELECT')
+        o.select_set(True)
+        try:
+            bpy.ops.object.mode_set(mode='EDIT')
+            bpy.ops.mesh.select_all(action='SELECT')
+            bpy.ops.mesh.normals_make_consistent(inside=False)
+            bpy.ops.object.mode_set(mode='OBJECT')
+        except Exception:
+            pass
     changed = []
     color = None
     for w, c in COLORS.items():
@@ -420,6 +441,18 @@ def do_edit():
     elif 'ojos' in low and color:
         for m in mats_for_target(['eye', 'ojo']):
             set_mat_color(m, color); changed.append(m.name)
+    if 'subdiv' in low:
+        for o in bpy.data.objects:
+            if o.type == 'MESH' and not any(m.type == 'SUBSURF' for m in o.modifiers):
+                mod = o.modifiers.new('Subdivision', 'SUBSURF'); mod.levels = 2; mod.render_levels = 2; changed.append(obj_name(o) + ':Subdiv')
+    if 'espejo' in low or 'mirror' in low:
+        for o in bpy.data.objects:
+            if o.type == 'MESH' and not any(m.type == 'MIRROR' for m in o.modifiers):
+                mod = o.modifiers.new('Mirror', 'MIRROR'); mod.use_axis[0] = True; changed.append(obj_name(o) + ':Mirror')
+    if 'ondas' in low or 'onda' in low or 'wave modifier' in low:
+        for o in bpy.data.objects:
+            if o.type == 'MESH':
+                mod = o.modifiers.new('Wave', 'WAVE'); mod.height = 0.04; mod.width = 1.2; mod.speed = 0.35; changed.append(obj_name(o) + ':Wave')
     print('EDIT_CHANGED ' + ','.join(changed))
 
 def make_animation(kind):
@@ -455,6 +488,11 @@ def make_animation(kind):
     print('ANIM_CREATED ' + kind)
 
 def save_and_export():
+    # Sin atributos de color residuales (en re-exportaciones GLB->Blender->GLB multiplicaban el difuso a negro)
+    for o in bpy.data.objects:
+        if o.type == 'MESH':
+            for ca in list(o.data.color_attributes):
+                o.data.color_attributes.remove(ca)
     for p in (out_glb, out_blend, out_obj, out_fbx):
         d = os.path.dirname(os.path.abspath(p))
         if d:

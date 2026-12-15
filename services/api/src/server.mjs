@@ -19,6 +19,12 @@ app.use(express.json({ limit: '2mb', verify: (req, _res, buf) => { req.rawBody =
 const WELCOME_DEFAULT = '¡Oh, mi gran señor todopoderoso, creador de toda la programación de la Dark Web! Espero su mensaje, mi sabio señor';
 const settings = () => ({ welcome: WELCOME_DEFAULT, voice: 'ef_dora', ...(store.settings() || {}) });
 
+/* Repara mojibake UTF-8 típico (p. ej. 'caracterÃ­sticas' -> 'características') sin tocar texto ya correcto */
+function fixUtf8(s) {
+  const str = String(s ?? '');
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(str, 'latin1')); } catch { return str; }
+}
+
 function addTask(t) {
   const tasks = store.tasks();
   const task = { id: newId(), status: 'queued', attempts: 0, priority: 'P2', createdAt: nowISO(), ...t };
@@ -123,7 +129,7 @@ app.put('/api/settings', (req, res) => { const s = { ...settings(), ...(req.body
 
 app.post('/api/chat', async (req, res) => {
   const { message = '', sessionKind = 'build', conversationId = '' } = req.body || {};
-  const text = String(message).slice(0, 8000).trim();
+  const text = fixUtf8(String(message)).slice(0, 8000).trim();
   if (!text) return res.status(400).json({ error: 'Mensaje vacío' });
   const convs = store.conversations();
   let conv = convs.find((c) => c.id === conversationId);
@@ -387,6 +393,17 @@ function runBlenderOnce({ mode, genAbsDir, sourceAbs, imageAbs, prompt }) {
     });
   });
 }
+function glbStats(abs) {
+  try {
+    const buf = fs.readFileSync(abs);
+    if (buf.toString('ascii', 0, 4) !== 'glTF') return null;
+    const clen = buf.readUInt32LE(12);
+    const j = JSON.parse(buf.toString('utf8', 20, 20 + clen));
+    const boneNames = [];
+    for (const s of j.skins || []) for (const ji of (s.joints || []).slice(0, 16)) { const nm = j.nodes?.[ji]?.name; if (nm) boneNames.push(nm); }
+    return { meshes: (j.meshes || []).length, materials: (j.materials || []).length, skins: (j.skins || []).length, joints: (j.skins || []).reduce((a, s) => a + (s.joints || []).length, 0), animations: (j.animations || []).length, animationNames: (j.animations || []).map((a) => a.name || 'Animación'), images: (j.images || []).length, meshNames: (j.meshes || []).slice(0, 14).map((m) => m.name || 'Malla'), materialNames: (j.materials || []).slice(0, 10).map((m) => m.name || 'Material'), boneNames };
+  } catch { return null; }
+}
 function latestBuildModel(baseTaskId = '') {
   const pool = store.tasks().filter((x) => x.type === 'generate-3d' && x.sessionKind === 'build' && x.status === 'completed' && x.result?.abs);
   const t = baseTaskId ? (pool.find((x) => x.id === baseTaskId) || pool[0]) : pool[0];
@@ -467,7 +484,7 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
       objUrl: hasFile('modelo.obj') ? relDownload(`${genRel}/modelo.obj`) : null,
       fbxUrl: hasFile('modelo.fbx') ? relDownload(`${genRel}/modelo.fbx`) : null,
       provider: providerName, providerLabel: engine, engine, name, mode,
-      abs: `${genRel}/modelo.glb`,
+      abs: `${genRel}/modelo.glb`, stats: glbStats(path.join(genAbsDir, 'modelo.glb')),
     };
     patchTask(stepGeometry.id, { status: 'completed', result: `Geometría generada con ${engine}` });
     patchTask(stepRig.id, { status: 'completed', result: `Materiales/rig/exportación verificados (GLB ${hasFile('modelo.glb') ? 'sí' : 'no'}, BLEND ${hasFile('proyecto.blend') ? 'sí' : 'no'}, OBJ ${hasFile('modelo.obj') ? 'sí' : 'no'}, FBX ${hasFile('modelo.fbx') ? 'sí' : 'no'})` });
@@ -502,6 +519,68 @@ app.post('/api/three-d/zip', async (req, res) => {
   res.setHeader('Content-Disposition', 'attachment; filename="MYIA_modelo3d.zip"');
   res.setHeader('Content-Type', 'application/zip');
   res.send(buf);
+});
+
+/* Sincronizar escena/modelo con Supabase (solo si hay URL + service_role en .env; sin tocar credenciales) */
+app.post('/api/three-d/sync', async (req, res) => {
+  const t = store.tasks().find((x) => x.id === String(req.body?.taskId || '') && x.type === 'generate-3d' && x.status === 'completed' && x.result?.abs);
+  if (!t) return res.status(404).json({ synced: false, error: 'Modelo 3D no encontrado' });
+  if (!cfg.supabaseUrl || !cfg.supabaseService) return res.json({ synced: false, reason: 'Supabase sin SUPABASE_SERVICE_ROLE_KEY en .env (modo local): la escena queda en Proyectos\\_generados3d y no se subió nada.' });
+  const headers = { apikey: cfg.supabaseService, Authorization: `Bearer ${cfg.supabaseService}` };
+  try {
+    const rows = modelStates().map((s) => ({ model_id: s.id, display_name: s.name, category: s.fn || '', is_active: Boolean(s.enabled && s.configured), execution_mode: 'external_engine', has_api_key: Boolean(s.configured), status_text: s.status }));
+    let r = await fetch(`${cfg.supabaseUrl}/rest/v1/my_ia_models`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) });
+    if (!r.ok) throw new Error(`my_ia_models HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    let jobId = null;
+    r = await fetch(`${cfg.supabaseUrl}/rest/v1/my_ia_inference_jobs`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify({ model_id: 'threeD', input_payload: { prompt: t.prompt || '', taskId: t.id, sessionKind: 'build' }, output_payload: { url: t.result.url, engine: t.result.engine || null, stats: t.result.stats || null }, status: 'completed' }) });
+    if (r.ok) { const arr = await r.json().catch(() => []); jobId = arr?.[0]?.job_id || null; }
+    let storage = null;
+    try {
+      const abs = safeJoin(PROJECTS_ROOT, t.result.abs);
+      const objPath = `modelos3d/${t.id}.glb`;
+      const ur = await fetch(`${cfg.supabaseUrl}/storage/v1/object/myia-files/${objPath}`, { method: 'POST', headers: { ...headers, 'Content-Type': 'model/gltf-binary', 'x-upsert': 'true' }, body: fs.readFileSync(abs) });
+      storage = ur.ok ? { bucket: 'myia-files', path: objPath } : { error: `HTTP ${ur.status} (¿existe el bucket myia-files? aplica las migraciones 0001/0003)` };
+    } catch (e) { storage = { error: String(e.message) }; }
+    return res.json({ synced: true, models: rows.length, jobId, storage });
+  } catch (e) { return res.status(502).json({ synced: false, error: String(e.message) }); }
+});
+
+/* Ejecutar un script bpy (Blender 5.3) sobre el modelo actual: placeholders __MODEL_GLB__ / __OUT_GLB__ / __OUT_BLEND__ */
+app.post('/api/three-d/run-script', async (req, res) => {
+  const code = String(req.body?.code || '').slice(0, 20000);
+  if (!code.includes('import bpy')) return res.status(400).json({ error: 'El script debe contener import bpy' });
+  const base = latestBuildModel(String(req.body?.taskId || ''));
+  if (!base) return res.status(400).json({ error: 'Genera primero un modelo para aplicar el script' });
+  const exe = findBlender();
+  if (!exe) return res.status(503).json({ error: 'Blender no encontrado en este equipo (motor local para scripts bpy)' });
+  const task = addTask({ type: 'generate-3d', sessionKind: 'build', prompt: 'Script bpy aplicado', status: 'running', params: { mode: 'script' } });
+  const genRel = `_generados3d/${task.id}`;
+  const genAbsDir = safeJoin(PROJECTS_ROOT, genRel);
+  fs.mkdirSync(genAbsDir, { recursive: true });
+  const scriptPath = path.join(genAbsDir, 'script_aplicado.py');
+  const full = code.replaceAll('__MODEL_GLB__', base.abs.replace(/\\/g, '/')).replaceAll('__OUT_GLB__', path.join(genAbsDir, 'modelo.glb').replace(/\\/g, '/')).replaceAll('__OUT_BLEND__', path.join(genAbsDir, 'proyecto.blend').replace(/\\/g, '/'));
+  fs.writeFileSync(scriptPath, full, 'utf8');
+  try {
+    await new Promise((resolve, reject) => {
+      const child = spawn(exe, ['-b', '--python', scriptPath], { windowsHide: true });
+      let out = '';
+      const timer = setTimeout(() => { try { child.kill(); } catch { /* noop */ } reject(new Error('Blender/script tardó más de 180 s')); }, 180000);
+      child.stdout.on('data', (d) => { out += d; });
+      child.stderr.on('data', (d) => { out += d; });
+      child.on('error', (e) => { clearTimeout(timer); reject(e); });
+      child.on('close', (c) => { clearTimeout(timer); if (c === 0) resolve(out); else reject(new Error(`Blender salió con código ${c}: ${out.split('\n').slice(-6).join(' ').slice(0, 400)}`)); });
+    });
+    const glbAbs = path.join(genAbsDir, 'modelo.glb');
+    if (!fs.existsSync(glbAbs)) throw new Error('El script no generó __OUT_GLB__ (modelo.glb): exporta con bpy.ops.export_scene.gltf(filepath="__OUT_GLB__")');
+    try { await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: glbAbs, imageAbs: '', prompt: '' }); } catch { /* el GLB del script ya es válido */ }
+    const hasF = (f) => fs.existsSync(path.join(genAbsDir, f));
+    const result = { url: relDownload(`${genRel}/modelo.glb`), blendUrl: hasF('proyecto.blend') ? relDownload(`${genRel}/proyecto.blend`) : null, objUrl: hasF('modelo.obj') ? relDownload(`${genRel}/modelo.obj`) : null, fbxUrl: hasF('modelo.fbx') ? relDownload(`${genRel}/modelo.fbx`) : null, provider: 'blender-script', providerLabel: 'Blender local (script bpy)', engine: 'Blender local (script bpy)', name: 'Script bpy aplicado', mode: 'script', abs: `${genRel}/modelo.glb`, stats: glbStats(glbAbs) };
+    patchTask(task.id, { status: 'completed', provider: 'blender-script', result });
+    return res.json({ ok: true, task: patchTask(task.id, {}), url: result.url });
+  } catch (e) {
+    patchTask(task.id, { status: 'failed', error: String(e.message) });
+    return res.status(502).json({ error: e.message, task: patchTask(task.id, {}) });
+  }
 });
 
 // --- Voz, modelos, herramientas

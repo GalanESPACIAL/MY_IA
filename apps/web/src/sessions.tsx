@@ -24,10 +24,11 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
   const [currentModel, setCurrentModel] = useState<any>(null); // último 3D generado/editado (tarea generate-3d de esta sesión)
   const [generating3d, setGenerating3d] = useState(false);
   const [refName, setRefName] = useState('');
+  const [exampleOn, setExampleOn] = useState(false); // ★ Ejemplo Airi (Cuerpo_Del_Chat_Airi/model_ligero.glb): referencia de calidad objetivo en el visor
   const [versions, setVersions] = useState<any[]>([]); // historial de versiones del modelo (recuperables)
   const [selectedId, setSelectedId] = useState('');
   const [clearedBefore, setClearedBefore] = useState(''); // LIMPIAR: ignora modelos anteriores a este instante (sin borrar archivos)
-  const mapTaskModel = (t: any) => ({ taskId: t.id, url: t.result.url, name: t.result.name || t.prompt, engine: t.result.engine || t.result.providerLabel || '' });
+  const mapTaskModel = (t: any) => ({ taskId: t.id, url: t.result.url, name: t.result.name || t.prompt, engine: t.result.engine || t.result.providerLabel || '', stats: t.result.stats || null });
   useEffect(() => {
     let alive = true;
     const poll = async () => {
@@ -48,7 +49,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
     return () => { alive = false; clearInterval(iv); };
   }, [clearedBefore, selectedId]);
   const limpiarModelo = () => {
-    setCurrentModel(null); setSelectedId(''); setClearedBefore(new Date().toISOString()); setRefName('');
+    setCurrentModel(null); setSelectedId(''); setExampleOn(false); setClearedBefore(new Date().toISOString()); setRefName('');
     try { localStorage.removeItem('myia-ref3d'); localStorage.removeItem('myia-base3d'); } catch { /* noop */ }
   };
   const selectVersion = (id: string) => {
@@ -62,6 +63,51 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
   useEffect(() => { const onFs = () => setViewerFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', onFs); return () => document.removeEventListener('fullscreenchange', onFs); }, []);
   const toggleViewerFull = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await viewerPanelRef.current?.requestFullscreen(); } catch { /* noop */ } };
 
+  /* Estudio estilo Blender 5.3 (solo esta sesión): workspaces, outliner, propiedades, timeline, compositor, scripting y Supabase */
+  const vizRef = useRef<any>({});
+  const [ws, setWs] = useState('layout');
+  const [propTab, setPropTab] = useState('render');
+  const [engineMode, setEngineMode] = useState('eevee');
+  const [bonesOn, setBonesOn] = useState(false);
+  const [playing, setPlaying] = useState(true);
+  const [scrub, setScrub] = useState<number | null>(null);
+  const [animInfo, setAnimInfo] = useState<any>(null);
+  const [fx, setFx] = useState({ bloom: false, chroma: false, vignette: false, color: false });
+  const [matState, setMatState] = useState({ color: '#ffffff', rough: 0.85, metal: 0, emission: 0 });
+  const [appliedMat, setAppliedMat] = useState<any>(null);
+  const [studioMsg, setStudioMsg] = useState('');
+  const [scriptCode, setScriptCode] = useState("# MY_IA · Script bpy (Blender 5.3) — placeholders: __MODEL_GLB__ __OUT_GLB__ __OUT_BLEND__\nimport bpy\n\nbpy.ops.object.select_all(action='SELECT')\nbpy.ops.object.delete()\nbpy.ops.import_scene.gltf(filepath=\"__MODEL_GLB__\")\nfor ob in bpy.data.objects:\n    if ob.type == 'MESH':\n        mod = ob.modifiers.new('Subdivision', 'SUBSURF')\n        mod.levels = 2\nbpy.ops.wm.save_as_mainfile(filepath=\"__OUT_BLEND__\")\nbpy.ops.export_scene.gltf(filepath=\"__OUT_GLB__\", export_format='GLB', export_apply=True)\nprint('MY_IA script OK')\n");
+  const fxStyle = [
+    fx.bloom ? 'saturate(1.35) brightness(1.08)' : '',
+    fx.chroma ? 'drop-shadow(2px 0 rgba(255,0,80,.35)) drop-shadow(-2px 0 rgba(0,255,255,.35))' : '',
+    fx.color ? 'sepia(0.18) hue-rotate(8deg) contrast(1.06)' : '',
+  ].filter(Boolean).join(' ');
+  const applyWorkspace = (w: string) => {
+    setWs(w);
+    if (w === 'sculpting') { vizRef.current?.setShade?.('solid'); setPropTab('modifiers'); }
+    else if (w === 'rigging') { vizRef.current?.setBones?.(true); setBonesOn(true); setPropTab('rigging'); }
+    else if (w === 'shading') { vizRef.current?.setShade?.('material'); setPropTab('materials'); }
+    else if (w === 'layout') { vizRef.current?.setShade?.('material'); setPropTab('render'); }
+  };
+  const chatSilent = async (prompt: string) => {
+    setStudioMsg('⏳ Ejecutando en el motor 3D: ' + prompt);
+    try { const r = await api.chat(prompt, 'build'); setStudioMsg(String(r.reply || 'Hecho.').slice(0, 220)); onTask(); }
+    catch (e: any) { setStudioMsg('Error: ' + e.message); }
+  };
+  const syncScene = async () => {
+    if (!currentModel?.taskId) return;
+    setStudioMsg('☁ Sincronizando con Supabase…');
+    try { const r = await api.threeDSync(currentModel.taskId); setStudioMsg(r.synced ? `☁ Sincronizado en Supabase (modelos registrados · job ${r.jobId || '—'}${r.storage?.path ? ` · GLB en ${r.storage.bucket}/${r.storage.path}` : r.storage?.error ? ` · Storage: ${r.storage.error}` : ''})` : (r.reason || r.error || 'Sin sincronizar')); }
+    catch (e: any) { setStudioMsg('Supabase: ' + e.message); }
+  };
+  const runBpy = async () => {
+    if (!currentModel?.taskId) { setStudioMsg('Genera primero un modelo para aplicar el script.'); return; }
+    setStudioMsg('⏳ Ejecutando script bpy en Blender local…');
+    try { const r = await api.runScript(currentModel.taskId, scriptCode); setStudioMsg('Script aplicado: el nuevo modelo ya está en el visor.'); onTask(); void r; }
+    catch (e: any) { setStudioMsg('Script: ' + e.message); }
+  };
+  const downloadPy = () => { const b = new Blob([scriptCode], { type: 'text/x-python' }); saveBlob(b, 'MY_IA_script_blender.py'); };
+
   const downloadViewerZip = async () => {
     if (currentModel?.taskId) { try { saveBlob(await api.threeDZip(currentModel.taskId), 'MYIA_modelo3d.zip'); return; } catch { /* sigue con el ZIP local */ } }
     const zip = new JSZip();
@@ -71,6 +117,18 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
     saveBlob(await zip.generateAsync({ type: 'blob' }), 'MY_IA_cuerpo3d.zip');
   };
 
+  const stats = currentModel?.stats || null;
+  const outlinerItems: { icon: string; label: string }[] = [
+    { icon: '🎬', label: 'Colección · Escena' },
+    ...(stats?.meshNames || []).map((n: string) => ({ icon: '⬡', label: n })),
+    ...(stats?.skins ? [{ icon: '🦴', label: 'Armature (rig)' }] : []),
+    ...(stats?.animationNames || []).map((n: string) => ({ icon: '🎞️', label: `Animación · ${n}` })),
+    ...(stats?.materialNames || []).map((n: string) => ({ icon: '●', label: n })),
+    { icon: '📷', label: 'Cámara de escena' },
+    { icon: '💡', label: 'Luz de estudio' },
+    ...(currentModel ? [] : [{ icon: '🧊', label: 'Cubo inicial (estado vacío)' }]),
+  ];
+
   return (
     <div>
       <div className="panel" ref={viewerPanelRef}>
@@ -78,22 +136,123 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
           <h2>⬡ Visor Cuerpo 3D</h2>
           <button type="button" className="fullbtn" onClick={() => void toggleViewerFull()} title={viewerFull ? 'Salir de pantalla completa' : 'Ver el Visor Cuerpo 3D en toda la pantalla'} aria-label="Ver el Visor Cuerpo 3D en toda la pantalla">{viewerFull ? '⤡' : '⛶'}</button>
         </div>
-        <div className="viewer-tall"><AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} initial3d cube model3d={currentModel?.url || ''} /></div>
-        <div className="viewer-actions">
-          <label className="import-btn">Importar Imagen
-            <input className="hidden-file" type="file" accept="image/*" aria-label="Importar imagen de fondo y referencia para el chat 3D" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; setBackdropFile(f); setBackdrop(URL.createObjectURL(f)); void (async () => { try { const up = await api.upload([f], 'build3d'); const stored = up.files?.[0]?.stored; if (stored) { localStorage.setItem('myia-ref3d', JSON.stringify({ path: stored, name: f.name })); setRefName(f.name); } } catch { /* la vista previa local sigue funcionando */ } })(); }} /></label>
-          <button type="button" className="ghost" onClick={limpiarModelo} title="Quita el modelo del visor y vuelve al cubo inicial (no borra archivos ni claves)">🧹 LIMPIAR</button>
-          <button type="button" className="download-btn" onClick={() => void downloadViewerZip()}>⬇ Descargar .ZIP</button>
+        <div className="ws-tabs" role="tablist" aria-label="Espacios de trabajo (como Blender)">
+          {[['layout', 'Layout'], ['sculpting', 'Sculpting'], ['rigging', 'Rigging & Animación'], ['shading', 'Shading & Nodos'], ['compositing', 'Compositing'], ['scripting', 'Scripting (bpy)']] .map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={ws === k} className={ws === k ? 'on' : 'ghost'} onClick={() => applyWorkspace(k)}>{l}</button>
+          ))}
         </div>
-        {generating3d ? <p className="hint" style={{ marginTop: 8 }}>⏳ Generando modelo 3D… el motor está construyendo la geometría (sin avance parcial disponible)</p> : null}
-        {currentModel ? <p className="hint" style={{ marginTop: 8 }}>Modelo actual: <b>{currentModel.name}</b> · {currentModel.engine} · GLB/BLEND/OBJ/FBX en el ZIP</p> : null}
-        {versions.length > 1 && currentModel ? (
-          <p className="hint">Versión: <select value={currentModel.taskId} onChange={(e) => selectVersion(e.target.value)} aria-label="Versión anterior del modelo" style={{ width: 'auto', display: 'inline-block', maxWidth: 330 }}>{versions.map((t) => <option key={t.id} value={t.id}>{String(t.result?.name || t.prompt || '').slice(0, 46)}</option>)}</select> (las ediciones del chat continúan desde la versión elegida)</p>
+        {ws === 'compositing' ? (
+          <div className="fx-row" aria-label="Pila de efectos en vivo">
+            <span className="hint" style={{ margin: 0 }}>Compositor en vivo:</span>
+            <button type="button" className={fx.bloom ? '' : 'ghost'} onClick={() => setFx((f) => ({ ...f, bloom: !f.bloom }))}>Bloom/Glare</button>
+            <button type="button" className={fx.chroma ? '' : 'ghost'} onClick={() => setFx((f) => ({ ...f, chroma: !f.chroma }))}>Aberración cromática</button>
+            <button type="button" className={fx.vignette ? '' : 'ghost'} onClick={() => setFx((f) => ({ ...f, vignette: !f.vignette }))}>Viñeta</button>
+            <button type="button" className={fx.color ? '' : 'ghost'} onClick={() => setFx((f) => ({ ...f, color: !f.color }))}>Corrección de color</button>
+          </div>
         ) : null}
-        {refName ? <p className="hint">Referencia: {refName} — descríbela en el chat («convierte esta imagen en un gato 3D») y la usaré como referencia visual.</p> : null}
+        <div className="studio-grid">
+          <div className="studio-center">
+            <div className="viewer-frame">
+              <div className="viewer-tall"><AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} initial3d cube model3d={exampleOn ? 'airi/model.glb' : (currentModel?.url || '')} animPlaying={playing} scrub={scrub} onAnimInfo={(n, d) => setAnimInfo({ name: n, dur: d })} matProps={appliedMat} engineMode={engineMode} fxStyle={fxStyle} ctlRef={vizRef} /></div>
+              {fx.vignette ? <div className="vignette" aria-hidden="true" /> : null}
+            </div>
+            <div className="timeline" aria-label="Línea de tiempo de animación">
+              <button type="button" className="mini" onClick={() => { if (!playing) setScrub(null); setPlaying((p) => !p); }} title={playing ? 'Pausar' : 'Reproducir'} aria-label="Reproducir o pausar animación">{playing ? '⏸' : '▶'}</button>
+              <input type="range" min={0} max={100} value={scrub != null ? Math.round(scrub * 100) : 0} disabled={!animInfo} onChange={(e) => { setPlaying(false); setScrub(Number(e.target.value) / 100); }} aria-label="Fotograma (scrub)" style={{ flex: 1 }} />
+              <span className="hint" style={{ margin: 0 }}>{animInfo ? `${animInfo.name} · ${animInfo.dur.toFixed(1)}s` : 'Sin animación en el modelo actual'}</span>
+            </div>
+            <div className="viewer-actions">
+              <label className="import-btn">Importar Imagen
+                <input className="hidden-file" type="file" accept="image/*" aria-label="Importar imagen de fondo y referencia para el chat 3D" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; setBackdropFile(f); setBackdrop(URL.createObjectURL(f)); void (async () => { try { const up = await api.upload([f], 'build3d'); const stored = up.files?.[0]?.stored; if (stored) { localStorage.setItem('myia-ref3d', JSON.stringify({ path: stored, name: f.name })); setRefName(f.name); } } catch { /* la vista previa local sigue funcionando */ } })(); }} /></label>
+              <button type="button" className="ghost" onClick={limpiarModelo} title="Quita el modelo del visor y vuelve al cubo inicial (no borra archivos ni claves)">🧹 LIMPIAR</button>
+              <button type="button" className={exampleOn ? '' : 'ghost'} onClick={() => setExampleOn((v) => !v)} title="Mostrar en el visor el ejemplo de personaje realista: Airi (Cuerpo_Del_Chat_Airi/model_ligero.glb)">★ Ejemplo Airi</button>
+              <button type="button" className="ghost" onClick={() => void syncScene()} title="Guardar registro del modelo y subir el GLB a Supabase (myia-files) si hay service key">☁ Supabase</button>
+              <button type="button" className="download-btn" onClick={() => void downloadViewerZip()}>⬇ Descargar .ZIP</button>
+            </div>
+            {studioMsg ? <p className="hint" style={{ marginTop: 8 }}>{studioMsg}</p> : null}
+            {generating3d ? <p className="hint" style={{ marginTop: 8 }}>⏳ Generando modelo 3D… el motor está construyendo la geometría (sin avance parcial disponible)</p> : null}
+            {exampleOn ? <p className="hint" style={{ marginTop: 8 }}>★ Ejemplo de calidad objetivo: <b>Airi</b> (`Cuerpo_Del_Chat_Airi/model_ligero.glb`) — malla GLB completa con textura realista, cuerpo entero y proporciones correctas. Así deben verse los personajes generados; al volver a pulsar ★ o LIMPIAR regresa tu modelo/cubo.</p> : null}
+            {currentModel ? <p className="hint" style={{ marginTop: 8 }}>Modelo actual: <b>{currentModel.name}</b> · {currentModel.engine} · GLB/BLEND/OBJ/FBX en el ZIP{stats ? ` · ${stats.meshes} mallas · ${stats.materials} materiales${stats.skins ? ` · rig ${stats.joints} huesos` : ''}${stats.animations ? ` · ${stats.animations} animación(es)` : ''}` : ''}</p> : null}
+            {versions.length > 1 && currentModel ? (
+              <p className="hint">Versión: <select value={currentModel.taskId} onChange={(e) => selectVersion(e.target.value)} aria-label="Versión anterior del modelo" style={{ width: 'auto', display: 'inline-block', maxWidth: 330 }}>{versions.map((t) => <option key={t.id} value={t.id}>{String(t.result?.name || t.prompt || '').slice(0, 46)}</option>)}</select> (las ediciones del chat continúan desde la versión elegida)</p>
+            ) : null}
+            {refName ? <p className="hint">Referencia: {refName} — descríbela en el chat («convierte esta imagen en un gato 3D») y la usaré como referencia visual.</p> : null}
+          </div>
+          <aside className="studio-rail">
+            <div className="outliner" aria-label="Outliner de la escena">
+              <div className="rail-title">Outliner · Escena</div>
+              <ul>
+                {outlinerItems.slice(0, 18).map((it, i) => <li key={i}><span aria-hidden="true">{it.icon}</span> {it.label}</li>)}
+                {outlinerItems.length > 18 ? <li className="hint" style={{ margin: 0 }}>… y {outlinerItems.length - 18} más</li> : null}
+              </ul>
+            </div>
+            <div className="props" aria-label="Propiedades">
+              <div className="props-tabs" role="tablist" aria-label="Propiedades (como Blender)">
+                {[['render', '🎨 Render'], ['modifiers', '🧩 Modif.'], ['materials', '⬢ Materiales'], ['rigging', '🦴 Rigging'], ['physics', '🌊 Físicas']].map(([k, l]) => (
+                  <button key={k} type="button" role="tab" aria-selected={propTab === k} className={propTab === k ? 'on' : 'ghost'} onClick={() => setPropTab(k)}>{l}</button>
+                ))}
+              </div>
+              <div className="props-body">
+                {propTab === 'render' ? (<>
+                  <label>Motor (estilo)</label>
+                  <select value={engineMode} onChange={(e) => { setEngineMode(e.target.value); vizRef.current?.setEngine?.(e.target.value); }} aria-label="Motor de renderizado">
+                    <option value="eevee">EEVEE (tiempo real)</option>
+                    <option value="cycles">Cycles (fotorrealista + tono ACES)</option>
+                  </select>
+                  <p className="hint">El render PNG se descarga con 📷 en la barra de vistas del visor.</p>
+                </>) : null}
+                {propTab === 'modifiers' ? (<>
+                  <p className="hint" style={{ marginTop: 0 }}>Se aplican con el motor Blender local (reexporta el modelo):</p>
+                  <div className="row" style={{ marginTop: 0 }}>
+                    <button type="button" disabled={generating3d || !currentModel} onClick={() => void chatSilent('Agrega un modificador Subdivision a toda la malla')}>Subdivision Surface</button>
+                    <button type="button" className="ghost" disabled={generating3d || !currentModel} onClick={() => void chatSilent('Agrega un espejo Mirror en X a la malla')}>Mirror</button>
+                    <button type="button" className="ghost" disabled={generating3d || !currentModel} onClick={() => void chatSilent('Agrega una onda Wave a la malla')}>Ondas (Wave)</button>
+                  </div>
+                  <p className="hint">Boolean/Solidify/Multires avanzados: en Blender local (descarga el .py en Scripting).</p>
+                </>) : null}
+                {propTab === 'materials' ? (<>
+                  <label>Color base (Principled)</label>
+                  <input type="color" value={matState.color} onChange={(e) => setMatState((m) => ({ ...m, color: e.target.value }))} aria-label="Color base del material" />
+                  <label>Rugosidad: {matState.rough.toFixed(2)}</label>
+                  <input type="range" min={0} max={1} step={0.05} value={matState.rough} onChange={(e) => setMatState((m) => ({ ...m, rough: Number(e.target.value) }))} aria-label="Rugosidad" />
+                  <label>Metalicidad: {matState.metal.toFixed(2)}</label>
+                  <input type="range" min={0} max={1} step={0.05} value={matState.metal} onChange={(e) => setMatState((m) => ({ ...m, metal: Number(e.target.value) }))} aria-label="Metalicidad" />
+                  <label>Emisión neón: {matState.emission.toFixed(1)}</label>
+                  <input type="range" min={0} max={2} step={0.1} value={matState.emission} onChange={(e) => setMatState((m) => ({ ...m, emission: Number(e.target.value) }))} aria-label="Emisión neón" />
+                  <button type="button" onClick={() => setAppliedMat({ ...matState })} disabled={!currentModel && !exampleOn}>Aplicar material</button>
+                  <p className="hint">Dispersión/iridiscencia de Cycles y mapas PBR externos: en el visor web se aproximan con emisión/roughness; el cálculo completo va en Blender.</p>
+                </>) : null}
+                {propTab === 'rigging' ? (<>
+                  <button type="button" className={bonesOn ? '' : 'ghost'} onClick={() => { const v = !bonesOn; setBonesOn(v); vizRef.current?.setBones?.(v); }}>🦴 Mostrar huesos</button>
+                  <p className="hint">{stats?.boneNames?.length ? `Huesos: ${stats.boneNames.join(', ')}` : 'Sin rig en el modelo actual (los humanoides generados sí llevan rig).'}</p>
+                  <div className="row" style={{ marginTop: 0 }}>
+                    <button type="button" className="ghost" disabled={generating3d || !currentModel} onClick={() => void chatSilent('Haz que camine')}>Caminar</button>
+                    <button type="button" className="ghost" disabled={generating3d || !currentModel} onClick={() => void chatSilent('Haz que mueva los brazos')}>Mover brazos</button>
+                    <button type="button" className="ghost" disabled={generating3d || !currentModel} onClick={() => void chatSilent('Haz que salude con la mano')}>Saludar</button>
+                  </div>
+                  <p className="hint">Rig FK exportado en GLB/FBX; IK completo se prepara en Blender (descarga el .blend del ZIP).</p>
+                </>) : null}
+                {propTab === 'physics' ? (<>
+                  <button type="button" className="ghost" disabled={generating3d || !currentModel} onClick={() => void chatSilent('Agrega una onda Wave a la malla')}>🌊 Ondas (Wave)</button>
+                  <p className="hint">Telas/fluidos/humo/partículas se simulan y hornean en Blender local (motor de producción); aquí se aplica el modificador Wave real y el resto va en el .blend descargable.</p>
+                </>) : null}
+              </div>
+            </div>
+          </aside>
+        </div>
+        {ws === 'scripting' ? (
+          <div className="panel" style={{ marginTop: 12 }}>
+            <h3>Scripting · Python (bpy) para Blender 5.3</h3>
+            <p className="hint">Edita el guion (los marcadores __MODEL_GLB__/__OUT_GLB__/__OUT_BLEND__ los pone el servidor), descárgalo o ejecútalo aquí contra tu modelo actual en Blender local.</p>
+            <textarea className="script-box" value={scriptCode} onChange={(e) => setScriptCode(e.target.value)} rows={9} spellCheck={false} aria-label="Código Python bpy" />
+            <div className="row" style={{ marginTop: 8 }}>
+              <button type="button" onClick={() => void runBpy()} disabled={!currentModel || generating3d}>▶ Ejecutar en Blender local</button>
+              <button type="button" className="ghost" onClick={downloadPy}>⬇ Descargar .py</button>
+              <button type="button" className="ghost" onClick={() => { try { void navigator.clipboard.writeText(scriptCode); setStudioMsg('Guion copiado al portapapeles.'); } catch { setStudioMsg('No se pudo copiar (portapapeles no disponible).'); } }}>⧉ Copiar</button>
+            </div>
+          </div>
+        ) : null}
       </div>
-
-
     </div>
   );
 }
