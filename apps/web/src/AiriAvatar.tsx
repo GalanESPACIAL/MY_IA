@@ -203,7 +203,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         const box = new THREE.Box3().setFromObject(model);
         const size = box.getSize(new THREE.Vector3());
         const center = box.getCenter(new THREE.Vector3());
-        const fitH = !model3d ? 2.35 : model3d.includes('airi/model') ? 2.6 : 1.55;
+        const fitH = !model3d ? 2.35 : model3d.includes('airi/model') ? 1.7 : 1.55;
         const scale = fitH / Math.max(size.y || 1, 0.001); // encuadre automático al tamaño del modelo
         apiRef.current.lookY = fitH * 0.48;
         model.scale.setScalar(scale);

@@ -305,15 +305,17 @@ def build_humanoid(robot=False, fantasy=False):
             if o.type != 'MESH':
                 continue
             if o.name.startswith(('UpperArm', 'Forearm')):
-                o.scale = (o.scale.x * 1.35, o.scale.y * 1.35, o.scale.z)
+                o.scale = (o.scale.x * 1.55, o.scale.y * 1.55, o.scale.z)
             elif o.name.startswith(('Thigh', 'Shin')):
-                o.scale = (o.scale.x * 1.3, o.scale.y * 1.3, o.scale.z)
+                o.scale = (o.scale.x * 1.5, o.scale.y * 1.5, o.scale.z)
             elif o.name.startswith('Shoulder'):
-                o.scale = (o.scale.x * 1.3, o.scale.y * 1.3, o.scale.z * 1.3)
+                o.scale = (o.scale.x * 1.45, o.scale.y * 1.45, o.scale.z * 1.3)
             elif o.name == 'Torso':
-                o.scale = (o.scale.x * 1.12, o.scale.y, o.scale.z)
+                o.scale = (o.scale.x * 1.22, o.scale.y, o.scale.z)
+            elif o.name == 'Hair':
+                o.scale = (o.scale.x * 1.18, o.scale.y * 1.18, o.scale.z * 1.12)
         for sx in (-1, 1):
-            P(sphere('Pec', (sx * 0.1, -0.13, 1.42), (0.1, 0.07, 0.09), skin), 'chest')
+            P(sphere('Pec', (sx * 0.11, -0.14, 1.44), (0.12, 0.08, 0.11), skin), 'chest')
         if any(w in low for w in ('ropa interior', 'calzoncillos', 'underwear', 'boxer', 'bóxer', 'en ropa interior')):
             set_mat_color(pants, skin_c, rough=0.6)
             for o in bpy.data.objects:
@@ -323,6 +325,7 @@ def build_humanoid(robot=False, fantasy=False):
             for o in bpy.data.objects:
                 if o.type == 'MESH' and o.name == 'Pelvis' and o.data.materials:
                     o.data.materials[0] = briefs
+                    o.scale = (0.2, 0.14, 0.13)
                 if o.type == 'MESH' and o.name == 'Torso' and o.data.materials:
                     o.data.materials[0] = skin
     add_rig(parts)
