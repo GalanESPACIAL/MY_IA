@@ -137,7 +137,7 @@ app.post('/api/chat', async (req, res) => {
   conv.messages.push({ role: 'user', content: text, at: nowISO() });
   let out;
   if (sessionKind === 'build') {
-    try { out = await build3dFromChat(text, String(req.body?.imagePath || ''), { imagePaths: Array.isArray(req.body?.imagePaths) ? req.body.imagePaths.slice(0, 4).map(String) : [], baseTaskId: String(req.body?.baseTaskId || '') }); } catch { out = null; }
+    try { out = await build3dFromChat(text, String(req.body?.imagePath || ''), { imagePaths: Array.isArray(req.body?.imagePaths) ? req.body.imagePaths.slice(0, 4).map(String) : [], baseTaskId: String(req.body?.baseTaskId || ''), priority: req.body?.priority && typeof req.body.priority === 'object' ? req.body.priority : null }); } catch { out = null; }
   }
   if (!out && llmCandidates().length) {
     try {
@@ -411,11 +411,58 @@ function latestBuildModel(baseTaskId = '') {
   const abs = safeJoin(PROJECTS_ROOT, t.result.abs);
   return abs && fs.existsSync(abs) ? { task: t, abs, rel: t.result.abs } : null;
 }
+/* Hunyuan3D-2.1 remoto: Space oficial de Tencent en Hugging Face (ZeroGPU), endpoint /generation_all (fn_index 5 verificado con gradio_client).
+   Sin clave: la cuota gratuita de ZeroGPU puede rechazar tareas largas; el error se propaga tal cual (fallback Blender solo si el coordinador lo decide). */
+async function hunyuanRemoteGenerate({ imageAbs }) {
+  const HOST = 'https://tencent-hunyuan3d-2-1.hf.space';
+  if (!imageAbs || !fs.existsSync(imageAbs)) throw new Error('Hunyuan3D remoto necesita una imagen de referencia');
+  const fd = new FormData();
+  fd.append('files', new Blob([fs.readFileSync(imageAbs)]), path.basename(imageAbs));
+  const up = await fetch(HOST + '/upload', { method: 'POST', body: fd });
+  if (!up.ok) throw new Error(`Hunyuan Space upload HTTP ${up.status}`);
+  const upJson = await up.json().catch(() => null);
+  const uploaded = Array.isArray(upJson) ? upJson[0] : upJson?.[0]?.path || upJson?.path;
+  if (!uploaded) throw new Error('Hunyuan Space: respuesta de subida inesperada');
+  const session = 'myia' + Date.now();
+  const fileData = { path: String(uploaded), meta: { _type: 'gradio.FileData' } };
+  const join = await fetch(HOST + '/queue/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fn_index: 5, data: [fileData, null, null, null, null, 12, 5, 1234, 192, true, 4000, false], session_hash: session }) });
+  if (!join.ok) throw new Error(`Hunyuan Space queue HTTP ${join.status}: ${(await join.text()).slice(0, 200)}`);
+  const stream = await fetch(`${HOST}/queue/data?session_hash=${session}`, { headers: { Accept: 'text/event-stream' } });
+  if (!stream.ok || !stream.body) throw new Error(`Hunyuan Space stream HTTP ${stream.status}`);
+  const reader = stream.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  const deadline = Date.now() + 12 * 60 * 1000;
+  while (Date.now() < deadline) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let idx;
+    while ((idx = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, idx); buf = buf.slice(idx + 2);
+      const line = block.split('\n').find((l) => l.startsWith('data: '));
+      if (!line) continue;
+      let msg; try { msg = JSON.parse(line.slice(6)); } catch { continue; }
+      if (msg.msg === 'error') throw new Error('Hunyuan Space: ' + JSON.stringify(msg.output?.error || msg.message || 'error').slice(0, 300));
+      if (msg.msg === 'completed' || msg.msg === 'process_completed') {
+        const files = (msg.output?.data || []).filter((d) => d && typeof d === 'object' && (d.url || d.path));
+        const glb = files.find((d) => String(d.path || d.url || '').toLowerCase().endsWith('.glb')) || files[0];
+        if (!glb) throw new Error('Hunyuan Space no devolvió ningún archivo');
+        const url = glb.url ? (String(glb.url).startsWith('http') ? glb.url : HOST + glb.url) : `${HOST}/file=${encodeURIComponent(glb.path)}`;
+        const dl = await fetch(url);
+        if (!dl.ok) throw new Error(`Descarga GLB Hunyuan HTTP ${dl.status}`);
+        return Buffer.from(await dl.arrayBuffer());
+      }
+    }
+  }
+  throw new Error('Hunyuan Space: tiempo agotado esperando la cola');
+}
+
 async function build3dFromChat(text, imagePathRel, opts = {}) {
   const imagePathsIn = Array.isArray(opts.imagePaths) && opts.imagePaths.length ? opts.imagePaths.slice(0, 4).map(String) : (imagePathRel ? [String(imagePathRel)] : []);
   const low = text.toLowerCase();
   const has = (...ws) => ws.some((w) => low.includes(w));
-  const subject = has('3d', 'tridimensional', 'modelo', 'personaje', 'gato', 'criatura', 'dragón', 'dragon', 'monstruo', 'mascota', 'humano', 'robot', 'guerrero', 'mago', 'héroe', 'heroe', 'animal', 'perro', 'caballo', 'estructura', 'edificio', 'castillo', 'torre', 'personajes');
+  const subject = has('3d', 'tridimensional', 'modelo', 'personaje', 'gato', 'criatura', 'dragón', 'dragon', 'monstruo', 'mascota', 'humano', 'robot', 'guerrero', 'mago', 'héroe', 'heroe', 'animal', 'perro', 'caballo', 'estructura', 'edificio', 'castillo', 'torre', 'personajes', 'hombre', 'mujer', 'cuerpo', 'atletico', 'atlético', 'musculoso', 'figura humana', 'deportista');
   const createIntent = has('crea', 'crear', 'genera', 'generar', 'hazme', 'haz ', 'hazme', 'diseña', 'disena', 'convierte', 'modela', 'construye', 'prepara un modelo');
   const editIntent = has('cambia', 'modifica', 'agranda', 'achica', 'añade', 'agrega', 'quita', 'pinta', 'colorea', 'viste', 'postura', 'anima', 'agrandar', 'agranda los ojos', 'mueva', 'mueve', 'camina', 'camine', 'corre', 'levanta', 'saluda', 'animar');
   const latest = latestBuildModel(String(opts.baseTaskId || ''));
@@ -443,8 +490,24 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
     let engine = '';
     let providerName = 'blender-local';
     let usedProvider = null;
+    const prefGeo = String(opts.priority?.geometry || 'auto');
+    const prefTex = String(opts.priority?.texture || 'auto');
+    const wantHunyuan = prefGeo === 'hunyuan3d' || low.includes('hunyuan');
+    // 0) Hunyuan3D-2.1 remoto (Space oficial) si es la prioridad elegida o se pide en el mensaje
+    if (mode === 'generate' && wantHunyuan && imageUsable && prefGeo !== 'blender' && prefTex !== 'blender') {
+      try {
+        const glbBuf = await hunyuanRemoteGenerate({ imageAbs: imageUsable });
+        const srcGlb = path.join(genAbsDir, 'fuente.glb');
+        fs.writeFileSync(srcGlb, glbBuf);
+        engine = 'Hunyuan3D-2.1 (GPU remota ZeroGPU vía Space oficial)';
+        providerName = 'hunyuan3d';
+        usedProvider = 'hunyuan3d';
+        if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: '' });
+        else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
+      } catch (e) { engine = ''; /* recuperación: sigue TRELLIS/Blender según prioridad */ }
+    }
     // 1) TRELLIS.2 IA si hay candidato configurado E imagen de referencia utilizable
-    if (mode === 'generate' && threeDCandidates().length && imageUsable) {
+    if (mode === 'generate' && !engine && prefGeo !== 'blender' && prefTex !== 'blender' && threeDCandidates().length && imageUsable) {
       try {
         let trellisImageUrl = '';
         if (imageAbsList.length > 1 && imageCandidates().length) {
@@ -486,6 +549,7 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
       provider: providerName, providerLabel: engine, engine, name, mode,
       abs: `${genRel}/modelo.glb`, stats: glbStats(path.join(genAbsDir, 'modelo.glb')),
     };
+    if (result.stats && result.stats.meshes === 0) throw new Error(`Verificación de calidad: el GLB generado no contiene mallas (${engine})`);
     patchTask(stepGeometry.id, { status: 'completed', result: `Geometría generada con ${engine}` });
     patchTask(stepRig.id, { status: 'completed', result: `Materiales/rig/exportación verificados (GLB ${hasFile('modelo.glb') ? 'sí' : 'no'}, BLEND ${hasFile('proyecto.blend') ? 'sí' : 'no'}, OBJ ${hasFile('modelo.obj') ? 'sí' : 'no'}, FBX ${hasFile('modelo.fbx') ? 'sí' : 'no'})` });
     patchTask(planTask.id, { status: 'completed' });
@@ -519,6 +583,32 @@ app.post('/api/three-d/zip', async (req, res) => {
   res.setHeader('Content-Disposition', 'attachment; filename="MYIA_modelo3d.zip"');
   res.setHeader('Content-Type', 'application/zip');
   res.send(buf);
+});
+
+/* Paquete Minecraft Bedrock desde el personaje actual: entidad/textura generadas con el color dominante real del GLB.
+   Nota honesta: Bedrock no acepta la malla GLB tal cual; se genera su paquete .mcaddon con geometría Bedrock simplificada. */
+app.post('/api/three-d/minecraft', async (req, res) => {
+  const t = store.tasks().find((x) => x.id === String(req.body?.taskId || '') && x.type === 'generate-3d' && x.status === 'completed' && x.result?.abs);
+  if (!t) return res.status(404).json({ error: 'Modelo 3D no encontrado' });
+  const abs = safeJoin(PROJECTS_ROOT, t.result.abs);
+  if (!abs || !fs.existsSync(abs)) return res.status(404).json({ error: 'Archivos del modelo no encontrados' });
+  let hex = '#4080ff';
+  try {
+    const buf = fs.readFileSync(abs);
+    const clen = buf.readUInt32LE(12);
+    const j = JSON.parse(buf.toString('utf8', 20, 20 + clen));
+    for (const m of j.materials || []) {
+      const f = m.pbrMetallicRoughness?.baseColorFactor;
+      if (f && (f[0] + f[1] + f[2]) > 0.35) { hex = '#' + f.slice(0, 3).map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join(''); break; }
+    }
+  } catch { /* color por defecto */ }
+  const name = String(req.body?.name || t.result.name || 'Personaje MY_IA').slice(0, 60);
+  const identifier = (SLUG(name) || 'personaje_myia').slice(0, 40);
+  const { mcaddon, mcpack } = await buildMinecraftAddon({ name, creatureName: name, identifier, health: 40, damage: 5, color: hex, hostile: true });
+  const asPack = req.body?.format === 'mcpack';
+  res.setHeader('Content-Disposition', `attachment; filename="${identifier}${asPack ? '.mcpack' : '.mcaddon'}"`);
+  res.setHeader('Content-Type', 'application/zip');
+  res.send(asPack ? mcpack : mcaddon);
 });
 
 /* Sincronizar escena/modelo con Supabase (solo si hay URL + service_role en .env; sin tocar credenciales) */

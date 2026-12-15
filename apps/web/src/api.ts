@@ -42,6 +42,7 @@ export const api = {
   }),
   threeDGenerate: (p: any) => json('/api/three-d/generate', { method: 'POST', body: JSON.stringify(p) }),
   threeDZip: (taskId: string) => blob('/api/three-d/zip', { taskId }),
+  bedrock3d: (taskId: string) => blob('/api/three-d/minecraft', { taskId }),
   threeDSync: (taskId: string) => json('/api/three-d/sync', { method: 'POST', body: JSON.stringify({ taskId }) }),
   runScript: (taskId: string, code: string) => json('/api/three-d/run-script', { method: 'POST', body: JSON.stringify({ taskId, code }) }),
   tools: (fresh = false) => json('/api/tools/detect' + (fresh ? '?fresh=1' : '')),

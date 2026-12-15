@@ -76,6 +76,10 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
   const [matState, setMatState] = useState({ color: '#ffffff', rough: 0.85, metal: 0, emission: 0 });
   const [appliedMat, setAppliedMat] = useState<any>(null);
   const [studioMsg, setStudioMsg] = useState('');
+  const [priority, setPriority] = useState<any>(() => { try { return JSON.parse(localStorage.getItem('myia-3d-priority') || 'null') || { geometry: 'auto', texture: 'auto', rig: 'auto' }; } catch { return { geometry: 'auto', texture: 'auto', rig: 'auto' }; } });
+  const setPriorityGeo = (v: string) => setPriority((p: any) => { const n = { ...p, geometry: v }; try { localStorage.setItem('myia-3d-priority', JSON.stringify(n)); } catch { /* noop */ } return n; });
+  const setPriorityTex = (v: string) => setPriority((p: any) => { const n = { ...p, texture: v }; try { localStorage.setItem('myia-3d-priority', JSON.stringify(n)); } catch { /* noop */ } return n; });
+  const downloadBedrock = async () => { if (!currentModel?.taskId) return; try { saveBlob(await api.bedrock3d(currentModel.taskId), 'MYIA_personaje.mcaddon'); } catch (e: any) { setStudioMsg('Bedrock: ' + e.message); } };
   const [scriptCode, setScriptCode] = useState("# MY_IA · Script bpy (Blender 5.3) — placeholders: __MODEL_GLB__ __OUT_GLB__ __OUT_BLEND__\nimport bpy\n\nbpy.ops.object.select_all(action='SELECT')\nbpy.ops.object.delete()\nbpy.ops.import_scene.gltf(filepath=\"__MODEL_GLB__\")\nfor ob in bpy.data.objects:\n    if ob.type == 'MESH':\n        mod = ob.modifiers.new('Subdivision', 'SUBSURF')\n        mod.levels = 2\nbpy.ops.wm.save_as_mainfile(filepath=\"__OUT_BLEND__\")\nbpy.ops.export_scene.gltf(filepath=\"__OUT_GLB__\", export_format='GLB', export_apply=True)\nprint('MY_IA script OK')\n");
   const fxStyle = [
     fx.bloom ? 'saturate(1.35) brightness(1.08)' : '',
@@ -167,6 +171,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
               <button type="button" className="ghost" onClick={limpiarModelo} title="Quita el modelo del visor y vuelve al cubo inicial (no borra archivos ni claves)">🧹 LIMPIAR</button>
               <button type="button" className={exampleOn ? '' : 'ghost'} onClick={() => setExampleOn((v) => !v)} title="Mostrar en el visor el ejemplo de personaje realista: Airi (Cuerpo_Del_Chat_Airi/model_ligero.glb)">★ Ejemplo Airi</button>
               <button type="button" className="ghost" onClick={() => void syncScene()} title="Guardar registro del modelo y subir el GLB a Supabase (myia-files) si hay service key">☁ Supabase</button>
+          <button type="button" className="ghost" disabled={!currentModel} onClick={() => void downloadBedrock()} title="Paquete Minecraft Bedrock (.mcaddon) con entidad/textura desde los colores de este personaje (geometría Bedrock simplificada)">⛏ Bedrock</button>
               <button type="button" className="download-btn" onClick={() => void downloadViewerZip()}>⬇ Descargar .ZIP</button>
             </div>
             {studioMsg ? <p className="hint" style={{ marginTop: 8 }}>{studioMsg}</p> : null}
@@ -179,6 +184,22 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
             {refName ? <p className="hint">Referencia: {refName} — descríbela en el chat («convierte esta imagen en un gato 3D») y la usaré como referencia visual.</p> : null}
           </div>
           <aside className="studio-rail">
+            <div className="outliner" aria-label="Coordinador de modelos: prioridad de ejecución">
+              <div className="rail-title">Coordinador · Prioridad</div>
+              <label>Reconstrucción 3D</label>
+              <select value={priority.geometry} onChange={(e) => setPriorityGeo(e.target.value)} aria-label="Modelo prioritario de reconstrucción 3D">
+                <option value="auto">Automático (recomendado)</option>
+                <option value="hunyuan3d">Hunyuan3D-2.1 (remoto)</option>
+                <option value="trellis">TRELLIS.2 (remoto, con imagen)</option>
+                <option value="blender">Blender local</option>
+              </select>
+              <label>Texturas / materiales</label>
+              <select value={priority.texture} onChange={(e) => setPriorityTex(e.target.value)} aria-label="Prioridad de texturas y materiales">
+                <option value="auto">Automático</option>
+                <option value="blender">Blender local</option>
+              </select>
+              <p className="hint">Se respeta al generar por chat en esta sesión; el coordinador registra el plan en la cola 📋.</p>
+            </div>
             <div className="outliner" aria-label="Outliner de la escena">
               <div className="rail-title">Outliner · Escena</div>
               <ul>

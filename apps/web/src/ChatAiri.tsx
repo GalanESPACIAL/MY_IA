@@ -69,6 +69,7 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
         extra = {};
         try { const rr = JSON.parse(localStorage.getItem('myia-ref3d') || 'null'); if (rr?.path && !imgs.length) extra.imagePath = rr.path; } catch { /* noop */ }
         try { const bt = localStorage.getItem('myia-base3d'); if (bt) extra.baseTaskId = bt; } catch { /* noop */ }
+        try { const pr = JSON.parse(localStorage.getItem('myia-3d-priority') || 'null'); if (pr) extra.priority = pr; } catch { /* noop */ }
         if (imgs.length) {
           const up = await api.upload(imgs.map((p) => p.file), 'build3d');
           const paths = (up.files || []).map((f: any) => f.stored).filter(Boolean);

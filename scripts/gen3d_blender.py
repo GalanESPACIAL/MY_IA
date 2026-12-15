@@ -143,10 +143,10 @@ def add_rig(parts):
         ('chest', 'spine', (0, 0, 1.34), (0, 0, 1.56)),
         ('neck', 'chest', (0, 0, 1.56), (0, 0, 1.68)),
         ('head', 'neck', (0, 0, 1.68), (0, 0, 1.92)),
-        ('upper_arm.L', 'chest', (-0.22, 0, 1.52), (-0.33, 0, 1.22)),
-        ('forearm.L', 'upper_arm.L', (-0.33, 0, 1.22), (-0.37, 0, 0.94)),
-        ('upper_arm.R', 'chest', (0.22, 0, 1.52), (0.33, 0, 1.22)),
-        ('forearm.R', 'upper_arm.R', (0.33, 0, 1.22), (0.37, 0, 0.94)),
+        ('upper_arm.L', 'chest', (-0.22, 0, 1.52), (-0.44, 0, 1.3)),
+        ('forearm.L', 'upper_arm.L', (-0.44, 0, 1.3), (-0.52, 0, 1.1)),
+        ('upper_arm.R', 'chest', (0.22, 0, 1.52), (0.44, 0, 1.3)),
+        ('forearm.R', 'upper_arm.R', (0.44, 0, 1.3), (0.52, 0, 1.1)),
         ('thigh.L', 'hips', (-0.11, 0, 0.92), (-0.13, 0, 0.5)),
         ('shin.L', 'thigh.L', (-0.13, 0, 0.5), (-0.14, 0, 0.09)),
         ('thigh.R', 'hips', (0.11, 0, 0.92), (0.13, 0, 0.5)),
@@ -207,9 +207,9 @@ def build_humanoid(robot=False, fantasy=False):
     P(sphere('EyeR', (0.055, -0.148, 1.85), (0.018, 0.014, 0.024), eye), 'head')
     P(cone('Nose', (0, -0.165, 1.79), 0.022, 0.004, 0.05, skin, rot=(math.radians(-100), 0, 0)), 'head')
     for s, sx in (('L', -1), ('R', 1)):
-        P(cyl_between(f'UpperArm{s}', (sx * 0.24, 0, 1.52), (sx * 0.33, 0, 1.22), 0.056, shirt), f'upper_arm.{s}')
-        P(cyl_between(f'Forearm{s}', (sx * 0.33, 0, 1.22), (sx * 0.37, 0, 0.94), 0.046, skin), f'forearm.{s}')
-        P(sphere(f'Hand{s}', (sx * 0.37, 0, 0.88), (0.05, 0.055, 0.085), skin), f'forearm.{s}')
+        P(cyl_between(f'UpperArm{s}', (sx * 0.24, 0, 1.52), (sx * 0.44, 0, 1.3), 0.056, shirt), f'upper_arm.{s}')
+        P(cyl_between(f'Forearm{s}', (sx * 0.44, 0, 1.3), (sx * 0.52, 0, 1.1), 0.046, skin), f'forearm.{s}')
+        P(sphere(f'Hand{s}', (sx * 0.54, 0, 1.04), (0.05, 0.055, 0.085), skin), f'forearm.{s}')
         P(cyl_between(f'Thigh{s}', (sx * 0.11, 0, 0.95), (sx * 0.13, 0, 0.5), 0.078, pants), f'thigh.{s}')
         P(cyl_between(f'Shin{s}', (sx * 0.13, 0, 0.5), (sx * 0.14, 0, 0.1), 0.06, pants), f'shin.{s}')
         P(box(f'Foot{s}', (sx * 0.14, -0.05, 0.04), (0.055, 0.11, 0.04), dark), f'shin.{s}')
@@ -284,6 +284,47 @@ def build_humanoid(robot=False, fantasy=False):
         P(cone('WaistTrim', (0, 0, 1.12), 0.225, 0.235, 0.07, pink), 'hips')
         P(cyl_between('Collar', (0, 0, 1.56), (0, 0, 1.68), 0.095, silver), 'neck')
         P(cone('CollarGem', (0, -0.1, 1.62), 0.032, 0.005, 0.05, pink, rot=(math.radians(-90), 0, 0)), 'neck')
+    if 'picapiedra' in low or 'flintstone' in low:
+        # Pedro Picapiedra: túnica naranja con manchas negras, corbata azul, pelo negro corto, nariz grande, pies descalzos
+        set_mat_color(shirt, (0.92, 0.45, 0.08), rough=0.9)
+        set_mat_color(pants, skin_c, rough=0.6)
+        set_mat_color(hairm, (0.05, 0.04, 0.04), rough=0.7)
+        black = mat('SpotBlack', (0.05, 0.05, 0.05), 0.8)
+        blue = mat('TieBlue', (0.08, 0.3, 0.85), 0.5)
+        for o in bpy.data.objects:
+            if o.type == 'MESH' and o.name == 'Pelvis' and o.data.materials:
+                o.data.materials[0] = shirt
+        for (x, z, s) in ((-0.1, 1.45, 0.045), (0.09, 1.32, 0.055), (-0.05, 1.18, 0.04), (0.12, 1.5, 0.035)):
+            P(sphere('TunicSpot', (x, -0.175, z), (s, s * 0.35, s * 0.8), black), 'chest')
+        P(sphere('TieKnot', (0, -0.155, 1.62), (0.045, 0.03, 0.04), blue), 'neck')
+        P(cone('Tie', (0, -0.17, 1.42), 0.012, 0.055, 0.34, blue), 'chest')
+        P(sphere('BigNose', (0, -0.185, 1.79), (0.045, 0.05, 0.04), skin), 'head')
+    if any(w in low for w in ('atlét', 'atlet', 'muscul', 'deportista', 'fitness', 'fisicocultur', 'bodybuilder', 'gimnasio')):
+        # Complexión atlética (ejemplo: hombre en forma, A-pose): hombros/brazos/piernas más gruesos y pectorales definidos
+        for o in bpy.data.objects:
+            if o.type != 'MESH':
+                continue
+            if o.name.startswith(('UpperArm', 'Forearm')):
+                o.scale = (o.scale.x * 1.35, o.scale.y * 1.35, o.scale.z)
+            elif o.name.startswith(('Thigh', 'Shin')):
+                o.scale = (o.scale.x * 1.3, o.scale.y * 1.3, o.scale.z)
+            elif o.name.startswith('Shoulder'):
+                o.scale = (o.scale.x * 1.3, o.scale.y * 1.3, o.scale.z * 1.3)
+            elif o.name == 'Torso':
+                o.scale = (o.scale.x * 1.12, o.scale.y, o.scale.z)
+        for sx in (-1, 1):
+            P(sphere('Pec', (sx * 0.1, -0.13, 1.42), (0.1, 0.07, 0.09), skin), 'chest')
+        if any(w in low for w in ('ropa interior', 'calzoncillos', 'underwear', 'boxer', 'bóxer', 'en ropa interior')):
+            set_mat_color(pants, skin_c, rough=0.6)
+            for o in bpy.data.objects:
+                if o.type == 'MESH' and o.name.startswith('UpperArm') and o.data.materials:
+                    o.data.materials[0] = skin
+            briefs = mat('Briefs', (0.92, 0.92, 0.94), 0.85)
+            for o in bpy.data.objects:
+                if o.type == 'MESH' and o.name == 'Pelvis' and o.data.materials:
+                    o.data.materials[0] = briefs
+                if o.type == 'MESH' and o.name == 'Torso' and o.data.materials:
+                    o.data.materials[0] = skin
     add_rig(parts)
 
 def build_cat():
@@ -525,7 +566,7 @@ else:
         build_creature()
     elif any(w in low for w in ('castillo', 'edificio', 'estructura', 'torre', 'casa', 'fortaleza')):
         build_structure()
-    elif any(w in low for w in ('humano', 'personaje', 'persona', 'hombre', 'mujer', 'chico', 'chica', 'robot', 'guerrero', 'mago', 'hada', 'elfo', 'héroe', 'heroe')):
+    elif any(w in low for w in ('humano', 'personaje', 'persona', 'hombre', 'mujer', 'chico', 'chica', 'robot', 'guerrero', 'mago', 'hada', 'elfo', 'héroe', 'heroe', 'picapiedra', 'flintstone', 'pedro')):
         build_humanoid(robot=('robot' in low), fantasy=any(w in low for w in ('mago', 'hada', 'elfo', 'guerrero', 'fantasía', 'fantasia')))
     else:
         build_generic()
