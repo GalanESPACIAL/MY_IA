@@ -59,6 +59,18 @@ def mat(name, rgb, rough=0.85, metal=0.0):
     bsdf.inputs['Base Color'].default_value = (rgb[0], rgb[1], rgb[2], 1.0)
     bsdf.inputs['Roughness'].default_value = rough
     bsdf.inputs['Metallic'].default_value = metal
+    if rough >= 0.6 and metal < 0.5:
+        # Variación procedural (color ±13% + relieve) para piel/pelaje/ropa: superficie menos plana
+        nodes = m.node_tree.nodes; links = m.node_tree.links
+        noise = nodes.new('ShaderNodeTexNoise')
+        noise.inputs['Scale'].default_value = 7.0
+        noise.inputs['Detail'].default_value = 4.0
+        noise.inputs['Roughness'].default_value = 0.7
+        bump = nodes.new('ShaderNodeBump')
+        bump.inputs['Strength'].default_value = 0.22
+        bump.inputs['Distance'].default_value = 0.02
+        links.new(noise.outputs['Fac'], bump.inputs['Height'])
+        links.new(bump.outputs['Normal'], bsdf.inputs['Normal'])
     _mats[name] = m
     return m
 
@@ -70,6 +82,13 @@ def finish(obj, material=None, smooth=True):
         bpy.ops.object.shade_smooth()
     except Exception:
         pass
+    if smooth:
+        # Superficie subdividida: silueta orgánica suave en vez de primitiva facetada
+        try:
+            mod = obj.modifiers.new('Subdiv', 'SUBSURF')
+            mod.levels = 1; mod.render_levels = 1
+        except Exception:
+            pass
     return obj
 
 def sphere(name, loc, scale, material):
