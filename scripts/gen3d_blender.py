@@ -193,6 +193,70 @@ def build_humanoid(robot=False, fantasy=False):
     if fantasy and ('elfo' in low or 'hada' in low):
         for sx in (-1, 1):
             P(cone('ElfEar', (sx * 0.17, 0, 1.9), 0.035, 0.005, 0.16, skin, rot=(0, 0, math.radians(sx * -65))), 'head')
+    if 'chun' in low:
+        # Traje Chun-Li (referencia): moños dobles con cintas blancas, vestido azul brillante, cinturón negro/dorado, perlas
+        gold = mat('Gold', (0.9, 0.65, 0.15), 0.35, 1.0)
+        white = mat('RibbonWhite', (0.95, 0.96, 1.0), 0.6)
+        pearl = mat('Pearl', (0.98, 0.98, 0.95), 0.25)
+        belt = mat('BeltBlack', (0.04, 0.04, 0.05), 0.5)
+        set_mat_color(shirt, (0.05, 0.3, 0.9), rough=0.25)
+        set_mat_color(pants, (0.05, 0.3, 0.85), rough=0.3)
+        set_mat_color(eye, (0.35, 0.18, 0.08), rough=0.25)
+        for o in bpy.data.objects:
+            if o.type != 'MESH':
+                continue
+            if o.name.startswith('Shin') and o.data.materials:
+                o.data.materials[0] = skin
+            if o.name.startswith('UpperArm') and o.data.materials:
+                o.data.materials[0] = skin
+            if o.name.startswith('Eye'):
+                o.scale = (o.scale.x * 1.5, o.scale.y * 1.5, o.scale.z * 1.5)
+            if o.name == 'Pelvis':
+                o.scale = (0.24, 0.17, 0.16)
+        for sx in (-1, 1):
+            P(sphere('HairBun', (sx * 0.17, 0.01, 2.03), (0.105, 0.105, 0.105), hairm), 'head')
+            bpy.ops.mesh.primitive_torus_add(major_radius=0.082, minor_radius=0.013, major_segments=20, minor_segments=8, location=(sx * 0.17, 0.01, 2.03))
+            ring = finish(bpy.context.active_object, gold); ring.name = 'BunRing'; ring.rotation_euler = (math.radians(70), 0, 0)
+            P(ring, 'head')
+            P(box('HairRibbon', (sx * 0.195, 0.02, 1.74), (0.05, 0.016, 0.3), white), 'head')
+            P(sphere('HairBow', (sx * 0.185, 0.02, 1.99), (0.065, 0.04, 0.05), white), 'head')
+            P(sphere('Earring', (sx * 0.16, -0.02, 1.71), (0.022, 0.022, 0.022), pearl), 'head')
+        P(cone('Belt', (0, 0, 1.09), 0.235, 0.225, 0.17, belt), 'hips')
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.235, minor_radius=0.018, major_segments=32, minor_segments=8, location=(0, 0, 1.175))
+        trim = finish(bpy.context.active_object, gold); trim.name = 'BeltTrim'
+        P(trim, 'hips')
+        P(box('BeltClasp', (0, -0.225, 1.09), (0.07, 0.02, 0.05), gold), 'hips')
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.09, minor_radius=0.015, major_segments=24, minor_segments=8, location=(0, 0, 1.6))
+        collar = finish(bpy.context.active_object, gold); collar.name = 'CollarGold'
+        P(collar, 'chest')
+    if 'd.va' in low or 'dva' in low:
+        # Traje D.Va (referencia): pelo largo con flequillo, headset rosa con micrófono,
+        # marcas rosas en las mejillas y armadura azul/blanco/rosa.
+        pink = mat('DvaPink', (0.98, 0.15, 0.55), 0.35)
+        white = mat('ArmorWhite', (0.94, 0.96, 0.98), 0.35)
+        darkm = mat('HeadsetDark', (0.09, 0.1, 0.13), 0.4, 0.6)
+        silver = mat('CollarSilver', (0.72, 0.76, 0.82), 0.3, 1.0)
+        set_mat_color(shirt, (0.05, 0.25, 0.85), rough=0.3)
+        set_mat_color(eye, (0.35, 0.18, 0.08), rough=0.25)
+        P(box('HairBack', (0, 0.1, 1.66), (0.165, 0.055, 0.3), hairm), 'head')
+        P(box('HairFringe', (0, -0.135, 1.98), (0.135, 0.03, 0.065), hairm), 'head')
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.185, minor_radius=0.024, major_segments=28, minor_segments=8, location=(0, 0, 1.84))
+        band = finish(bpy.context.active_object, darkm); band.name = 'HeadsetBand'; band.rotation_euler = (math.pi / 2, 0, 0)
+        P(band, 'head')
+        for sx in (-1, 1):
+            P(sphere('EarCup', (sx * 0.19, 0, 1.84), (0.05, 0.075, 0.095), darkm), 'head')
+            P(cone('HeadsetFin', (sx * 0.2, 0, 2.03), 0.038, 0.004, 0.19, pink, rot=(0, 0, math.radians(sx * -18))), 'head')
+            P(sphere('CupLight', (sx * 0.205, -0.055, 1.82), (0.018, 0.018, 0.03), mat('CupGreen', (0.1, 0.95, 0.45), 0.3)), 'head')
+            for i, (dx, dz) in enumerate(((0.085, 0.0), (0.105, -0.035), (0.09, -0.07))):
+                P(box('CheekMark', (sx * dx, -0.152, 1.79 + dz), (0.03, 0.007, 0.011), pink, rot=(0, 0, math.radians(sx * (18 - i * 14)))), 'head')
+        P(cyl_between('MicArm', (0.2, -0.04, 1.76), (0.125, -0.165, 1.69), 0.011, darkm), 'head')
+        P(sphere('MicTip', (0.12, -0.18, 1.68), (0.032, 0.028, 0.038), pink), 'head')
+        P(sphere('ArmorChest', (0, -0.1, 1.38), (0.2, 0.11, 0.25), white), 'chest')
+        for sx in (-1, 1):
+            P(sphere('ShoulderPad', (sx * 0.24, 0, 1.56), (0.11, 0.11, 0.1), white), 'chest')
+        P(cone('WaistTrim', (0, 0, 1.12), 0.225, 0.235, 0.07, pink), 'hips')
+        P(cyl_between('Collar', (0, 0, 1.56), (0, 0, 1.68), 0.095, silver), 'neck')
+        P(cone('CollarGem', (0, -0.1, 1.62), 0.032, 0.005, 0.05, pink, rot=(math.radians(-90), 0, 0)), 'neck')
     add_rig(parts)
 
 def build_cat():

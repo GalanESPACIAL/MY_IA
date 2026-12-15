@@ -158,7 +158,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         const box = new THREE.Box3().setFromObject(model);
         const size = box.getSize(new THREE.Vector3());
         const center = box.getCenter(new THREE.Vector3());
-        const scale = (model3d ? 1.9 : 2.35) / Math.max(size.y || 1, 0.001); // encuadre automático al tamaño del modelo
+        const scale = (model3d ? 2.15 : 2.35) / Math.max(size.y || 1, 0.001); // encuadre automático al tamaño del modelo
         model.scale.setScalar(scale);
         model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
         if (cube && !model3d) { model.scale.setScalar(1.0); model.position.set(0, 0.48, 0); model.rotation.y = -0.55; }
