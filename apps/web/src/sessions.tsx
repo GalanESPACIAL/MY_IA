@@ -17,65 +17,20 @@ function FullBtn({ title }: { title: string }) {
   return <button type="button" className="fullbtn" onClick={toggle} title={full ? 'Salir de pantalla completa' : title} aria-label={title}>{full ? '⤡' : '⛶'}</button>;
 }
 
-/* ---------------- SESIÓN 1 · Cuerpo 3D + Construcción ---------------- */
+
 export function SessionBuild({ onTask }: { onTask: () => void }) {
-  const [name, setName] = useState('Mi videojuego');
-  const [kind, setKind] = useState('game');
-  const [engine, setEngine] = useState('unity');
-  const [genre, setGenre] = useState('aventura');
-  const [players, setPlayers] = useState(1);
-  const [controls, setControls] = useState<string[]>(['teclado+raton']);
-  const [projects, setProjects] = useState<any[]>([]);
-  const [mc, setMc] = useState({ name: 'Aventuras MY_IA', creatureName: 'Guardián Sombrío', identifier: 'guardian_sombrio', health: 40, damage: 5, color: '#4080ff', hostile: true });
-  const [prompt3d, setPrompt3d] = useState('');
-  const [imageUrl3d, setImageUrl3d] = useState('');
   const [backdrop, setBackdrop] = useState('');
   const [backdropFile, setBackdropFile] = useState<File | null>(null);
-  const [last3d, setLast3d] = useState<any>(null);
-  const [worldFile, setWorldFile] = useState<File | null>(null);
-  const [worldName, setWorldName] = useState('Mi mundo');
-  const [msg, setMsg] = useState('');
-  const [err, setErr] = useState('');
   const viewerPanelRef = useRef<HTMLDivElement>(null);
   const [viewerFull, setViewerFull] = useState(false); // ⛶: visor a pantalla completa (todo el monitor)
   useEffect(() => { const onFs = () => setViewerFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', onFs); return () => document.removeEventListener('fullscreenchange', onFs); }, []);
   const toggleViewerFull = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await viewerPanelRef.current?.requestFullscreen(); } catch { /* noop */ } };
 
-  const refresh = async () => { try { setProjects(await api.projects()); } catch (e: any) { setErr(e.message); } };
-  useEffect(() => { void refresh(); }, []);
-  const toggleControl = (c: string) => setControls((s) => s.includes(c) ? s.filter((x) => x !== c) : [...s, c]);
-
-  const create = async () => {
-    setErr(''); setMsg('');
-    try { const p = await api.createProject({ name, kind, engine, genre, controls, players, sessionKind: 'build' }); setMsg(`Proyecto creado: ${p.name} en tu carpeta Proyectos\\${p.folder}`); await refresh(); onTask(); }
-    catch (e: any) { setErr(e.message); }
-  };
-  const skeleton = async (eng: string) => {
-    setErr('');
-    try { const b = await api.skeleton({ projectName: name, engine: eng, genre, controls, players }); saveBlob(b, `${name.replace(/[^a-z0-9]+/gi, '_')}-${eng}.zip`); setMsg('Esqueleto descargado (ZIP real).'); onTask(); }
-    catch (e: any) { setErr(e.message); }
-  };
-  const minecraft = async () => {
-    setErr('');
-    try { const b = await api.minecraft(mc); saveBlob(b, `${mc.identifier}.mcaddon`); setMsg('Complemento .mcaddon descargado. Ábrelo con Minecraft Bedrock instalado para importarlo.'); onTask(); }
-    catch (e: any) { setErr(e.message); }
-  };
-  const gen3d = async () => {
-    setErr(''); setMsg('');
-    try {
-      const r: any = await api.threeDGenerate({ prompt: prompt3d, imageUrl: imageUrl3d });
-      if (r.url) { setLast3d({ url: r.url, prompt: prompt3d, provider: r.provider }); setMsg(`GLB generado (${r.provider || 'proveedor'}). Descárgalo con el botón del visor.`); }
-      else setMsg(r.error || 'Tarea 3D encolada.');
-      if (r.error) await speak('Mi señor, falta configurar el proveedor 3D o la imagen de partida');
-      onTask();
-    } catch (e: any) { setErr(e.message); }
-  };
   const downloadViewerZip = async () => {
     const zip = new JSZip();
-    zip.file('README_VISOR.txt', `MY_IA · Visor Cuerpo 3D\nPrompt 3D: ${prompt3d || '(sin prompt)'}\nImagen de partida: ${imageUrl3d || '(ninguna)'}\nGLB generado: ${last3d?.url || 'todavía no'}\nProveedor: ${last3d?.provider || '—'}\n\nTRELLIS.2 genera el GLB desde una imagen (URL pública). Sin proveedor configurado en .env no se genera ningún modelo.`);
-    try { if (last3d?.url) zip.file('modelo.glb', await (await fetch(last3d.url)).blob()); } catch { zip.file('GLB_NO_DISPONIBLE.txt', `No se pudo descargar el GLB desde ${last3d?.url}`); }
+    zip.file('README_VISOR.txt', 'MY_IA · Visor Cuerpo 3D\n\nEscena 3D del visor con rejilla y ejes. La imagen importada se incluye en este ZIP si la has elegido.');
     try { zip.file('airi-poster.jpg', await (await fetch('airi/poster.jpg')).blob()); } catch { /* noop */ }
-    if (backdropFile) zip.file(`importada-${backdropFile.name}`, backdropFile);
+    if (backdropFile) zip.file('importada-' + backdropFile.name, backdropFile);
     saveBlob(await zip.generateAsync({ type: 'blob' }), 'MY_IA_cuerpo3d.zip');
   };
 
@@ -86,7 +41,6 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
           <h2>⬡ Visor Cuerpo 3D</h2>
           <button type="button" className="fullbtn" onClick={() => void toggleViewerFull()} title={viewerFull ? 'Salir de pantalla completa' : 'Ver el Visor Cuerpo 3D en toda la pantalla'} aria-label="Ver el Visor Cuerpo 3D en toda la pantalla">{viewerFull ? '⤡' : '⛶'}</button>
         </div>
-        {err ? <div className="err">{err}</div> : null}{msg ? <div className="notice">{msg}</div> : null}
         <div className="viewer-tall"><AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} initial3d cube /></div>
         <div className="viewer-actions">
           <label className="import-btn">Importar Imagen
@@ -95,79 +49,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
         </div>
       </div>
 
-      <details className="tools-fold">
-        <summary>Herramientas de construcción</summary>
-      <div className="panel" style={{ marginTop: 14 }}>
-        <h3>Generar recurso 3D (TRELLIS.2 · imagen→GLB)</h3>
-        <div className="row"><input value={prompt3d} onChange={(e) => setPrompt3d(e.target.value)} placeholder="Prompt (para proveedores texto→3D / notas): dragón mascota, espada de cristal…" /><button type="button" onClick={() => void gen3d()}>Generar 3D</button></div>
-        <label>URL pública de la imagen de partida (TRELLIS.2)</label>
-        <input value={imageUrl3d} onChange={(e) => setImageUrl3d(e.target.value)} placeholder="https://… (p. ej. la URL de una imagen generada con FLUX en la Sesión 2)" />
-        <p className="hint">Proveedor automático según .env (`FAL_KEY` → fal.ai TRELLIS.2 $0.30/1024, `RUNWARE_API_KEY` más barato, o tu `THREE_D_API_URL`). Sin clave/imagen: «needs-provider», sin simular modelos. El GLB resultante no viene rigged: geometría+materiales sí, esqueleto/animaciones requieren rig posterior en Blender.</p>
-      </div>
 
-      <div className="panel" style={{ marginTop: 14 }}>
-        <h2>🛠️ Construcción y Programación</h2>
-        <p>Videojuegos (2D/3D/RPG/supervivencia/mundo abierto…), aplicaciones Windows/portables/APK, complementos Bedrock. Unity 6 y Blender se usan si están detectados (Inyectar Código).</p>
-        <div className="grid2">
-          <div>
-            <label>Nombre del proyecto / juego</label><input value={name} onChange={(e) => setName(e.target.value)} />
-            <label>Tipo</label><select value={kind} onChange={(e) => setKind(e.target.value)}><option value="game">Videojuego</option><option value="app-windows">Aplicación Windows</option><option value="app-portable">Aplicación portable</option><option value="app-android">APK Android (plantilla de proyecto)</option><option value="utilidad">Herramienta / utilidad</option></select>
-            <label>Motor / destino</label><select value={engine} onChange={(e) => setEngine(e.target.value)}><option value="unity">Unity 6 (6000.6.12f1)</option><option value="web">Web (HTML5 jugable)</option><option value="android">Android APK (plantilla Gradle)</option></select>
-            <label>Género</label><select value={genre} onChange={(e) => setGenre(e.target.value)}>{['aventura', 'rpg', 'estrategia', 'supervivencia', 'terror', 'fantasia', '2d', '3d', 'mundo-abierto', 'mascotas', 'criaturas', 'multijugador'].map((g) => <option key={g} value={g}>{g}</option>)}</select>
-          </div>
-          <div>
-            <label>Controles</label>
-            <div className="chips">{['teclado', 'raton', 'teclado+raton', 'mando', 'tactil', 'personalizado'].map((c) => <button type="button" key={c} className={`chip ${controls.includes(c) ? 'on' : ''}`} onClick={() => toggleControl(c)}>{c}</button>)}</div>
-            <label>Jugadores</label>
-            <div className="chips">{[1, 2, 4].map((n) => <button type="button" key={n} className={`chip ${players === n ? 'on' : ''}`} onClick={() => setPlayers(n)}>{n === 1 ? '1 jugador' : n === 2 ? '2 jugadores' : '4 jugadores (si el diseño lo permite)'}</button>)}</div>
-            <div className="notice">Multijugador en red requiere la infraestructura/servidor del juego; el esqueleto local es 1–4 en el mismo equipo. La compatibilidad 32/64 bits se verifica según el motor al exportar (Unity → Windows x64).</div>
-          </div>
-        </div>
-        <div className="row" style={{ marginTop: 8 }}>
-          <button type="button" onClick={() => void create()}>Crear proyecto</button>
-          <button type="button" className="ghost" onClick={() => void skeleton('unity')}>⬇ Esqueleto Unity (.zip)</button>
-          <button type="button" className="ghost" onClick={() => void skeleton('web')}>⬇ Juego web jugable (.zip)</button>
-          <button type="button" className="ghost" onClick={() => void skeleton('android')}>⬇ Proyecto Android APK (.zip)</button>
-        </div>
-      </div>
-
-      <div className="panel" style={{ marginTop: 14 }}>
-        <h2>⛏️ Complemento Minecraft Bedrock (.mcaddon real)</h2>
-        <div className="grid2">
-          <div>
-            <label>Nombre del addon</label><input value={mc.name} onChange={(e) => setMc({ ...mc, name: e.target.value })} />
-            <label>Nombre de la criatura</label><input value={mc.creatureName} onChange={(e) => setMc({ ...mc, creatureName: e.target.value })} />
-            <label>Identificador (a_z, 0-9, _)</label><input value={mc.identifier} onChange={(e) => setMc({ ...mc, identifier: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') })} />
-          </div>
-          <div>
-            <label>Salud (HP)</label><input type="number" min={1} max={500} value={mc.health} onChange={(e) => setMc({ ...mc, health: Number(e.target.value) })} />
-            <label>Daño de ataque</label><input type="number" min={0} max={100} value={mc.damage} onChange={(e) => setMc({ ...mc, damage: Number(e.target.value) })} />
-            <label>Color de textura (hex)</label><input value={mc.color} onChange={(e) => setMc({ ...mc, color: e.target.value })} />
-            <label>Comportamiento</label><select value={mc.hostile ? 'hostil' : 'pacifica'} onChange={(e) => setMc({ ...mc, hostile: e.target.value === 'hostil' })}><option value="hostil">Hostil (ataca)</option><option value="pacifica">Pacífica (deambula)</option></select>
-          </div>
-        </div>
-        <button type="button" style={{ marginTop: 10 }} onClick={() => void minecraft()}>⬇ Generar y descargar .mcaddon</button>{' '}
-        <button type="button" className="ghost" onClick={async () => { setErr(''); try { const b = await api.minecraft({ ...mc, format: 'mcpack' }); saveBlob(b, `${mc.identifier}_rp.mcpack`); setMsg('Resource pack .mcpack descargado (solo RP). El .mcaddon incluye BP+RP.'); onTask(); } catch (e: any) { setErr(e.message); } }}>⬇ Solo .mcpack (RP)</button>
-        <p className="hint">Incluye BP+RP con manifiestos validados, entidad, huevo de aparición, receta, textura PNG generada y README. No se modifica ningún mundo: para trabajar sobre un mundo tuyo, haz primero una copia.</p>
-      </div>
-
-      <div className="panel" style={{ marginTop: 14 }}>
-        <h2>📁 Mis proyectos</h2>
-        <div className="row" style={{ marginBottom: 12 }}>
-          <input value={worldName} onChange={(e) => setWorldName(e.target.value)} placeholder="Nombre de la copia del mundo" style={{ flex: '0 0 200px' }} />
-          <input type="file" accept=".zip,.mcworld" onChange={(e) => setWorldFile(e.target.files?.[0] || null)} aria-label="Archivo de mundo Minecraft" />
-          <button type="button" className="ghost" disabled={!worldFile} onClick={async () => { if (!worldFile) return; setErr(''); try { const r: any = await api.importWorld(worldFile, worldName); setMsg(`Mundo importado sobre copia: Proyectos\\${r.folder} (${r.files} archivos). Tu mundo original no se ha tocado.`); onTask(); } catch (e: any) { setErr(e.message); } }}>Importar mundo (sobre copia)</button>
-        </div>
-        {projects.length === 0 ? <p>Aún no hay proyectos. Crea el primero arriba.</p> : (
-          <div className="cards">{projects.map((p) => (
-            <div className="card" key={p.id}><b>{p.name}</b><div className="meta">{p.engine} · {p.genre} · {p.players} jugador(es)<br />{p.folder ? `Proyectos\\${p.folder}` : ''}<br />{new Date(p.createdAt).toLocaleString('es-ES')}</div>
-              <div className="row" style={{ marginTop: 8 }}>{p.kind === 'minecraft-world' && p.folder ? <button type="button" className="mini" onClick={async () => { try { const b = await api.zipFolder(p.folder); saveBlob(b, `${p.folder}.zip`); } catch (e: any) { setErr(e.message); } }}>⬇ Descargar copia (.zip)</button> : null}<button type="button" className="mini" onClick={async () => { await api.duplicateProject(p.id); await refresh(); }}>Duplicar</button>
-                <button type="button" className="mini danger" onClick={async () => { if (confirm(`¿Mover «${p.name}» a la papelera? No se borra definitivamente.`)) { await api.deleteProject(p.id); await refresh(); } }}>Eliminar*</button></div>
-            </div>))}</div>
-        )}
-        <p className="hint">*Eliminar mueve la carpeta a `Proyectos\_papelera\` (recuperable), nunca borrado permanente desde la app.</p>
-      </div>
-      </details>
     </div>
   );
 }

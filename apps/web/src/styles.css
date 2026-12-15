@@ -128,9 +128,6 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { bord
 .import-btn .hidden-file { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .download-btn { background: transparent; border: 1px solid #00d5e8; color: #00d5e8; box-shadow: none; padding: 9px 16px; border-radius: 10px; font-weight: 700; flex: 0 0 auto; }
 .download-btn:hover { background: rgba(0,213,232,.12); }
-.tools-fold { margin-top: 14px; }
-.tools-fold > summary { cursor: pointer; color: var(--muted); font-size: 12.5px; padding: 4px 2px; }
-.tools-fold > summary:hover { color: var(--cyan); }
 .viewer-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .viewer-head h2 { margin-bottom: 10px; }
 .fullbtn { flex: 0 0 auto; width: 36px; height: 36px; display: grid; place-items: center; font-size: 17px; line-height: 1; padding: 0; background: rgba(0,213,232,.08); border: 1px solid #00d5e8; color: #00d5e8; border-radius: 10px; box-shadow: none; }
