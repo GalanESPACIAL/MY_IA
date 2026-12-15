@@ -232,6 +232,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
           <button type="button" className={`vtool ${autoRotate ? 'on' : ''}`} onClick={() => setAutoRotate((v) => !v)} title="Rotar automáticamente" aria-label="Rotar"><span className="vtool-ico">⟳</span><span>Rotar</span></button>
           <button type="button" className={`vtool ${moveMode ? 'on' : ''}`} onClick={() => setMoveMode((v) => !v)} title="Arrastra sobre el visor para mover" aria-label="Mover"><span className="vtool-ico">✥</span><span>Mover</span></button>
           <button type="button" className="vtool" onClick={() => apiRef.current.zoomBy?.(0.85)} title="Acercar (Restablecer vuelve a la vista inicial)" aria-label="Zoom"><span className="vtool-ico">⊕</span><span>Zoom</span></button>
+          <button type="button" className="vtool" onClick={() => apiRef.current.zoomBy?.(1.18)} title="Alejar (encoger la vista)" aria-label="Encoger"><span className="vtool-ico">⊖</span><span>Encoger</span></button>
           <button type="button" className="vtool" onClick={() => apiRef.current.resetView?.()} title="Restablecer vista" aria-label="Restablecer"><span className="vtool-ico">↺</span><span>Restablecer</span></button>
         </div>
       ) : null}
