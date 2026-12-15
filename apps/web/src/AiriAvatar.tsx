@@ -17,6 +17,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
   const [error, setError] = useState('');
   const [autoRotate, setAutoRotate] = useState(false);
   const [moveMode, setMoveMode] = useState(false);
+  const [showBones, setShowBones] = useState(false); // inspección del esqueleto (BoneHelper) en el visor
   stateRef.current = { ...stateRef.current, speaking, listening, mood };
 
   useEffect(() => {
@@ -35,6 +36,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
 
   useEffect(() => { apiRef.current.autoRotate = autoRotate; }, [autoRotate]);
   useEffect(() => { apiRef.current.moveMode = moveMode; }, [moveMode]);
+  useEffect(() => { if (apiRef.current.boneLines) apiRef.current.boneLines.lines.visible = showBones; }, [showBones, loaded]);
   useEffect(() => { apiRef.current.backdropImage = backdropImage; if (backdropImage && apiRef.current.setBackdrop) apiRef.current.setBackdrop(backdropImage); }, [backdropImage]);
 
   useEffect(() => {
@@ -163,6 +165,20 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
         if (cube && !model3d) { model.scale.setScalar(1.0); model.position.set(0, 0.48, 0); model.rotation.y = -0.55; }
         const group = new THREE.Group(); group.add(model); scene.add(group);
+        try {
+          const bones: any[] = [];
+          model.traverse((o: any) => { if (o.isBone) bones.push(o); });
+          if (bones.length) {
+            const pairs: any[] = [];
+            bones.forEach((b: any) => { const kids = (b.children || []).filter((c: any) => c.isBone); if (kids.length) kids.forEach((k: any) => pairs.push([b, k])); else pairs.push([b, null]); });
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pairs.length * 6), 3));
+            const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x37f07d, transparent: true, opacity: 0.95, depthTest: false }));
+            lines.renderOrder = 20; lines.visible = false; lines.frustumCulled = false;
+            scene.add(lines);
+            apiRef.current.boneLines = { lines, pairs };
+          }
+        } catch { /* sin huesos que inspeccionar */ }
         const baseY = 0;
         apiRef.current.zoomBy = (f: number) => { camera.position.z = Math.min(9, Math.max(2.2, camera.position.z * f)); };
         apiRef.current.resetView = () => { camera.position.copy(CAM0); group.position.set(0, baseY, 0); apiRef.current.moveOffset = { x: 0, y: 0 }; };
@@ -211,6 +227,17 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
           group.rotation.x = s.mouseY * 0.12 + (s.speaking ? Math.sin(t * 7) * 0.02 : 0);
           group.rotation.z = s.listening ? 0.06 : Math.sin(t * 1.1) * 0.015;
           camera.lookAt(0, cube ? 0.55 : 1.08, 0);
+          const bl = apiRef.current.boneLines;
+          if (bl?.lines?.visible) {
+            const arr = bl.lines.geometry.attributes.position;
+            bl.pairs.forEach((pr: any, idx: number) => {
+              const wp = new THREE.Vector3(); pr[0].getWorldPosition(wp);
+              arr.setXYZ(idx * 2, wp.x, wp.y, wp.z);
+              if (pr[1]) { const w2 = new THREE.Vector3(); pr[1].getWorldPosition(w2); arr.setXYZ(idx * 2 + 1, w2.x, w2.y, w2.z); }
+              else arr.setXYZ(idx * 2 + 1, wp.x, wp.y + 0.09, wp.z);
+            });
+            arr.needsUpdate = true;
+          }
           renderer.render(scene, camera);
           renderedOnce = true;
         };
@@ -237,6 +264,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
           <button type="button" className="vtool" onClick={() => apiRef.current.zoomBy?.(0.85)} title="Acercar (Restablecer vuelve a la vista inicial)" aria-label="Zoom"><span className="vtool-ico">⊕</span><span>Zoom</span></button>
           <button type="button" className="vtool" onClick={() => apiRef.current.zoomBy?.(1.18)} title="Alejar (encoger la vista)" aria-label="Encoger"><span className="vtool-ico">⊖</span><span>Encoger</span></button>
           <button type="button" className="vtool" onClick={() => apiRef.current.resetView?.()} title="Restablecer vista" aria-label="Restablecer"><span className="vtool-ico">↺</span><span>Restablecer</span></button>
+          <button type="button" className={`vtool ${showBones ? 'on' : ''}`} onClick={() => setShowBones((v) => !v)} title="Mostrar u ocultar el esqueleto del modelo" aria-label="Mostrar esqueleto"><span className="vtool-ico">🦴</span><span>Huesos</span></button>
         </div>
       ) : null}
       {cube && !compact ? null : (

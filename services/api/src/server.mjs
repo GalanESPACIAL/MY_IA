@@ -407,8 +407,11 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
   else if ((createIntent && subject) || has('3d', 'tridimensional') || (imagePathRel && createIntent)) mode = 'generate';
   if (!mode) return null;
   const isFusion = imagePathsIn.length > 1;
-  addTask({ type: 'coordinate', sessionKind: 'build', prompt: text, status: 'completed', agent: 'airi-coordinadora', result: isFusion ? `Plan de fusión: análisis de ${imagePathsIn.length} referencias → rasgos (rostro/pelo/ropa) → geometría (TRELLIS.2 si hay clave; si no Blender) → materiales/rig → exportación GLB/BLEND/OBJ/FBX` : 'Plan: interpretación en el chat → geometría (TRELLIS.2 si hay clave; si no Blender) → materiales/rig → exportación GLB/BLEND/OBJ/FBX' });
+  const planTask = addTask({ type: 'coordinate', sessionKind: 'build', prompt: text, status: 'running', agent: 'airi-coordinadora', result: isFusion ? `Plan de fusión: análisis de ${imagePathsIn.length} referencias → rasgos (rostro/pelo/ropa) → geometría (TRELLIS.2 si hay clave; si no Blender) → materiales/rig → exportación GLB/BLEND/OBJ/FBX` : 'Plan: interpretación en el chat → geometría (TRELLIS.2 si hay clave; si no Blender) → materiales/rig → exportación GLB/BLEND/OBJ/FBX' });
   const task = addTask({ type: 'generate-3d', sessionKind: 'build', prompt: text, status: 'running', params: { mode, imagePath: imagePathRel || '', imagePaths: imagePathsIn } });
+  const stepAnalysis = addTask({ type: 'coordinate-step', sessionKind: 'build', prompt: text, status: 'running', agent: 'analisis-referencias', result: 'Análisis de las referencias y de la instrucción', parentId: task.id });
+  const stepGeometry = addTask({ type: 'coordinate-step', sessionKind: 'build', prompt: text, status: 'queued', agent: 'geometria', result: 'Geometría 3D (TRELLIS.2 remoto si hay clave; si no Blender local)', parentId: task.id });
+  const stepRig = addTask({ type: 'coordinate-step', sessionKind: 'build', prompt: text, status: 'queued', agent: 'materiales-rig-export', result: 'Materiales, rig/animación si aplica y exportación GLB/BLEND/OBJ/FBX', parentId: task.id });
   const name = text.slice(0, 60);
   try {
     const genRel = `_generados3d/${task.id}`;
@@ -418,6 +421,8 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
     const imageAbs = imageAbsList[0] || '';
     const imageUsable = imageAbs;
     const imageJoined = imageAbsList.join(';');
+    patchTask(stepAnalysis.id, { status: 'completed', result: `Referencias utilizables: ${imageAbsList.length} · modo: ${mode}${isFusion ? ' · fusión por rasgos' : ''}` });
+    patchTask(stepGeometry.id, { status: 'running' });
     let engine = '';
     let providerName = 'blender-local';
     let usedProvider = null;
@@ -450,7 +455,8 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
     // 2) Motor local Blender (geometría real; procedural por palabras clave del prompt)
     if (!engine) {
       if (!findBlender()) throw new Error('TRELLIS.2 IA necesita FAL_KEY, RUNWARE_API_KEY o THREE_D_API_URL en .env (con imagen de referencia), y Blender no está instalado para el motor local');
-      await runBlenderOnce({ mode, genAbsDir, sourceAbs: mode === 'edit' ? latest.abs : '', imageAbs: imageJoined, prompt: text });
+      try { await runBlenderOnce({ mode, genAbsDir, sourceAbs: mode === 'edit' ? latest.abs : '', imageAbs: imageJoined, prompt: text }); }
+      catch (e1) { await runBlenderOnce({ mode, genAbsDir, sourceAbs: mode === 'edit' ? latest.abs : '', imageAbs: imageJoined, prompt: text }); } // un reintento de recuperación sin perder el plan
       engine = mode === 'edit' ? 'Blender local (edición del modelo actual)' : 'Blender local (geometría procedural)';
       providerName = 'blender-local';
     }
@@ -463,6 +469,9 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
       provider: providerName, providerLabel: engine, engine, name, mode,
       abs: `${genRel}/modelo.glb`,
     };
+    patchTask(stepGeometry.id, { status: 'completed', result: `Geometría generada con ${engine}` });
+    patchTask(stepRig.id, { status: 'completed', result: `Materiales/rig/exportación verificados (GLB ${hasFile('modelo.glb') ? 'sí' : 'no'}, BLEND ${hasFile('proyecto.blend') ? 'sí' : 'no'}, OBJ ${hasFile('modelo.obj') ? 'sí' : 'no'}, FBX ${hasFile('modelo.fbx') ? 'sí' : 'no'})` });
+    patchTask(planTask.id, { status: 'completed' });
     patchTask(task.id, { status: 'completed', provider: providerName, result });
     const done = patchTask(task.id, {});
     const reply = mode === 'edit'
@@ -470,6 +479,9 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
       : `Listo, mi señor: generé el modelo 3D «${name}» con ${engine} — geometría real (GLB/BLEND/OBJ/FBX), no una imagen. Ya está en el Visor: gírelo con Rotar/Mover/Zoom y pida cambios como «cambia el pelo a azul» para editar el mismo modelo.`;
     return { source: 'build3d', reply: reply + (mode === 'generate' && imageAbsList.length > 1 && !usedProvider ? ' Fusión local por paleta: piel de la 1ª referencia, pelo de la 2ª, ropa de la 3ª/última; con FLUX+TRELLIS configurados la fusión se haría con imagen generada + escultura IA.' : ''), task: done };
   } catch (e) {
+    patchTask(stepGeometry.id, { status: 'failed', error: String(e.message) });
+    patchTask(stepRig.id, { status: 'failed', error: 'No ejecutado: la geometría falló antes' });
+    patchTask(planTask.id, { status: 'failed', error: String(e.message) });
     patchTask(task.id, { status: 'failed', error: String(e.message) });
     return { source: 'build3d', reply: `Mi señor, no pude generar el 3D: ${e.message}. Ponga FAL_KEY en .env para TRELLIS.2 IA (con imagen de referencia) o instale Blender para el motor local.`, task: patchTask(task.id, {}) };
   }
