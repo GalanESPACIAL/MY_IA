@@ -23,7 +23,6 @@ export default function App() {
   const [chatOpen, setChatOpen] = useState(true); // botón ☰ (tres líneas): abre/esconde el chat; al esconderlo el visor se ensancha a todo el ancho
   const [tasks, setTasks] = useState<any[]>([]);
   const [models, setModels] = useState<any[]>([]);
-  const [gpuName, setGpuName] = useState('');
   const [welcomeDraft, setWelcomeDraft] = useState(settings.welcome);
   const [voiceDraft, setVoiceDraft] = useState(settings.voice);
   const [email, setEmail] = useState(''); const [pass, setPass] = useState(''); const [loginMsg, setLoginMsg] = useState('');
@@ -36,7 +35,6 @@ export default function App() {
       try { setHealth(await api.health()); } catch { setHealth({ ok: false }); }
       try { const c = await api.config(); setCfg(c); if (c.settings) { setSettings(c.settings); setWelcomeDraft(c.settings.welcome || WELCOME_DEFAULT); setVoiceDraft(c.settings.voice || 'ef_dora'); } } catch { /* offline */ }
       try { setModels(await api.models()); } catch { setModels([]); }
-      try { const t = await api.tools(); if (t?.gpu?.name) setGpuName(t.gpu.name); } catch { /* noop */ }
     })();
   }, []);
   useEffect(() => { if (showTasks || tick) void loadTasks().then(setTasks); }, [showTasks, tick]);
@@ -71,7 +69,6 @@ export default function App() {
           ))}
         </nav>
         <span className="spacer" />
-        <span className="header-status" title="GPU detectada en esta computadora · inferencia pesada en la nube, Kokoro en CPU local"><span style={{ color: 'var(--neon)' }}>●</span> GPU: {gpuName || 'detectando…'} | Modo Cloud + Kokoro CPU Local</span>
         <button type="button" className="ghost mini" title="Cola de tareas y agentes" onClick={() => setShowTasks((v) => !v)}>📋 {tasks.length}</button>
         <button type="button" className="mini" title="Ajustes" onClick={() => setShowSettings(true)}>⚙️</button>
       </header>
