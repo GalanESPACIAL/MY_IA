@@ -140,6 +140,20 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
         <button type="button" class="minibtn" data-edit="threeD">✎ Editar Clave API</button>
       </div>
     </section>
+    <section class="card on" data-model="hunyuan3d">
+      <span class="tag">🧊 Generación 3D IA (especializado)</span>
+      <h2>Hunyuan3D-2.1</h2>
+      <p>Generación de mallas 3D desde imagen o texto con pintado PBR de materiales.</p>
+      <div class="meta">Local: Hunyuan3D-2.1 · 13.28 GB · Tencent (licencia comunitaria) · DiT fp16 + Paint PBR verificados · Estado: Detectado en disco · sin entorno de inferencia (torch/diffusers + GPU) ni proveedor remoto todavía · Ejecución: Remota pendiente (GPU)</div>
+      <div class="meta" style="margin-top:-6px">Clave API: <b class="keystatus" data-keystatus="hunyuan3d">sin configurar</b></div>
+      <div class="cardfoot">
+        <button type="button" role="switch" aria-checked="true" aria-label="Activar o desactivar Hunyuan3D-2.1" class="switch on" data-toggle="hunyuan3d"><span class="knob"></span></button>
+        <span class="swlabel on">ACTIVADO</span>
+        <span style="flex:1"></span>
+        <button type="button" class="minibtn" data-copy="hunyuan3d">⧉ Copiar Clave API</button>
+        <button type="button" class="minibtn" data-edit="hunyuan3d">✎ Editar Clave API</button>
+      </div>
+    </section>
     <section class="card on" data-model="anime-illustrious">
       <span class="tag">🌸 Checkpoint Anime SDXL</span>
       <h2>Anime Desire Illustrious v3</h2>
@@ -200,7 +214,7 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
 </main>
 <footer class="footer">
   <span>🕐 <span id="footSync">Sincronizado con Setup PC: —</span></span>
-  <span>▦ Total Modelos Activos: <span id="footActivos">9 / 10</span></span>
+  <span>▦ Total Modelos Activos: <span id="footActivos">10 / 11</span></span>
   <span>🖥️ GPU de tu Setup PC (detectada al conectar) · Los modelos grandes se ejecutan fuera; Kokoro corre en CPU local</span>
   <span>🖥️ Carga GPU: — (la inferencia grande va fuera de esta PC)</span>
   <button type="button" id="btnRecargar">↻ Recargar Estado</button>
@@ -229,6 +243,7 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     { id:'video', name:'LTX-2.3 Video', enabled:true },
     { id:'tts', name:'Kokoro-82M', enabled:true },
     { id:'threeD', name:'TRELLIS.2-4B', enabled:true },
+    { id:'hunyuan3d', name:'Hunyuan3D-2.1', enabled:true },
     { id:'anime-illustrious', name:'Anime Desire Illustrious v3', enabled:true },
     { id:'tifa-lora', name:'Tifa Lockhart XL (LoRA Pony)', enabled:true },
     { id:'dva-lora', name:'D.Va SDXL (LoRA Overwatch)', enabled:true },
@@ -240,7 +255,7 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   // Relay (Supabase Realtime): rellena url + clave publishable al activarlo en el Setup PC. Nunca la clave secreta/service role aquí.
   var SUPABASE_URL = 'https://uepuuytavvbcxmbqvvxq.supabase.co';
   var SUPABASE_ANON = ''; // ← clave publishable (pública, protegida por RLS) de tu proyecto MY-IA, al conectarlo
-  var DB_ID = { gemma:'gemma-4-e4b-it', llm:'qwen3-coder-next-gguf', image:'flux-1-schnell', video:'ltx-2-3-video', tts:'kokoro-82m', threeD:'trellis-2-4b', 'anime-illustrious':'anime-desire-illustrious-v3', 'tifa-lora':'tifa-lockhart-xl-lora-pony', 'dva-lora':'dva-sdxl-lora-overwatch', 'chunli-lora':'chun-li-sdxl-lora' };
+  var DB_ID = { gemma:'gemma-4-e4b-it', llm:'qwen3-coder-next-gguf', image:'flux-1-schnell', video:'ltx-2-3-video', tts:'kokoro-82m', threeD:'trellis-2-4b', 'hunyuan3d':'hunyuan3d-2-1', 'anime-illustrious':'anime-desire-illustrious-v3', 'tifa-lora':'tifa-lockhart-xl-lora-pony', 'dva-lora':'dva-sdxl-lora-overwatch', 'chunli-lora':'chun-li-sdxl-lora' };
   var relay = { client:null, channel:null, url:SUPABASE_URL, anon:SUPABASE_ANON };
   var editingId = null;
 

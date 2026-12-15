@@ -204,6 +204,7 @@ export const MODEL_DEFS = [
   { id: 'image', name: 'FLUX.1-schnell', icon: '🎨', fn: 'Generación y edición de imágenes', folderMatch: 'FLUX', execution_mode: 'external_engine' },
   { id: 'video', name: 'LTX-2.3', icon: '🎬', fn: 'Generación de vídeo', folderMatch: 'LTX', execution_mode: 'external_engine' },
   { id: 'threeD', name: 'TRELLIS.2-4B', icon: '⬡', fn: 'Generación y procesamiento de recursos 3D', folderMatch: 'TRELLIS', execution_mode: 'external_engine' },
+  { id: 'hunyuan3d', name: 'Hunyuan3D-2.1', icon: '🧊', fn: 'Generación 3D imagen/texto→malla con pintado PBR (especializado)', folderMatch: 'Hunyuan3D-2.1', execution_mode: 'external_engine' },
   /* Carpetas presentes en Modelos_AI y verificadas en disco (safetensors parseados), sin motor SDXL local todavía */
   { id: 'anime-illustrious', name: 'Anime Desire Illustrious v3', icon: '🌸', fn: 'Checkpoint anime SDXL/Illustrious (imágenes)', folderMatch: 'anime-desire-illustrious', execution_mode: 'local_checkpoint' },
   { id: 'tifa-lora', name: 'Tifa Lockhart XL (LoRA Pony)', icon: '🥊', fn: 'LoRA de personaje SDXL/Pony para imágenes', folderMatch: 'tifa-lockhart-pony', execution_mode: 'lora_addon' },
@@ -211,7 +212,7 @@ export const MODEL_DEFS = [
   { id: 'chunli-lora', name: 'Chun-Li SDXL (LoRA)', icon: '👊', fn: 'LoRA de personaje SDXL para imágenes', folderMatch: 'chun-li-lora-for-sdxl', execution_mode: 'lora_addon' },
 ];
 function candidatesFor(id, includeDisabled = false) {
-  if (id === 'gemma' || ['anime-illustrious', 'tifa-lora', 'dva-lora', 'chunli-lora'].includes(id)) return []; // sin proveedor/motor asignado: honestamente pendiente (detectados en disco, verificados por cabecera safetensors)
+  if (id === 'gemma' || ['anime-illustrious', 'tifa-lora', 'dva-lora', 'chunli-lora', 'hunyuan3d'].includes(id)) return []; // sin proveedor/motor asignado: honestamente pendiente (detectados en disco, verificados)
   return id === 'llm' ? llmCandidates(includeDisabled) : id === 'image' ? imageCandidates(includeDisabled) : id === 'video' ? videoCandidates(includeDisabled) : threeDCandidates(includeDisabled);
 }
 export function modelStates() {
@@ -236,7 +237,9 @@ export async function testModel(id) {
   if (!def) throw new Error('Modelo desconocido');
   const c = candidatesFor(id, true)[0];
   let result;
-  if (!c) result = ['anime-illustrious', 'tifa-lora', 'dva-lora', 'chunli-lora'].includes(id)
+  if (!c) result = id === 'hunyuan3d'
+    ? { ok: false, status: 'config-pending', error: 'Detectado en disco (Modelos_AI/Hunyuan3D-2.1: DiT fp16 + Paint PBR verificados), pero sin entorno de inferencia (torch/diffusers + GPU CUDA) ni proveedor remoto configurado en .env; registrado sin simular.', latencyMs: null }
+    : ['anime-illustrious', 'tifa-lora', 'dva-lora', 'chunli-lora'].includes(id)
     ? { ok: false, status: 'config-pending', error: 'Detectado en disco (Modelos_AI, safetensors verificado), pero MY_IA no tiene motor SDXL local (ComfyUI/diffusers) para ejecutarlo todavía; registrado sin simular.', latencyMs: null }
     : { ok: false, status: 'config-pending', error: 'Sin clave/proveedor configurado en .env (ver panel: formulario seguro de claves).', latencyMs: null };
   else if (!modelEnabled(id)) result = { ok: false, status: 'disabled', error: 'Modelo desactivado: actívalo para probar la conexión.', latencyMs: null };
