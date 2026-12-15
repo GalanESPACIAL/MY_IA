@@ -8,6 +8,15 @@ export function useTasksTick() { const [, setN] = useState(0); return () => setN
 export async function loadTasks(): Promise<any[]> { try { return await api.tasks(); } catch { return []; } }
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
+/* Botón ⛶ pantalla completa: pone SU panel en todo el monitor (igual que el Visor ⬡ Cuerpo 3D).
+   Se usa en la cabecera principal de todas las sesiones; el ☰ del chat ya es global en la cabecera superior. */
+function FullBtn({ title }: { title: string }) {
+  const [full, setFull] = useState(false);
+  useEffect(() => { const f = () => setFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
+  const toggle = async (e: any) => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await e.currentTarget.closest('.panel')?.requestFullscreen(); } catch { /* noop */ } };
+  return <button type="button" className="fullbtn" onClick={toggle} title={full ? 'Salir de pantalla completa' : title} aria-label={title}>{full ? '⤡' : '⛶'}</button>;
+}
+
 /* ---------------- SESIÓN 1 · Cuerpo 3D + Construcción ---------------- */
 export function SessionBuild({ onTask }: { onTask: () => void }) {
   const [name, setName] = useState('Mi videojuego');
@@ -272,7 +281,7 @@ export function SessionMedia({ onTask }: { onTask: () => void }) {
   return (
     <div>
       <div className="panel">
-        <h2>🎬 Editor y Reproductor Multimedia AI · Sesión 2</h2>
+        <div className="viewer-head"><h2>🎬 Editor y Reproductor Multimedia AI · Sesión 2</h2><FullBtn title="Ver el Editor Multimedia en toda la pantalla" /></div>
         {err ? <div className="err">{err}</div> : null}{msg ? <div className="notice">{msg}</div> : null}
         <div className="mediagrid">
           <div>
@@ -579,7 +588,7 @@ export function SessionElectrical({ onTask }: { onTask: () => void }) {
 
   return (
     <div className="panel">
-      <h2>⚡ Electricidad | Generador de Planos y Piezas</h2>
+      <div className="viewer-head"><h2>⚡ Electricidad | Generador de Planos y Piezas</h2><FullBtn title="Ver Electricidad en toda la pantalla" /></div>
       <div className="row" style={{ margin: '8px 0' }}>
         <span className="pill">{calcIn.voltage ? `Tensión: ${calcIn.voltage} V` : 'Tensión: — (tuya)'}</span>
         <span className="pill">{calcOut ? `Potencia: ${calcOut.power_W} W` : 'Potencia: —'}</span>
@@ -781,6 +790,7 @@ export function SessionInject({ onTask }: { onTask: () => void }) {
           <h2 style={{ margin: 0, flex: '1 1 auto' }}>‹/› Inyectar Código | Conexión de equipo e instalación de drivers</h2>
           <button type="button" className="ghost" onClick={() => void detect()}>↻ Redetectar Equipo</button>
           <button type="button" className="ghost" onClick={() => void testConnection()}>🔍 Probar Conexión</button>
+          <FullBtn title="Ver Inyectar Código en toda la pantalla" />
         </div>
         <div className="statusrow">
           <span className={`pill ${bridge ? 'ok' : 'warn'}`}>● {bridge ? 'PUENTE LOCAL ACTIVO' : 'PUENTE: solo escritorio'}</span>
@@ -922,7 +932,7 @@ export function SessionModels({ onTask }: { onTask: () => void }) {
   return (
     <div>
       <div className="panel">
-        <h2>🧠 Modelos de inteligencia artificial</h2>
+        <div className="viewer-head"><h2>🧠 Modelos de inteligencia artificial</h2><FullBtn title="Ver Modelos IA en toda la pantalla" /></div>
         <p>Los 4 modelos del coordinador. Cada estado viene de una comprobación real contra el proveedor (botón «Probar conexión»); sin clave en el servidor el estado es «Configuración pendiente» y Airi deja los trabajos en cola sin inventar resultados. La configuración se guarda en el backend y es la misma para web y escritorio.</p>
         {err ? <div className="err">{err}</div> : null}{msg ? <div className="notice">{msg}</div> : null}
         <div className="cards">
