@@ -23,7 +23,8 @@
     "files": ["main.cjs", "preload.cjs", "bridge.cjs", "package.json"],
     "extraResources": [
       { "from": "../web/dist", "to": "web-dist", "filter": ["**/*"] },
-      { "from": "build-resources/server.cjs", "to": "server.cjs" }
+      { "from": "build-resources/server.cjs", "to": "server.cjs" },
+      { "from": "../../scripts/gen3d_blender.py", "to": "gen3d_blender.py" }
     ],
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "signAndEditExecutable": false },
     "nsis": {

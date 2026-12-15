@@ -72,6 +72,7 @@ function startApi() {
     MYIA_PROJECTS_DIR: process.env.MYIA_PROJECTS_DIR || path.join(root, 'Proyectos'),
     MYIA_WEB_DIST: webDistPath(),
     MYIA_PIPE_PATH: PIPE_PATH,
+    MYIA_GEN3D_SCRIPT: isDev ? path.join(repoRootDev(), 'scripts', 'gen3d_blender.py') : path.join(process.resourcesPath, 'gen3d_blender.py'),
     MYIA_MODELS_DIR: process.env.MYIA_MODELS_DIR || (fs.existsSync(String.raw`D:\My_AI\Modelos_AI`) ? String.raw`D:\My_AI\Modelos_AI` : path.join(root, 'Modelos_AI')),
   };
   apiChild = spawn(process.execPath, [bundledServerPath()], { env, windowsHide: true, stdio: 'inherit' });

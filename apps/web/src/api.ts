@@ -22,7 +22,7 @@ export const api = {
   config: () => json('/api/config'),
   settings: () => json('/api/settings'),
   saveSettings: (s: any) => json('/api/settings', { method: 'PUT', body: JSON.stringify(s) }),
-  chat: (message: string, sessionKind: string, conversationId?: string) => json('/api/chat', { method: 'POST', body: JSON.stringify({ message, sessionKind, conversationId }) }),
+  chat: (message: string, sessionKind: string, conversationId?: string, extra?: any) => json('/api/chat', { method: 'POST', body: JSON.stringify({ message, sessionKind, conversationId, ...(extra || {}) }) }),
   conversation: (id: string) => json(`/api/conversations/${id}`),
   tasks: () => json('/api/tasks'),
   createTask: (t: any) => json('/api/tasks', { method: 'POST', body: JSON.stringify(t) }),
@@ -41,6 +41,7 @@ export const api = {
     throw new Error(d.error || e.message);
   }),
   threeDGenerate: (p: any) => json('/api/three-d/generate', { method: 'POST', body: JSON.stringify(p) }),
+  threeDZip: (taskId: string) => blob('/api/three-d/zip', { taskId }),
   tools: (fresh = false) => json('/api/tools/detect' + (fresh ? '?fresh=1' : '')),
   models: () => json('/api/models/inventory'),
   modelsStates: () => json('/api/models/states'),

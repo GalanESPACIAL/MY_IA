@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
  * se reproducen automáticamente por nombre. Incluye rejilla/ejes y controles
  * Rotar · Mover · Zoom · Restablecer, como en el visor de referencia.
  */
-export default function AiriAvatar({ speaking = false, listening = false, mood = 'idle', backdropImage = '', initial3d = false, compact = false, cube = false }: { speaking?: boolean; listening?: boolean; mood?: string; backdropImage?: string; initial3d?: boolean; compact?: boolean; cube?: boolean }) {
+export default function AiriAvatar({ speaking = false, listening = false, mood = 'idle', backdropImage = '', initial3d = false, compact = false, cube = false, model3d = '' }: { speaking?: boolean; listening?: boolean; mood?: string; backdropImage?: string; initial3d?: boolean; compact?: boolean; cube?: boolean; model3d?: string }) {
   const mountRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef({ speaking, listening, mood, mouseX: 0, mouseY: 0 });
   const apiRef = useRef<any>({});
@@ -119,7 +119,10 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         if (apiRef.current.backdropImage) setBackdrop(apiRef.current.backdropImage);
         const loader = new GLTFLoader();
         let gltf: any;
-        if (cube) {
+        if (model3d) {
+          // Modelo 3D real generado (GLB del motor Blender/TRELLIS): sustituye al cubo en el visor.
+          gltf = await loader.loadAsync(model3d);
+        } else if (cube) {
           // Escena del Visor tipo Blender (escena por defecto) en azul-verde neón:
           // cubo sólido sombreado turquesa con bordes neón #00f0ff sobre la rejilla,
           // ejes del suelo, cámara wireframe a la izquierda y luz arriba a la derecha.
@@ -155,10 +158,10 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         const box = new THREE.Box3().setFromObject(model);
         const size = box.getSize(new THREE.Vector3());
         const center = box.getCenter(new THREE.Vector3());
-        const scale = 2.35 / Math.max(size.y || 1, 0.001);
+        const scale = (model3d ? 1.9 : 2.35) / Math.max(size.y || 1, 0.001); // encuadre automático al tamaño del modelo
         model.scale.setScalar(scale);
         model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
-        if (cube) { model.scale.setScalar(1.0); model.position.set(0, 0.48, 0); model.rotation.y = -0.55; }
+        if (cube && !model3d) { model.scale.setScalar(1.0); model.position.set(0, 0.48, 0); model.rotation.y = -0.55; }
         const group = new THREE.Group(); group.add(model); scene.add(group);
         const baseY = 0;
         apiRef.current.zoomBy = (f: number) => { camera.position.z = Math.min(9, Math.max(2.2, camera.position.z * f)); };
@@ -221,7 +224,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
       }
     })();
     return () => { disposed = true; cancelAnimationFrame(raf); clearTimeout(idleTimer); apiRef.current.ro?.disconnect(); apiRef.current.cleanupDrag?.(); if (mountRef.current) mountRef.current.innerHTML = ''; };
-  }, [use3d]);
+  }, [use3d, model3d]);
 
   return (
     <div className="airi-3d viewerwrap">

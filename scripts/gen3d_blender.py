@@ -1,0 +1,362 @@
+# MY_IA · Generador 3D local con Blender (sin conexión, geometría real)
+# Uso: blender -b --factory-startup --python gen3d_blender.py -- <mode> <out.glb> <out.blend> <out.obj> <out.fbx> <source.glb|-> <imagen|-> <prompt...>
+#   mode: generate | edit   (edit sin instrucción reconocible = convertir/reexportar)
+import bpy, sys, os, math
+from mathutils import Vector
+
+argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+mode = argv[0] if len(argv) > 0 else 'generate'
+out_glb, out_blend, out_obj, out_fbx = argv[1], argv[2], argv[3], argv[4]
+source = argv[5] if len(argv) > 5 and argv[5] != '-' else ''
+image = argv[6] if len(argv) > 6 and argv[6] != '-' else ''
+prompt = ' '.join(argv[7:]) if len(argv) > 7 else ''
+low = prompt.lower()
+
+# Limpiar escena (factory-startup trae cubo/cámara/luz por defecto)
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.object.delete()
+for coll in (bpy.data.meshes, bpy.data.curves, bpy.data.armatures, bpy.data.materials, bpy.data.cameras, bpy.data.lights):
+    for item in list(coll):
+        if item.users == 0:
+            coll.remove(item)
+
+COLORS = {
+    'negro': (0.03, 0.03, 0.035), 'negra': (0.03, 0.03, 0.035), 'blanco': (0.92, 0.92, 0.9), 'blanca': (0.92, 0.92, 0.9),
+    'gris': (0.45, 0.47, 0.5), 'marrón': (0.35, 0.2, 0.1), 'marron': (0.35, 0.2, 0.1), 'naranja': (0.9, 0.45, 0.12),
+    'rojo': (0.8, 0.08, 0.08), 'roja': (0.8, 0.08, 0.08), 'azul': (0.08, 0.25, 0.9), 'verde': (0.08, 0.65, 0.25),
+    'rosa': (0.95, 0.5, 0.7), 'morado': (0.45, 0.15, 0.75), 'púrpura': (0.45, 0.15, 0.75), 'dorado': (0.9, 0.65, 0.15),
+    'plateado': (0.75, 0.78, 0.82), 'turquesa': (0.05, 0.8, 0.75), 'amarillo': (0.95, 0.8, 0.15),
+}
+def find_color(text, default):
+    best, bestpos = None, 10 ** 9
+    for w, c in COLORS.items():
+        p = text.find(w)
+        if p >= 0 and p < bestpos:
+            bestpos, best = p, c
+    return best if best is not None else default
+
+def color_near(words, default):
+    """Color mencionado justo despues de una palabra objetivo (p. ej. 'pelo negro', 'camiseta azul')."""
+    best, bestpos = None, 10 ** 9
+    for w in words:
+        idx = low.find(w)
+        if idx < 0:
+            continue
+        seg = low[idx:idx + 45]
+        for cw, c in COLORS.items():
+            p = seg.find(cw)
+            if p >= 0 and p < bestpos:
+                bestpos, best = p, c
+    return best if best is not None else default
+
+_mats = {}
+def mat(name, rgb, rough=0.85, metal=0.0):
+    if name in _mats:
+        return _mats[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes.get('Principled BSDF')
+    bsdf.inputs['Base Color'].default_value = (rgb[0], rgb[1], rgb[2], 1.0)
+    bsdf.inputs['Roughness'].default_value = rough
+    bsdf.inputs['Metallic'].default_value = metal
+    _mats[name] = m
+    return m
+
+def finish(obj, material=None, smooth=True):
+    if material:
+        obj.data.materials.append(material)
+    bpy.context.view_layer.objects.active = obj
+    try:
+        bpy.ops.object.shade_smooth()
+    except Exception:
+        pass
+    return obj
+
+def sphere(name, loc, scale, material):
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1.0, segments=20, ring_count=12, location=loc)
+    o = bpy.context.active_object; o.name = name; o.scale = scale
+    return finish(o, material)
+
+def box(name, loc, scale, material, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc)
+    o = bpy.context.active_object; o.name = name; o.scale = scale; o.rotation_euler = rot
+    return finish(o, material, smooth=False)
+
+def cyl_between(name, p1, p2, r, material):
+    a, b = Vector(p1), Vector(p2)
+    d = b - a; length = d.length
+    bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=length, vertices=14, location=(a + b) / 2)
+    o = bpy.context.active_object; o.name = name
+    o.rotation_mode = 'QUATERNION'
+    o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized())
+    return finish(o, material)
+
+def cone(name, loc, r1, r2, depth, material, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cone_add(radius1=r1, radius2=r2, depth=depth, vertices=18, location=loc)
+    o = bpy.context.active_object; o.name = name; o.rotation_euler = rot
+    return finish(o, material)
+
+def ref_dominant_color(path):
+    try:
+        img = bpy.data.images.load(path)
+        px = img.pixels[:]
+        step = 401
+        r = g = b = n = 0.0
+        for i in range(0, len(px) - 3, step * 4):
+            if px[i + 3] < 0.4:
+                continue
+            r += px[i]; g += px[i + 1]; b += px[i + 2]; n += 1
+        if n > 0:
+            print(f'REF_COLOR {r/n:.3f} {g/n:.3f} {b/n:.3f}')
+            return (r / n, g / n, b / n)
+    except Exception as e:
+        print(f'REF_COLOR_FAIL {e}')
+    return None
+
+def add_rig(parts):
+    """parts: lista (obj, bone_name). Crea armature humanoide y skin rígido por pieza."""
+    arm_data = bpy.data.armatures.new('Armature')
+    arm = bpy.data.objects.new('Armature', arm_data)
+    bpy.context.collection.objects.link(arm)
+    bones = [
+        ('hips', None, (0, 0, 0.92), (0, 0, 1.12)),
+        ('spine', 'hips', (0, 0, 1.12), (0, 0, 1.34)),
+        ('chest', 'spine', (0, 0, 1.34), (0, 0, 1.56)),
+        ('neck', 'chest', (0, 0, 1.56), (0, 0, 1.68)),
+        ('head', 'neck', (0, 0, 1.68), (0, 0, 1.92)),
+        ('upper_arm.L', 'chest', (-0.22, 0, 1.52), (-0.33, 0, 1.22)),
+        ('forearm.L', 'upper_arm.L', (-0.33, 0, 1.22), (-0.37, 0, 0.94)),
+        ('upper_arm.R', 'chest', (0.22, 0, 1.52), (0.33, 0, 1.22)),
+        ('forearm.R', 'upper_arm.R', (0.33, 0, 1.22), (0.37, 0, 0.94)),
+        ('thigh.L', 'hips', (-0.11, 0, 0.92), (-0.13, 0, 0.5)),
+        ('shin.L', 'thigh.L', (-0.13, 0, 0.5), (-0.14, 0, 0.09)),
+        ('thigh.R', 'hips', (0.11, 0, 0.92), (0.13, 0, 0.5)),
+        ('shin.R', 'thigh.R', (0.13, 0, 0.5), (0.14, 0, 0.09)),
+    ]
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode='EDIT')
+    eb = arm_data.edit_bones
+    for name, parent, head, tail in bones:
+        b = eb.new(name); b.head = head; b.tail = tail
+        if parent:
+            b.parent = eb[parent]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for obj, bone in parts:
+        if obj is None or bone not in arm_data.bones:
+            continue
+        vg = obj.vertex_groups.new(name=bone)
+        vg.add(list(range(len(obj.data.vertices))), 1.0, 'REPLACE')
+        mod = obj.modifiers.new('Armature', 'ARMATURE')
+        mod.object = arm
+        obj.parent = arm
+    return arm
+
+def build_humanoid(robot=False, fantasy=False):
+    skin_c = color_near(['piel'], (0.85, 0.62, 0.42)) if not robot else (0.72, 0.76, 0.8)
+    hair_c = color_near(['pelo', 'cabello'], (0.16, 0.1, 0.06))
+    shirt_c = ref_color if (ref_color and ('imagen' in low or 'referencia' in low or 'foto' in low)) else color_near(['camiseta', 'camisa', 'ropa', 'vestido'], (0.1, 0.35, 0.8))
+    pants_c = color_near(['pantalón', 'pantalon', 'pantalones'], (0.12, 0.14, 0.2))
+    skin = mat('Skin', skin_c, 0.55, 0.85 if robot else 0.0)
+    shirt = mat('Shirt', shirt_c, 0.4 if robot else 0.85, 0.8 if robot else 0.0)
+    pants = mat('Pants', pants_c, 0.4 if robot else 0.9, 0.7 if robot else 0.0)
+    hairm = mat('Hair', hair_c, 0.7)
+    dark = mat('Dark', (0.05, 0.05, 0.06), 0.35)
+    eye = mat('Eye', (0.0, 0.75, 0.85) if robot else (0.04, 0.03, 0.03), 0.25)
+    parts = []
+    def P(obj, bone):
+        parts.append((obj, bone)); return obj
+    P(sphere('Pelvis', (0, 0, 1.0), (0.21, 0.15, 0.15), pants), 'hips')
+    P(cone('Torso', (0, 0, 1.31), 0.21, 0.17, 0.62, shirt), 'chest')
+    P(sphere('ShoulderL', (-0.21, 0, 1.55), (0.09, 0.09, 0.09), shirt), 'chest')
+    P(sphere('ShoulderR', (0.21, 0, 1.55), (0.09, 0.09, 0.09), shirt), 'chest')
+    P(cyl_between('Neck', (0, 0, 1.58), (0, 0, 1.72), 0.055, skin), 'neck')
+    P(sphere('Head', (0, 0, 1.82), (0.155, 0.165, 0.185), skin), 'head')
+    if robot:
+        P(cyl_between('Antenna', (0, 0, 1.98), (0, 0, 2.12), 0.015, dark), 'head')
+        P(sphere('AntennaTip', (0, 0, 2.16), (0.045, 0.045, 0.045), eye), 'head')
+    else:
+        P(sphere('Hair', (0, 0.035, 1.93), (0.17, 0.18, 0.145), hairm), 'head')
+    P(sphere('EyeL', (-0.055, -0.148, 1.85), (0.018, 0.014, 0.024), eye), 'head')
+    P(sphere('EyeR', (0.055, -0.148, 1.85), (0.018, 0.014, 0.024), eye), 'head')
+    P(cone('Nose', (0, -0.165, 1.79), 0.022, 0.004, 0.05, skin, rot=(math.radians(-100), 0, 0)), 'head')
+    for s, sx in (('L', -1), ('R', 1)):
+        P(cyl_between(f'UpperArm{s}', (sx * 0.24, 0, 1.52), (sx * 0.33, 0, 1.22), 0.056, shirt), f'upper_arm.{s}')
+        P(cyl_between(f'Forearm{s}', (sx * 0.33, 0, 1.22), (sx * 0.37, 0, 0.94), 0.046, skin), f'forearm.{s}')
+        P(sphere(f'Hand{s}', (sx * 0.37, 0, 0.88), (0.05, 0.055, 0.085), skin), f'forearm.{s}')
+        P(cyl_between(f'Thigh{s}', (sx * 0.11, 0, 0.95), (sx * 0.13, 0, 0.5), 0.078, pants), f'thigh.{s}')
+        P(cyl_between(f'Shin{s}', (sx * 0.13, 0, 0.5), (sx * 0.14, 0, 0.1), 0.06, pants), f'shin.{s}')
+        P(box(f'Foot{s}', (sx * 0.14, -0.05, 0.04), (0.055, 0.11, 0.04), dark), f'shin.{s}')
+    if fantasy and ('mago' in low or 'magia' in low or 'brujo' in low):
+        P(cone('WizardHat', (0, 0, 2.18), 0.19, 0.02, 0.42, mat('Hat', (0.3, 0.12, 0.55), 0.8), rot=(0.25, 0, 0.15)), 'head')
+        P(cyl_between('Staff', (0.42, -0.05, 0.25), (0.44, -0.05, 1.7), 0.022, mat('Wood', (0.35, 0.2, 0.1))), 'forearm.R')
+        P(sphere('StaffOrb', (0.44, -0.05, 1.78), (0.06, 0.06, 0.06), eye), 'forearm.R')
+    if fantasy and ('elfo' in low or 'hada' in low):
+        for sx in (-1, 1):
+            P(cone('ElfEar', (sx * 0.17, 0, 1.9), 0.035, 0.005, 0.16, skin, rot=(0, 0, math.radians(sx * -65))), 'head')
+    add_rig(parts)
+
+def build_cat():
+    fur_c = ref_color if (ref_color and ('imagen' in low or 'referencia' in low or 'foto' in low)) else find_color(low, (0.9, 0.52, 0.2))
+    fur = mat('Fur', fur_c, 0.95)
+    light = mat('FurLight', tuple(min(1.0, c * 1.5 + 0.18) for c in fur_c), 0.95)
+    pink = mat('NosePink', (0.9, 0.45, 0.55), 0.6)
+    eye = mat('Eye', (0.1, 0.7, 0.3), 0.25)
+    dark = mat('Dark', (0.05, 0.04, 0.04), 0.4)
+    sphere('Body', (0, 0, 0.42), (0.26, 0.38, 0.24), fur)
+    sphere('Belly', (0, -0.08, 0.34), (0.2, 0.28, 0.17), light)
+    sphere('Head', (0, -0.44, 0.64), (0.21, 0.2, 0.19), fur)
+    sphere('Muzzle', (0, -0.6, 0.58), (0.12, 0.1, 0.09), light)
+    cone('Nose', (0, -0.69, 0.62), 0.028, 0.006, 0.04, pink, rot=(math.radians(-90), 0, 0))
+    sphere('EyeL', (-0.09, -0.59, 0.7), (0.03, 0.02, 0.036), eye)
+    sphere('EyeR', (0.09, -0.59, 0.7), (0.03, 0.02, 0.036), eye)
+    for sx in (-1, 1):
+        cone('Ear', (sx * 0.13, -0.42, 0.85), 0.095, 0.01, 0.17, fur, rot=(0, 0, math.radians(sx * -18)))
+        cone('EarInner', (sx * 0.13, -0.47, 0.84), 0.05, 0.005, 0.1, pink, rot=(0, 0, math.radians(sx * -18)))
+        for i, dz in enumerate((-0.03, 0.0, 0.03)):
+            cyl_between('Whisker', (sx * 0.08, -0.62, 0.6 + dz), (sx * 0.3, -0.72, 0.6 + dz * 2), 0.004, light)
+        for fy in (-0.24, 0.24):
+            cyl_between('Leg', (sx * 0.15, fy, 0.32), (sx * 0.15, fy, 0.07), 0.052, fur)
+            sphere('Paw', (sx * 0.15, fy - 0.03, 0.05), (0.065, 0.09, 0.045), light)
+    cyl_between('Tail1', (0, 0.34, 0.48), (0, 0.52, 0.72), 0.038, fur)
+    cyl_between('Tail2', (0, 0.52, 0.72), (0, 0.46, 0.98), 0.032, fur)
+    sphere('TailTip', (0, 0.46, 1.0), (0.045, 0.045, 0.06), light)
+
+def build_creature():
+    body_c = find_color(low, (0.2, 0.55, 0.4))
+    body = mat('Body', body_c, 0.8)
+    belly = mat('Belly', tuple(min(1.0, c * 1.5 + 0.15) for c in body_c), 0.85)
+    dark = mat('Dark', (0.06, 0.06, 0.07), 0.5)
+    eye = mat('Eye', (0.95, 0.8, 0.2), 0.3)
+    sphere('Body', (0, 0.05, 0.62), (0.34, 0.48, 0.36), body)
+    sphere('Belly', (0, -0.18, 0.52), (0.26, 0.3, 0.26), belly)
+    sphere('Head', (0, -0.5, 0.95), (0.24, 0.26, 0.22), body)
+    sphere('Snout', (0, -0.72, 0.88), (0.13, 0.14, 0.1), belly)
+    cone('Nose', (0, -0.85, 0.92), 0.04, 0.008, 0.06, dark, rot=(math.radians(-90), 0, 0))
+    sphere('EyeL', (-0.11, -0.68, 1.02), (0.035, 0.025, 0.04), eye)
+    sphere('EyeR', (0.11, -0.68, 1.02), (0.035, 0.025, 0.04), eye)
+    for sx in (-1, 1):
+        cone('Horn', (sx * 0.14, -0.42, 1.18), 0.05, 0.005, 0.24, dark, rot=(math.radians(35), 0, math.radians(sx * -20)))
+        cone('Ear', (sx * 0.22, -0.48, 1.05), 0.07, 0.01, 0.14, body, rot=(0, 0, math.radians(sx * -30)))
+        wing = sphere('Wing', (sx * 0.45, 0.15, 0.95), (0.5, 0.22, 0.06), belly)
+        wing.rotation_euler = (0.3, 0, math.radians(sx * -25))
+        for fy in (-0.28, 0.3):
+            cyl_between('Leg', (sx * 0.2, fy, 0.42), (sx * 0.2, fy, 0.08), 0.07, body)
+            sphere('Paw', (sx * 0.2, fy - 0.04, 0.06), (0.09, 0.12, 0.05), dark)
+    for i, z in enumerate((0.95, 0.82, 0.68)):
+        cone('Spike', (0, -0.1 + i * 0.22, z + 0.18), 0.05, 0.005, 0.16, dark)
+    cyl_between('Tail1', (0, 0.5, 0.6), (0, 0.78, 0.4), 0.06, body)
+    cyl_between('Tail2', (0, 0.78, 0.4), (0, 0.95, 0.65), 0.045, body)
+
+def build_structure():
+    stone = mat('Stone', find_color(low, (0.45, 0.55, 0.65)), 0.9)
+    roof = mat('Roof', (0.1, 0.7, 0.65), 0.7)
+    dark = mat('Dark', (0.08, 0.08, 0.1), 0.6)
+    glow = mat('WindowGlow', (0.4, 0.95, 1.0), 0.3)
+    box('Base', (0, 0, 0.5), (0.85, 0.65, 0.5), stone)
+    for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.24, depth=1.7, vertices=14, location=(sx * 0.75, sy * 0.55, 0.85))
+        o = finish(bpy.context.active_object, stone); o.name = 'Tower'
+        cone('TowerRoof', (sx * 0.75, sy * 0.55, 1.95), 0.34, 0.02, 0.55, roof)
+    box('RoofMain', (0, 0, 1.22), (0.95, 0.75, 0.14), roof)
+    box('Door', (0, -0.67, 0.32), (0.16, 0.03, 0.32), dark)
+    for x in (-0.5, 0.5):
+        box('Window', (x, -0.66, 0.65), (0.11, 0.03, 0.14), glow)
+
+def build_generic():
+    c = find_color(low, (0.2, 0.65, 0.7))
+    body = mat('Body', c, 0.85)
+    light = mat('Belly', tuple(min(1.0, x * 1.4 + 0.2) for x in c), 0.85)
+    eye = mat('Eye', (0.05, 0.05, 0.06), 0.3)
+    sphere('Body', (0, 0, 0.55), (0.34, 0.34, 0.42), body)
+    sphere('Head', (0, -0.08, 1.12), (0.26, 0.26, 0.27), body)
+    sphere('Belly', (0, -0.22, 0.5), (0.2, 0.14, 0.26), light)
+    sphere('EyeL', (-0.1, -0.3, 1.16), (0.035, 0.025, 0.045), eye)
+    sphere('EyeR', (0.1, -0.3, 1.16), (0.035, 0.025, 0.045), eye)
+    for sx in (-1, 1):
+        cyl_between('Arm', (sx * 0.3, 0, 0.78), (sx * 0.42, -0.05, 0.42), 0.06, body)
+        cyl_between('Leg', (sx * 0.16, 0, 0.28), (sx * 0.18, 0, 0.06), 0.07, body)
+        sphere('Foot', (sx * 0.18, -0.05, 0.045), (0.09, 0.12, 0.045), light)
+
+ref_color = ref_dominant_color(image) if image else None
+
+def set_mat_color(m, rgb, metal=None, rough=None):
+    if not m.use_nodes:
+        m.use_nodes = True
+    bsdf = m.node_tree.nodes.get('Principled BSDF')
+    if bsdf:
+        bsdf.inputs['Base Color'].default_value = (rgb[0], rgb[1], rgb[2], 1.0)
+        if metal is not None:
+            bsdf.inputs['Metallic'].default_value = metal
+        if rough is not None:
+            bsdf.inputs['Roughness'].default_value = rough
+
+def mats_for_target(target_words):
+    out = []
+    for m in bpy.data.materials:
+        names = m.name.lower()
+        objnames = ' '.join(o.name.lower() for o in bpy.data.objects if o.type == 'MESH' and m in [s.material for s in o.material_slots])
+        if any(w in names or w in objnames for w in target_words):
+            out.append(m)
+    return out
+
+def do_edit():
+    bpy.ops.import_scene.gltf(filepath=source)
+    changed = []
+    color = None
+    for w, c in COLORS.items():
+        if w in low:
+            color = c; break
+    targets = [
+        (['pelo', 'cabello', 'hair'], 'pelo'),
+        (['piel'], 'piel'),
+        (['pantalón', 'pantalon', 'pantalones'], 'pantalón'),
+        (['ropa', 'camiseta', 'camisa', 'vestido', 'armadura', 'armor', 'shirt', 'clothes'], 'ropa'),
+        (['pelaje', 'piel del gato', 'gato'], 'pelaje'),
+    ]
+    if 'armadura' in low:
+        for m in mats_for_target(['shirt', 'clothes', 'ropa', 'armadura', 'armor', 'body']):
+            set_mat_color(m, color or (0.72, 0.76, 0.82), metal=1.0, rough=0.35); changed.append(m.name)
+    for words, label in targets:
+        if any(w in low for w in words) and color:
+            for m in mats_for_target(words):
+                set_mat_color(m, color); changed.append(m.name)
+    if ('ojos' in low or 'eye' in low) and ('agranda' in low or 'grandes' in low or 'más grandes' in low or 'mas grandes' in low):
+        for o in bpy.data.objects:
+            if o.type == 'MESH' and ('eye' in o.name.lower() or 'ojo' in o.name.lower()):
+                o.scale = (o.scale.x * 1.7, o.scale.y * 1.7, o.scale.z * 1.7); changed.append(o.name)
+    elif 'ojos' in low and color:
+        for m in mats_for_target(['eye', 'ojo']):
+            set_mat_color(m, color); changed.append(m.name)
+    print('EDIT_CHANGED ' + ','.join(changed))
+
+def save_and_export():
+    for p in (out_glb, out_blend, out_obj, out_fbx):
+        d = os.path.dirname(os.path.abspath(p))
+        if d:
+            os.makedirs(d, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(out_blend))
+    bpy.ops.export_scene.gltf(filepath=os.path.abspath(out_glb), export_format='GLB', export_apply=True, export_yup=True)
+    try:
+        bpy.ops.wm.obj_export(filepath=os.path.abspath(out_obj))
+    except Exception as e:
+        print(f'OBJ_FAIL {e}')
+    try:
+        bpy.ops.export_scene.fbx(filepath=os.path.abspath(out_fbx), use_selection=False, apply_unit_scale=True)
+    except Exception as e:
+        print(f'FBX_FAIL {e}')
+    print('GEN3D_OK ' + out_glb)
+
+if mode == 'edit':
+    do_edit()
+else:
+    if any(w in low for w in ('gato', 'gatito', 'minino')):
+        build_cat()
+    elif any(w in low for w in ('dragón', 'dragon', 'monstruo', 'criatura', 'bestia')):
+        build_creature()
+    elif any(w in low for w in ('castillo', 'edificio', 'estructura', 'torre', 'casa', 'fortaleza')):
+        build_structure()
+    elif any(w in low for w in ('humano', 'personaje', 'persona', 'hombre', 'mujer', 'chico', 'chica', 'robot', 'guerrero', 'mago', 'hada', 'elfo', 'héroe', 'heroe')):
+        build_humanoid(robot=('robot' in low), fantasy=any(w in low for w in ('mago', 'hada', 'elfo', 'guerrero', 'fantasía', 'fantasia')))
+    else:
+        build_generic()
+save_and_export()

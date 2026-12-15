@@ -21,12 +21,32 @@ function FullBtn({ title }: { title: string }) {
 export function SessionBuild({ onTask }: { onTask: () => void }) {
   const [backdrop, setBackdrop] = useState('');
   const [backdropFile, setBackdropFile] = useState<File | null>(null);
+  const [currentModel, setCurrentModel] = useState<any>(null); // último 3D generado/editado (tarea generate-3d de esta sesión)
+  const [generating3d, setGenerating3d] = useState(false);
+  const [refName, setRefName] = useState('');
+  useEffect(() => {
+    let alive = true;
+    const poll = async () => {
+      try {
+        const tasks = await api.tasks();
+        const gen = (tasks as any[]).filter((t) => t.type === 'generate-3d' && t.sessionKind === 'build');
+        if (!alive) return;
+        setGenerating3d(gen.some((t) => t.status === 'running' || t.status === 'queued'));
+        const done = gen.find((t) => t.status === 'completed' && t.result?.url);
+        if (done) setCurrentModel((prev: any) => (prev?.taskId === done.id ? prev : { taskId: done.id, url: done.result.url, name: done.result.name || done.prompt, engine: done.result.engine || done.result.providerLabel || '' }));
+      } catch { /* noop */ }
+    };
+    void poll();
+    const iv = setInterval(() => void poll(), 3000);
+    return () => { alive = false; clearInterval(iv); };
+  }, []);
   const viewerPanelRef = useRef<HTMLDivElement>(null);
   const [viewerFull, setViewerFull] = useState(false); // ⛶: visor a pantalla completa (todo el monitor)
   useEffect(() => { const onFs = () => setViewerFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', onFs); return () => document.removeEventListener('fullscreenchange', onFs); }, []);
   const toggleViewerFull = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await viewerPanelRef.current?.requestFullscreen(); } catch { /* noop */ } };
 
   const downloadViewerZip = async () => {
+    if (currentModel?.taskId) { try { saveBlob(await api.threeDZip(currentModel.taskId), 'MYIA_modelo3d.zip'); return; } catch { /* sigue con el ZIP local */ } }
     const zip = new JSZip();
     zip.file('README_VISOR.txt', 'MY_IA · Visor Cuerpo 3D\n\nEscena 3D del visor con rejilla y ejes. La imagen importada se incluye en este ZIP si la has elegido.');
     try { zip.file('airi-poster.jpg', await (await fetch('airi/poster.jpg')).blob()); } catch { /* noop */ }
@@ -41,12 +61,15 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
           <h2>⬡ Visor Cuerpo 3D</h2>
           <button type="button" className="fullbtn" onClick={() => void toggleViewerFull()} title={viewerFull ? 'Salir de pantalla completa' : 'Ver el Visor Cuerpo 3D en toda la pantalla'} aria-label="Ver el Visor Cuerpo 3D en toda la pantalla">{viewerFull ? '⤡' : '⛶'}</button>
         </div>
-        <div className="viewer-tall"><AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} initial3d cube /></div>
+        <div className="viewer-tall"><AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} initial3d cube model3d={currentModel?.url || ''} /></div>
         <div className="viewer-actions">
           <label className="import-btn">Importar Imagen
-            <input className="hidden-file" type="file" accept="image/*" aria-label="Importar imagen de fondo" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setBackdropFile(f); setBackdrop(URL.createObjectURL(f)); } }} /></label>
+            <input className="hidden-file" type="file" accept="image/*" aria-label="Importar imagen de fondo y referencia para el chat 3D" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; setBackdropFile(f); setBackdrop(URL.createObjectURL(f)); void (async () => { try { const up = await api.upload([f], 'build3d'); const stored = up.files?.[0]?.stored; if (stored) { localStorage.setItem('myia-ref3d', JSON.stringify({ path: stored, name: f.name })); setRefName(f.name); } } catch { /* la vista previa local sigue funcionando */ } })(); }} /></label>
           <button type="button" className="download-btn" onClick={() => void downloadViewerZip()}>⬇ Descargar .ZIP</button>
         </div>
+        {generating3d ? <p className="hint" style={{ marginTop: 8 }}>⏳ Generando modelo 3D… (geometría real, puede tardar unos segundos)</p> : null}
+        {currentModel ? <p className="hint" style={{ marginTop: 8 }}>Modelo actual: <b>{currentModel.name}</b> · {currentModel.engine} · GLB/BLEND/OBJ/FBX en el ZIP</p> : null}
+        {refName ? <p className="hint">Referencia: {refName} — descríbela en el chat («convierte esta imagen en un gato 3D») y la usaré como referencia visual.</p> : null}
       </div>
 
 

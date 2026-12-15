@@ -59,7 +59,8 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
     setInput(''); setBusy(true);
     setMsgs((m) => [...m, { role: 'user', content: text }]);
     try {
-      const r = await api.chat(text, sessionKind, convId || undefined);
+      const refExtra = sessionKind === 'build' ? (() => { try { const rr = JSON.parse(localStorage.getItem('myia-ref3d') || 'null'); return rr?.path ? { imagePath: rr.path } : undefined; } catch { return undefined; } })() : undefined;
+      const r = await api.chat(text, sessionKind, convId || undefined, refExtra);
       if (r.conversationId) { setConvId(r.conversationId); localStorage.setItem(`myia-conv-${sessionKind}`, r.conversationId); }
       setMsgs((m) => [...m, { role: 'airi', content: r.reply, source: r.source }]);
       onTask?.();
