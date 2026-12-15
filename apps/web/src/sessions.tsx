@@ -24,6 +24,10 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
   const [currentModel, setCurrentModel] = useState<any>(null); // último 3D generado/editado (tarea generate-3d de esta sesión)
   const [generating3d, setGenerating3d] = useState(false);
   const [refName, setRefName] = useState('');
+  const [versions, setVersions] = useState<any[]>([]); // historial de versiones del modelo (recuperables)
+  const [selectedId, setSelectedId] = useState('');
+  const [clearedBefore, setClearedBefore] = useState(''); // LIMPIAR: ignora modelos anteriores a este instante (sin borrar archivos)
+  const mapTaskModel = (t: any) => ({ taskId: t.id, url: t.result.url, name: t.result.name || t.prompt, engine: t.result.engine || t.result.providerLabel || '' });
   useEffect(() => {
     let alive = true;
     const poll = async () => {
@@ -32,14 +36,27 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
         const gen = (tasks as any[]).filter((t) => t.type === 'generate-3d' && t.sessionKind === 'build');
         if (!alive) return;
         setGenerating3d(gen.some((t) => t.status === 'running' || t.status === 'queued'));
-        const done = gen.find((t) => t.status === 'completed' && t.result?.url);
-        if (done) setCurrentModel((prev: any) => (prev?.taskId === done.id ? prev : { taskId: done.id, url: done.result.url, name: done.result.name || done.prompt, engine: done.result.engine || done.result.providerLabel || '' }));
+        const doneAll = gen.filter((t) => t.status === 'completed' && t.result?.url);
+        setVersions(doneAll);
+        const pool = clearedBefore ? doneAll.filter((t) => String(t.createdAt || '') > clearedBefore) : doneAll;
+        const done = (selectedId ? pool.find((t) => t.id === selectedId) : null) || pool[0];
+        if (done) setCurrentModel((prev: any) => (prev?.taskId === done.id ? prev : mapTaskModel(done)));
       } catch { /* noop */ }
     };
     void poll();
     const iv = setInterval(() => void poll(), 3000);
     return () => { alive = false; clearInterval(iv); };
-  }, []);
+  }, [clearedBefore, selectedId]);
+  const limpiarModelo = () => {
+    setCurrentModel(null); setSelectedId(''); setClearedBefore(new Date().toISOString()); setRefName('');
+    try { localStorage.removeItem('myia-ref3d'); localStorage.removeItem('myia-base3d'); } catch { /* noop */ }
+  };
+  const selectVersion = (id: string) => {
+    setSelectedId(id);
+    try { if (id) localStorage.setItem('myia-base3d', id); else localStorage.removeItem('myia-base3d'); } catch { /* noop */ }
+    const t = versions.find((v) => v.id === id);
+    if (t) setCurrentModel(mapTaskModel(t));
+  };
   const viewerPanelRef = useRef<HTMLDivElement>(null);
   const [viewerFull, setViewerFull] = useState(false); // ⛶: visor a pantalla completa (todo el monitor)
   useEffect(() => { const onFs = () => setViewerFull(!!document.fullscreenElement); document.addEventListener('fullscreenchange', onFs); return () => document.removeEventListener('fullscreenchange', onFs); }, []);
@@ -65,10 +82,14 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
         <div className="viewer-actions">
           <label className="import-btn">Importar Imagen
             <input className="hidden-file" type="file" accept="image/*" aria-label="Importar imagen de fondo y referencia para el chat 3D" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; setBackdropFile(f); setBackdrop(URL.createObjectURL(f)); void (async () => { try { const up = await api.upload([f], 'build3d'); const stored = up.files?.[0]?.stored; if (stored) { localStorage.setItem('myia-ref3d', JSON.stringify({ path: stored, name: f.name })); setRefName(f.name); } } catch { /* la vista previa local sigue funcionando */ } })(); }} /></label>
+          <button type="button" className="ghost" onClick={limpiarModelo} title="Quita el modelo del visor y vuelve al cubo inicial (no borra archivos ni claves)">🧹 LIMPIAR</button>
           <button type="button" className="download-btn" onClick={() => void downloadViewerZip()}>⬇ Descargar .ZIP</button>
         </div>
-        {generating3d ? <p className="hint" style={{ marginTop: 8 }}>⏳ Generando modelo 3D… (geometría real, puede tardar unos segundos)</p> : null}
+        {generating3d ? <p className="hint" style={{ marginTop: 8 }}>⏳ Generando modelo 3D… el motor está construyendo la geometría (sin avance parcial disponible)</p> : null}
         {currentModel ? <p className="hint" style={{ marginTop: 8 }}>Modelo actual: <b>{currentModel.name}</b> · {currentModel.engine} · GLB/BLEND/OBJ/FBX en el ZIP</p> : null}
+        {versions.length > 1 && currentModel ? (
+          <p className="hint">Versión: <select value={currentModel.taskId} onChange={(e) => selectVersion(e.target.value)} aria-label="Versión anterior del modelo" style={{ width: 'auto', display: 'inline-block', maxWidth: 330 }}>{versions.map((t) => <option key={t.id} value={t.id}>{String(t.result?.name || t.prompt || '').slice(0, 46)}</option>)}</select> (las ediciones del chat continúan desde la versión elegida)</p>
+        ) : null}
         {refName ? <p className="hint">Referencia: {refName} — descríbela en el chat («convierte esta imagen en un gato 3D») y la usaré como referencia visual.</p> : null}
       </div>
 

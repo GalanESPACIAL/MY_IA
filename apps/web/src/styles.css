@@ -112,6 +112,17 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { bord
 .chat-msgs { display: flex; flex-direction: column; gap: 8px; overflow: auto; max-height: 296px; padding-right: 4px; }
 .chat-tools { display: flex; gap: 8px; margin: 10px 0; align-items: center; flex-wrap: wrap; }
 .chat-tools .tool-on { border-color: var(--cyan); }
+.attach-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.attach-thumb { position: relative; display: inline-block; }
+.attach-thumb img { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); display: block; }
+.attach-thumb button { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; min-width: 20px; border-radius: 50%; padding: 0; font-size: 11px; line-height: 1; display: grid; place-items: center; }
+.msg-imgs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.msg-imgs img { max-width: 130px; max-height: 130px; border-radius: 10px; border: 1px solid var(--line); display: block; }
+.typing { display: flex; gap: 5px; align-items: center; padding: 10px 12px; }
+.typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); display: block; animation: tpBounce 1.2s infinite; }
+.typing i:nth-child(2) { animation-delay: .15s; }
+.typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes tpBounce { 0%, 60%, 100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
 .iconbtn { width: 34px; height: 34px; border-radius: 50%; padding: 0; display: grid; place-items: center; font-size: 14px; flex: 0 0 auto; }
 .sendbtn { flex: 0 0 auto; background: linear-gradient(90deg, var(--neon), #00bfa6); color: #02261a; font-weight: 800; letter-spacing: .04em; border: 1px solid var(--neon); border-radius: 10px; padding: 10px 20px; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
 .sendbtn:disabled { opacity: .45; }

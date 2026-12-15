@@ -56,7 +56,7 @@ function replyLocal(text, sessionKind) {
     const plan = steps.filter((s) => s.id !== steps[0].id).map((s) => `· ${s.agent} (${s.model}): ${s.status}`).join('\n');
     return { source: 'airi-local', reply: `Mi señor, coordiné el equipo para su videojuego (tareas en la cola, con prioridad):\n${plan}\nLos que digan needs-provider se ejecutarán al poner la clave de su proveedor en .env. Complete género/controles/jugadores en la Sesión 1 y le genero el esqueleto real.`, task: steps[0], steps };
   }
-  if (has('hola', 'bienven', 'buenas', 'airi')) return { source: 'airi-local', reply: settings().welcome };
+  if (has('hola', 'bienven', 'buenas', 'airi')) return { source: 'airi-local', reply: sessionKind === 'build' ? 'Hola, soy Airi. Pídeme un modelo 3D o adjunta imágenes y lo construimos en el Visor.' : settings().welcome };
   return { source: 'airi-local', reply: 'Mi señor, le escucho. Puedo crearle videojuegos y complementos Minecraft (Sesión 1), imágenes y vídeos (Sesión 2), planos eléctricos por piezas (Sesión 3) y código para Arduino/ESP32 (Sesión 4). Dígame qué construimos y coordino a los agentes. Nota: ningún modelo de IA externo está configurado todavía (.env), así que genero con mis herramientas locales reales y dejo la IA grande en cola hasta que conecte su servidor.', task: addTask({ type: 'chat-local', sessionKind, prompt: text, status: 'completed' }) };
 }
 
@@ -131,7 +131,7 @@ app.post('/api/chat', async (req, res) => {
   conv.messages.push({ role: 'user', content: text, at: nowISO() });
   let out;
   if (sessionKind === 'build') {
-    try { out = await build3dFromChat(text, String(req.body?.imagePath || '')); } catch { out = null; }
+    try { out = await build3dFromChat(text, String(req.body?.imagePath || ''), { imagePaths: Array.isArray(req.body?.imagePaths) ? req.body.imagePaths.slice(0, 4).map(String) : [], baseTaskId: String(req.body?.baseTaskId || '') }); } catch { out = null; }
   }
   if (!out && llmCandidates().length) {
     try {
@@ -387,47 +387,62 @@ function runBlenderOnce({ mode, genAbsDir, sourceAbs, imageAbs, prompt }) {
     });
   });
 }
-function latestBuildModel() {
-  const t = store.tasks().find((x) => x.type === 'generate-3d' && x.sessionKind === 'build' && x.status === 'completed' && x.result?.abs);
+function latestBuildModel(baseTaskId = '') {
+  const pool = store.tasks().filter((x) => x.type === 'generate-3d' && x.sessionKind === 'build' && x.status === 'completed' && x.result?.abs);
+  const t = baseTaskId ? (pool.find((x) => x.id === baseTaskId) || pool[0]) : pool[0];
   if (!t) return null;
   const abs = safeJoin(PROJECTS_ROOT, t.result.abs);
   return abs && fs.existsSync(abs) ? { task: t, abs, rel: t.result.abs } : null;
 }
-async function build3dFromChat(text, imagePathRel) {
+async function build3dFromChat(text, imagePathRel, opts = {}) {
+  const imagePathsIn = Array.isArray(opts.imagePaths) && opts.imagePaths.length ? opts.imagePaths.slice(0, 4).map(String) : (imagePathRel ? [String(imagePathRel)] : []);
   const low = text.toLowerCase();
   const has = (...ws) => ws.some((w) => low.includes(w));
   const subject = has('3d', 'tridimensional', 'modelo', 'personaje', 'gato', 'criatura', 'dragón', 'dragon', 'monstruo', 'mascota', 'humano', 'robot', 'guerrero', 'mago', 'héroe', 'heroe', 'animal', 'perro', 'caballo', 'estructura', 'edificio', 'castillo', 'torre', 'personajes');
   const createIntent = has('crea', 'crear', 'genera', 'generar', 'hazme', 'haz ', 'hazme', 'diseña', 'disena', 'convierte', 'modela', 'construye', 'prepara un modelo');
-  const editIntent = has('cambia', 'modifica', 'agranda', 'achica', 'añade', 'agrega', 'quita', 'pinta', 'colorea', 'viste', 'postura', 'anima', 'agrandar', 'agranda los ojos');
-  const latest = latestBuildModel();
+  const editIntent = has('cambia', 'modifica', 'agranda', 'achica', 'añade', 'agrega', 'quita', 'pinta', 'colorea', 'viste', 'postura', 'anima', 'agrandar', 'agranda los ojos', 'mueva', 'mueve', 'camina', 'camine', 'corre', 'levanta', 'saluda', 'animar');
+  const latest = latestBuildModel(String(opts.baseTaskId || ''));
   let mode = null;
   if (editIntent && latest && !has('otro nuevo', 'desde cero', 'nuevo modelo')) mode = 'edit';
   else if ((createIntent && subject) || has('3d', 'tridimensional') || (imagePathRel && createIntent)) mode = 'generate';
   if (!mode) return null;
-  const task = addTask({ type: 'generate-3d', sessionKind: 'build', prompt: text, status: 'running', params: { mode, imagePath: imagePathRel || '' } });
+  const isFusion = imagePathsIn.length > 1;
+  addTask({ type: 'coordinate', sessionKind: 'build', prompt: text, status: 'completed', agent: 'airi-coordinadora', result: isFusion ? `Plan de fusión: análisis de ${imagePathsIn.length} referencias → rasgos (rostro/pelo/ropa) → geometría (TRELLIS.2 si hay clave; si no Blender) → materiales/rig → exportación GLB/BLEND/OBJ/FBX` : 'Plan: interpretación en el chat → geometría (TRELLIS.2 si hay clave; si no Blender) → materiales/rig → exportación GLB/BLEND/OBJ/FBX' });
+  const task = addTask({ type: 'generate-3d', sessionKind: 'build', prompt: text, status: 'running', params: { mode, imagePath: imagePathRel || '', imagePaths: imagePathsIn } });
   const name = text.slice(0, 60);
   try {
     const genRel = `_generados3d/${task.id}`;
     const genAbsDir = safeJoin(PROJECTS_ROOT, genRel);
     fs.mkdirSync(genAbsDir, { recursive: true });
-    const imageAbs = imagePathRel ? (safeJoin(PROJECTS_ROOT, String(imagePathRel)) || '') : '';
-    const imageUsable = imageAbs && fs.existsSync(imageAbs) ? imageAbs : '';
+    const imageAbsList = imagePathsIn.map((p) => safeJoin(PROJECTS_ROOT, p) || '').filter((p) => p && fs.existsSync(p));
+    const imageAbs = imageAbsList[0] || '';
+    const imageUsable = imageAbs;
+    const imageJoined = imageAbsList.join(';');
     let engine = '';
     let providerName = 'blender-local';
+    let usedProvider = null;
     // 1) TRELLIS.2 IA si hay candidato configurado E imagen de referencia utilizable
     if (mode === 'generate' && threeDCandidates().length && imageUsable) {
       try {
-        const ext = path.extname(imageUsable).toLowerCase();
-        const mime = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.webp' ? 'image/webp' : ext === '.gif' ? 'image/gif' : 'image/png';
-        const buf = fs.readFileSync(imageUsable);
-        if (buf.length > 9 * 1024 * 1024) throw new Error('La imagen de referencia supera 9 MB para TRELLIS');
-        const out = await generateThreeD({ prompt: text, imageUrl: `data:${mime};base64,${buf.toString('base64')}`, params: {} });
+        let trellisImageUrl = '';
+        if (imageAbsList.length > 1 && imageCandidates().length) {
+          try { const fi = await generateImage({ prompt: text, params: {} }); if (fi?.url && /^(https?:|data:)/.test(fi.url)) trellisImageUrl = fi.url; } catch { /* sin imagen fusionada externa: se usa la primera referencia */ }
+        }
+        if (!trellisImageUrl) {
+          const ext = path.extname(imageUsable).toLowerCase();
+          const mime = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.webp' ? 'image/webp' : ext === '.gif' ? 'image/gif' : 'image/png';
+          const buf = fs.readFileSync(imageUsable);
+          if (buf.length > 9 * 1024 * 1024) throw new Error('La imagen de referencia supera 9 MB para TRELLIS');
+          trellisImageUrl = `data:${mime};base64,${buf.toString('base64')}`;
+        }
+        const out = await generateThreeD({ prompt: text, imageUrl: trellisImageUrl, params: {} });
         const dl = await fetch(out.url);
         if (!dl.ok) throw new Error(`Descarga del GLB de ${out.providerLabel}: HTTP ${dl.status}`);
         const srcGlb = path.join(genAbsDir, 'fuente.glb');
         fs.writeFileSync(srcGlb, Buffer.from(await dl.arrayBuffer()));
         engine = `TRELLIS.2 vía ${out.providerLabel}`;
         providerName = out.provider;
+        usedProvider = out.provider;
         if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: '' });
         else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
       } catch (e) { engine = ''; /* cae al motor local Blender */ }
@@ -435,7 +450,7 @@ async function build3dFromChat(text, imagePathRel) {
     // 2) Motor local Blender (geometría real; procedural por palabras clave del prompt)
     if (!engine) {
       if (!findBlender()) throw new Error('TRELLIS.2 IA necesita FAL_KEY, RUNWARE_API_KEY o THREE_D_API_URL en .env (con imagen de referencia), y Blender no está instalado para el motor local');
-      await runBlenderOnce({ mode, genAbsDir, sourceAbs: mode === 'edit' ? latest.abs : '', imageAbs: imageUsable, prompt: text });
+      await runBlenderOnce({ mode, genAbsDir, sourceAbs: mode === 'edit' ? latest.abs : '', imageAbs: imageJoined, prompt: text });
       engine = mode === 'edit' ? 'Blender local (edición del modelo actual)' : 'Blender local (geometría procedural)';
       providerName = 'blender-local';
     }
@@ -453,7 +468,7 @@ async function build3dFromChat(text, imagePathRel) {
     const reply = mode === 'edit'
       ? `Listo, mi señor: modifiqué el modelo actual («${name}») con ${engine}. Ya está en el Visor Cuerpo 3D; puede seguir pidiéndome cambios (color del pelo/ropa, ojos, armadura…) sobre el mismo modelo.`
       : `Listo, mi señor: generé el modelo 3D «${name}» con ${engine} — geometría real (GLB/BLEND/OBJ/FBX), no una imagen. Ya está en el Visor: gírelo con Rotar/Mover/Zoom y pida cambios como «cambia el pelo a azul» para editar el mismo modelo.`;
-    return { source: 'build3d', reply, task: done };
+    return { source: 'build3d', reply: reply + (mode === 'generate' && imageAbsList.length > 1 && !usedProvider ? ' Fusión local por paleta: piel de la 1ª referencia, pelo de la 2ª, ropa de la 3ª/última; con FLUX+TRELLIS configurados la fusión se haría con imagen generada + escultura IA.' : ''), task: done };
   } catch (e) {
     patchTask(task.id, { status: 'failed', error: String(e.message) });
     return { source: 'build3d', reply: `Mi señor, no pude generar el 3D: ${e.message}. Ponga FAL_KEY en .env para TRELLIS.2 IA (con imagen de referencia) o instale Blender para el motor local.`, task: patchTask(task.id, {}) };

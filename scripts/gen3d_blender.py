@@ -2,7 +2,7 @@
 # Uso: blender -b --factory-startup --python gen3d_blender.py -- <mode> <out.glb> <out.blend> <out.obj> <out.fbx> <source.glb|-> <imagen|-> <prompt...>
 #   mode: generate | edit   (edit sin instrucción reconocible = convertir/reexportar)
 import bpy, sys, os, math
-from mathutils import Vector
+from mathutils import Vector, Euler
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 mode = argv[0] if len(argv) > 0 else 'generate'
@@ -156,6 +156,14 @@ def build_humanoid(robot=False, fantasy=False):
     hair_c = color_near(['pelo', 'cabello'], (0.16, 0.1, 0.06))
     shirt_c = ref_color if (ref_color and ('imagen' in low or 'referencia' in low or 'foto' in low)) else color_near(['camiseta', 'camisa', 'ropa', 'vestido'], (0.1, 0.35, 0.8))
     pants_c = color_near(['pantalón', 'pantalon', 'pantalones'], (0.12, 0.14, 0.2))
+    if len(ref_colors) >= 2:
+        # Fusión local por paleta: tono de piel de la 1ª referencia, pelo de la 2ª, ropa de la 3ª (o última)
+        def _mix(a, b, f):
+            return tuple(a[i] * f + b[i] * (1 - f) for i in range(3))
+        if 'piel' not in low:
+            skin_c = _mix(ref_colors[0], (0.85, 0.62, 0.42), 0.45)
+        hair_c = tuple(c * 0.65 for c in ref_colors[1])
+        shirt_c = ref_colors[2] if len(ref_colors) > 2 else ref_colors[-1]
     skin = mat('Skin', skin_c, 0.55, 0.85 if robot else 0.0)
     shirt = mat('Shirt', shirt_c, 0.4 if robot else 0.85, 0.8 if robot else 0.0)
     pants = mat('Pants', pants_c, 0.4 if robot else 0.9, 0.7 if robot else 0.0)
@@ -341,7 +349,9 @@ def build_generic():
         cyl_between('Leg', (sx * 0.16, 0, 0.28), (sx * 0.18, 0, 0.06), 0.07, body)
         sphere('Foot', (sx * 0.18, -0.05, 0.045), (0.09, 0.12, 0.045), light)
 
-ref_color = ref_dominant_color(image) if image else None
+ref_colors = [ref_dominant_color(p) for p in image.split(';') if p] if image else []
+ref_colors = [c for c in ref_colors if c]
+ref_color = ref_colors[0] if ref_colors else None
 
 def set_mat_color(m, rgb, metal=None, rough=None):
     if not m.use_nodes:
@@ -393,13 +403,48 @@ def do_edit():
             set_mat_color(m, color); changed.append(m.name)
     print('EDIT_CHANGED ' + ','.join(changed))
 
+def make_animation(kind):
+    arm = next((o for o in bpy.data.objects if o.type == 'ARMATURE'), None)
+    if not arm:
+        print('ANIM_NO_ARMATURE'); return
+    action = bpy.data.actions.new(name='Walk' if kind == 'walk' else 'Wave')
+    arm.animation_data_create()
+    arm.animation_data.action = action
+    def bone_rot(name, euler, frame):
+        pb = arm.pose.bones.get(name)
+        if not pb:
+            return
+        pb.rotation_mode = 'QUATERNION'
+        pb.rotation_quaternion = Euler(euler).to_quaternion()
+        pb.keyframe_insert(data_path='rotation_quaternion', frame=frame)
+    for f in range(1, 26, 4):
+        t = (f - 1) / 24 * 2 * math.pi
+        s = math.sin(t)
+        if kind == 'walk':
+            bone_rot('upper_arm.L', (0.55 * s, 0, 0.08), f)
+            bone_rot('upper_arm.R', (-0.55 * s, 0, -0.08), f)
+            bone_rot('forearm.L', (0.3 * math.sin(t - 0.6), 0, 0), f)
+            bone_rot('forearm.R', (-0.3 * math.sin(t - 0.6), 0, 0), f)
+            bone_rot('thigh.L', (-0.5 * s, 0, 0), f)
+            bone_rot('thigh.R', (0.5 * s, 0, 0), f)
+            bone_rot('shin.L', (0.35 * max(0.0, -s), 0, 0), f)
+            bone_rot('shin.R', (0.35 * max(0.0, s), 0, 0), f)
+        else:
+            bone_rot('upper_arm.R', (0, 0, -2.1), f)
+            bone_rot('forearm.R', (0, 0, 0.55 * math.sin(t * 2)), f)
+            bone_rot('upper_arm.L', (0.12 * s, 0, 0.1), f)
+    print('ANIM_CREATED ' + kind)
+
 def save_and_export():
     for p in (out_glb, out_blend, out_obj, out_fbx):
         d = os.path.dirname(os.path.abspath(p))
         if d:
             os.makedirs(d, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(out_blend))
-    bpy.ops.export_scene.gltf(filepath=os.path.abspath(out_glb), export_format='GLB', export_apply=True, export_yup=True)
+    try:
+        bpy.ops.export_scene.gltf(filepath=os.path.abspath(out_glb), export_format='GLB', export_apply=True, export_yup=True, export_animations=True)
+    except TypeError:
+        bpy.ops.export_scene.gltf(filepath=os.path.abspath(out_glb), export_format='GLB', export_apply=True, export_yup=True)
     try:
         bpy.ops.wm.obj_export(filepath=os.path.abspath(out_obj))
     except Exception as e:
@@ -412,6 +457,10 @@ def save_and_export():
 
 if mode == 'edit':
     do_edit()
+    if any(w in low for w in ('camina', 'caminando', 'camine', 'caminar', 'corre', 'correr', 'corra', 'walking', 'running')):
+        make_animation('walk')
+    elif any(w in low for w in ('mueve los brazos', 'mueva los brazos', 'mover los brazos', 'mueva el brazo', 'mueve el brazo', 'levanta el brazo', 'saluda', 'saludar', 'anima', 'animar', 'wave')):
+        make_animation('wave')
 else:
     if any(w in low for w in ('gato', 'gatito', 'minino')):
         build_cat()
