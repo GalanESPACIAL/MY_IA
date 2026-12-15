@@ -63,16 +63,45 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         el.appendChild(renderer.domElement);
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 100);
-        const CAM0 = new THREE.Vector3(0, 1.1, 4.2);
+        const CAM0 = cube ? new THREE.Vector3(3.0, 2.35, 3.4) : new THREE.Vector3(0, 1.1, 4.2); // visor: vista elevada estilo Blender
         camera.position.copy(CAM0);
         scene.add(new THREE.AmbientLight(0xffffff, 1.6));
         const key = new THREE.DirectionalLight(0x8affd1, 2.2); key.position.set(2, 3, 4); scene.add(key);
         const rim = new THREE.DirectionalLight(0x19e3c2, 1.1); rim.position.set(-3, 1.5, -2); scene.add(rim);
         // Rejilla + ejes X/Y/Z SOLO en el visor grande (en el chat compacto no van: avatar limpio)
+        // Ejes gruesos (cilindro + cono de flecha) con etiqueta de texto flotante en la punta,
+        // en azul-verde neón: X cian a la derecha, Y verde arriba, Z azul hacia el frente.
         if (!compact) {
           const grid = new THREE.GridHelper(9, 18, 0x2a7f8c, 0x16424d);
           grid.position.y = -0.02; scene.add(grid);
-          scene.add(new THREE.AxesHelper(2.6));
+          const makeLabel = (text: string, css: string) => {
+            const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+            const ctx = cv.getContext('2d')!;
+            ctx.font = '900 150px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.lineWidth = 16; ctx.strokeStyle = 'rgba(2,10,18,0.9)'; ctx.strokeText(text, 128, 134);
+            ctx.fillStyle = css; ctx.fillText(text, 128, 134);
+            const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+            const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+            spr.scale.set(0.44, 0.44, 1); spr.renderOrder = 10;
+            return spr;
+          };
+          const makeAxis = (dir: any, color: number, css: string, label: string) => {
+            const g = new THREE.Group();
+            const len = 1.5;
+            const up = new THREE.Vector3(0, 1, 0);
+            const quat = new THREE.Quaternion().setFromUnitVectors(up, dir.clone().normalize());
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, len, 10), new THREE.MeshBasicMaterial({ color }));
+            shaft.quaternion.copy(quat); shaft.position.copy(dir.clone().multiplyScalar(len / 2)); g.add(shaft);
+            const tip = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.3, 18), new THREE.MeshBasicMaterial({ color }));
+            tip.quaternion.copy(quat); tip.position.copy(dir.clone().multiplyScalar(len + 0.13)); g.add(tip);
+            const tag = makeLabel(label, css); tag.position.copy(dir.clone().multiplyScalar(len + 0.34)); if (label === 'Z') { tag.position.y += 0.3; tag.scale.set(0.3, 0.3, 1); } g.add(tag);
+            return g;
+          };
+          const axes = new THREE.Group();
+          axes.add(makeAxis(new THREE.Vector3(1, 0, 0), 0x00cfff, '#38d6ff', 'X'));
+          axes.add(makeAxis(new THREE.Vector3(0, 1, 0), 0x00ff9d, '#37f07d', 'Y'));
+          axes.add(makeAxis(new THREE.Vector3(0, 0, 1), 0x2f7bff, '#4da3ff', 'Z'));
+          scene.add(axes);
         }
         // Fondo: imagen importada por el usuario (plano detrás del modelo)
         let backdrop: any = null;
@@ -91,12 +120,32 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         const loader = new GLTFLoader();
         let gltf: any;
         if (cube) {
-          // Escena del Visor (referencia): cubo neón sobre la rejilla, no la figura de Airi.
-          const geo = new THREE.BoxGeometry(1.25, 1.25, 1.25);
+          // Escena del Visor tipo Blender (escena por defecto) en azul-verde neón:
+          // cubo sólido sombreado turquesa con bordes neón #00f0ff sobre la rejilla,
+          // ejes del suelo, cámara wireframe a la izquierda y luz arriba a la derecha.
+          const geo = new THREE.BoxGeometry(0.95, 0.95, 0.95);
           const grp = new THREE.Group();
-          grp.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x0d4a3a, transparent: true, opacity: 0.55 })));
-          grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x19e3c2 })));
-          grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.62, 0.62, 0.62)), new THREE.LineBasicMaterial({ color: 0x00e68a })));
+          const face = (c: number) => new THREE.MeshBasicMaterial({ color: c });
+          // orden de materiales BoxGeometry: +x, -x, +y (arriba, clara), -y, +z (frontal), -z
+          grp.add(new THREE.Mesh(geo, [face(0x0e7f9e), face(0x0a6d8c), face(0x37e0d4), face(0x074b63), face(0x14b8c4), face(0x0b93a8)]));
+          grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x00f0ff })));
+          // Líneas de ejes por el suelo (como X/Y de Blender, aquí X cian y Z azul) cruzando toda la rejilla
+          const floorLine = (w: number, d: number, c: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, d), new THREE.MeshBasicMaterial({ color: c })); m.position.y = 0.008; return m; };
+          scene.add(floorLine(9, 0.035, 0x00cfff));
+          scene.add(floorLine(0.035, 9, 0x2f7bff));
+          // Cámara de la escena (wireframe: pirámide + rectángulo), a la izquierda mirando al cubo
+          const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+          const A = V(0.42, 0, 0), B = V(-0.3, 0.2, 0.28), C = V(-0.3, 0.2, -0.28), D = V(-0.3, -0.2, -0.28), E = V(-0.3, -0.2, 0.28);
+          const camObj = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([B, C, C, D, D, E, E, B, A, B, A, C, A, D, A, E]), new THREE.LineBasicMaterial({ color: 0x19e3c2, transparent: true, opacity: 0.9 }));
+          camObj.position.set(-1.3, 0.32, 0.7); camObj.rotation.y = 0.42; camObj.scale.setScalar(1.25); scene.add(camObj);
+          // Luz de la escena (icono: anillo con 8 rayos y bombilla), arriba a la derecha
+          const lightObj = new THREE.Group(); lightObj.position.set(0.2, 2.0, -1.4); lightObj.scale.setScalar(1.25);
+          lightObj.add(new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.012, 8, 32), new THREE.MeshBasicMaterial({ color: 0x00f0ff })));
+          const rayPts: any[] = [];
+          for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; rayPts.push(V(Math.cos(a) * 0.18, Math.sin(a) * 0.18, 0), V(Math.cos(a) * 0.27, Math.sin(a) * 0.27, 0)); }
+          lightObj.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(rayPts), new THREE.LineBasicMaterial({ color: 0x00e5ff })));
+          lightObj.add(new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 12), new THREE.MeshBasicMaterial({ color: 0x7dfcff })));
+          lightObj.rotation.set(0.4, -0.4, 0); scene.add(lightObj);
           gltf = { scene: grp, animations: [] };
         } else {
           gltf = await loader.loadAsync('airi/model.glb');
@@ -109,7 +158,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         const scale = 2.35 / Math.max(size.y || 1, 0.001);
         model.scale.setScalar(scale);
         model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
-        if (cube) { model.scale.setScalar(1.0); model.position.set(0, 0.63, 0); }
+        if (cube) { model.scale.setScalar(1.0); model.position.set(0, 0.48, 0); model.rotation.y = -0.55; }
         const group = new THREE.Group(); group.add(model); scene.add(group);
         const baseY = 0;
         apiRef.current.zoomBy = (f: number) => { camera.position.z = Math.min(9, Math.max(2.2, camera.position.z * f)); };
@@ -158,13 +207,13 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
           else group.rotation.y = s.mouseX * 0.45 + Math.sin(t * 0.6) * 0.05;
           group.rotation.x = s.mouseY * 0.12 + (s.speaking ? Math.sin(t * 7) * 0.02 : 0);
           group.rotation.z = s.listening ? 0.06 : Math.sin(t * 1.1) * 0.015;
-          camera.lookAt(0, 1.08, 0);
+          camera.lookAt(0, cube ? 0.55 : 1.08, 0);
           renderer.render(scene, camera);
           renderedOnce = true;
         };
         tick();
         setLoaded(true);
-        const ro = new ResizeObserver(() => { const nw = el.clientWidth, nh = el.clientHeight; if (nw && nh) { camera.aspect = nw / nh; camera.updateProjectionMatrix(); renderer.setSize(nw, nh); } });
+        const ro = new ResizeObserver(() => { const nw = el.clientWidth, nh = el.clientHeight; if (nw && nh) { camera.aspect = nw / nh; camera.updateProjectionMatrix(); renderer.setSize(nw, nh); renderer.render(scene, camera); } }); // setSize limpia el lienzo: redibujar siempre al redimensionar
         ro.observe(el);
         apiRef.current.ro = ro;
       } catch (e: any) {
@@ -180,17 +229,18 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
       {use3d ? <div ref={mountRef} className={`airi-canvas ${loaded ? 'on' : ''} ${compact ? 'airi-compact-media' : ''}`} aria-hidden={!loaded} /> : null}
       {use3d && loaded && !compact ? (
         <div className="viewer-tools">
-          <button type="button" className={`mini ${autoRotate ? '' : 'ghost'}`} onClick={() => setAutoRotate((v) => !v)} title="Rotar automáticamente">⟳ Rotar</button>
-          <button type="button" className={`mini ${moveMode ? '' : 'ghost'}`} onClick={() => setMoveMode((v) => !v)} title="Arrastra sobre el visor para mover a Airi">✥ Mover</button>
-          <button type="button" className="mini ghost" onClick={() => apiRef.current.zoomBy?.(0.85)} title="Acercar">⊕ Zoom</button>
-          <button type="button" className="mini ghost" onClick={() => apiRef.current.zoomBy?.(1.18)} title="Alejar">⊖ Zoom</button>
-          <button type="button" className="mini ghost" onClick={() => apiRef.current.resetView?.()} title="Restablecer vista">↺ Restablecer</button>
+          <button type="button" className={`vtool ${autoRotate ? 'on' : ''}`} onClick={() => setAutoRotate((v) => !v)} title="Rotar automáticamente" aria-label="Rotar"><span className="vtool-ico">⟳</span><span>Rotar</span></button>
+          <button type="button" className={`vtool ${moveMode ? 'on' : ''}`} onClick={() => setMoveMode((v) => !v)} title="Arrastra sobre el visor para mover" aria-label="Mover"><span className="vtool-ico">✥</span><span>Mover</span></button>
+          <button type="button" className="vtool" onClick={() => apiRef.current.zoomBy?.(0.85)} title="Acercar (Restablecer vuelve a la vista inicial)" aria-label="Zoom"><span className="vtool-ico">⊕</span><span>Zoom</span></button>
+          <button type="button" className="vtool" onClick={() => apiRef.current.resetView?.()} title="Restablecer vista" aria-label="Restablecer"><span className="vtool-ico">↺</span><span>Restablecer</span></button>
         </div>
       ) : null}
-      <div className="airi-3d-bar">
-        <span>{compact ? (loaded ? 'Airi 3D' : use3d ? 'Cargando…' : 'Airi') : cube ? (loaded ? 'Escena 3D · rejilla/ejes' : 'Cargando escena…') : loaded ? 'Airi 3D · rejilla/ejes · cuerpo entero' : use3d ? 'Cargando cuerpo 3D…' : 'Retrato de Airi'}</span>
-        <button type="button" className="mini" onClick={() => { setUse3d((v) => !v); setLoaded(false); setError(''); }}>{use3d ? (compact ? 'Foto' : 'Ver retrato') : (compact ? 'Cuerpo 3D' : 'Cargar cuerpo 3D')}</button>
-      </div>
+      {cube && !compact ? null : (
+        <div className="airi-3d-bar">
+          <span>{compact ? (loaded ? 'Airi 3D' : use3d ? 'Cargando…' : 'Airi') : loaded ? 'Airi 3D · rejilla/ejes · cuerpo entero' : use3d ? 'Cargando cuerpo 3D…' : 'Retrato de Airi'}</span>
+          <button type="button" className="mini" onClick={() => { setUse3d((v) => !v); setLoaded(false); setError(''); }}>{use3d ? (compact ? 'Foto' : 'Ver retrato') : (compact ? 'Cuerpo 3D' : 'Cargar cuerpo 3D')}</button>
+        </div>
+      )}
       {error ? <div className="warn">{error}</div> : null}
     </div>
   );
