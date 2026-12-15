@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import ChatAiri from './ChatAiri';
-import { SessionBuild, SessionMedia, SessionModels, SessionElectrical, SessionInject, loadTasks } from './sessions';
+import { SessionBuild, SessionApp3d, SessionMedia, SessionModels, SessionElectrical, SessionInject, loadTasks } from './sessions';
 
-type SessionId = 'build' | 'media' | 'models' | 'electrical' | 'inject';
+type SessionId = 'build' | 'app3d' | 'media' | 'models' | 'electrical' | 'inject';
 const TABS: { id: SessionId; label: string; icon: string; desc: string }[] = [
-  { id: 'build', label: 'Cuerpo 3D', icon: '⬡', desc: 'Construcción: visor 3D, videojuegos, apps y Minecraft' },
+  { id: 'build', label: 'Cuerpo 3D', icon: '⬡', desc: 'Visor 3D: genera y edita modelos tridimensionales con el chat' },
+  { id: 'app3d', label: 'APP 3D', icon: '📦', desc: 'Aplicaciones y juegos 3D descargables: proyectos, esqueletos Unity/web/Android y complementos Minecraft' },
   { id: 'media', label: 'Chat My_IA', icon: '💬', desc: 'Sesión 2: editor y reproductor multimedia' },
   { id: 'electrical', label: 'Electricidad', icon: '⚡', desc: 'Generador de planos y piezas' },
   { id: 'inject', label: 'Inyectar Código', icon: '‹/›', desc: 'Conexión de equipo, drivers y firmware' },
@@ -91,6 +92,7 @@ export default function App() {
         <div className={`shellgrid${chatOpen ? '' : ' chat-hidden'}`}>
           <div style={{ minWidth: 0 }}>
             {session === 'build' && <SessionBuild onTask={onTask} />}
+            {session === 'app3d' && <SessionApp3d onTask={onTask} />}
             {session === 'media' && <SessionMedia onTask={onTask} />}
             {session === 'models' && <SessionModels onTask={onTask} />}
             {session === 'electrical' && <SessionElectrical onTask={onTask} />}

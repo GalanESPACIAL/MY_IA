@@ -98,6 +98,82 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
   );
 }
 
+/* ---------------- SESIÓN APP 3D · Aplicaciones y juegos 3D descargables ---------------- */
+export function SessionApp3d({ onTask }: { onTask: () => void }) {
+  const [name, setName] = useState('Mi app 3D');
+  const [engine, setEngine] = useState('unity');
+  const [genre, setGenre] = useState('aventura');
+  const [players, setPlayers] = useState(1);
+  const [controls, setControls] = useState<string[]>(['teclado+raton']);
+  const [mc, setMc] = useState({ name: 'Aventuras MY_IA', creatureName: 'Guardián Sombrío', identifier: 'guardian_sombrio', health: 40, damage: 5, color: '#4080ff', hostile: true });
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const toggleControl = (c: string) => setControls((s) => s.includes(c) ? s.filter((x) => x !== c) : [...s, c]);
+  const create = async () => {
+    setErr(''); setMsg('');
+    try { const p = await api.createProject({ name, kind: 'game', engine, genre, controls, players, sessionKind: 'app3d' }); setMsg(`Proyecto creado: ${p.name} en tu carpeta Proyectos\\${p.folder}`); onTask(); }
+    catch (e: any) { setErr(e.message); }
+  };
+  const skeleton = async (eng: string) => {
+    setErr('');
+    try { const b = await api.skeleton({ projectName: name, engine: eng, genre, controls, players }); saveBlob(b, `${name.replace(/[^a-z0-9]+/gi, '_')}-${eng}.zip`); setMsg('Esqueleto descargado (ZIP real).'); onTask(); }
+    catch (e: any) { setErr(e.message); }
+  };
+  const minecraft = async (format?: string) => {
+    setErr('');
+    try { const b = await api.minecraft(format ? { ...mc, format } : mc); saveBlob(b, format === 'mcpack' ? `${mc.identifier}_rp.mcpack` : `${mc.identifier}.mcaddon`); setMsg(format === 'mcpack' ? 'Resource pack .mcpack descargado (solo RP).' : 'Complemento .mcaddon descargado. Ábrelo con Minecraft Bedrock instalado para importarlo.'); onTask(); }
+    catch (e: any) { setErr(e.message); }
+  };
+  return (
+    <div>
+      <div className="panel">
+        <div className="viewer-head"><h2>📦 APP 3D | Aplicaciones y juegos 3D</h2><FullBtn title="Ver APP 3D en toda la pantalla" /></div>
+        <p>Aquí construyes la app o juego 3D descargable; los modelos tridimensionales se crean en <b>⬡ Cuerpo 3D</b> (visor + chat). Unity 6 y Blender se usan si están detectados (Inyectar Código).</p>
+        {err ? <div className="err">{err}</div> : null}{msg ? <div className="notice">{msg}</div> : null}
+        <div className="grid2">
+          <div>
+            <label>Nombre de la app / juego</label><input value={name} onChange={(e) => setName(e.target.value)} />
+            <label>Motor / destino</label><select value={engine} onChange={(e) => setEngine(e.target.value)}><option value="unity">Unity 6 (6000.6.12f1)</option><option value="web">Web (HTML5 jugable)</option><option value="android">Android APK (plantilla Gradle)</option></select>
+            <label>Género</label><select value={genre} onChange={(e) => setGenre(e.target.value)}>{['aventura', 'rpg', 'estrategia', 'supervivencia', 'terror', 'fantasia', '2d', '3d', 'mundo-abierto', 'mascotas', 'criaturas', 'multijugador'].map((g) => <option key={g} value={g}>{g}</option>)}</select>
+          </div>
+          <div>
+            <label>Controles</label>
+            <div className="chips">{['teclado', 'raton', 'teclado+raton', 'mando', 'tactil', 'personalizado'].map((c) => <button type="button" key={c} className={`chip ${controls.includes(c) ? 'on' : ''}`} onClick={() => toggleControl(c)}>{c}</button>)}</div>
+            <label>Jugadores</label>
+            <div className="chips">{[1, 2, 4].map((n) => <button type="button" key={n} className={`chip ${players === n ? 'on' : ''}`} onClick={() => setPlayers(n)}>{n === 1 ? '1 jugador' : n === 2 ? '2 jugadores' : '4 jugadores (si el diseño lo permite)'}</button>)}</div>
+            <div className="notice">Multijugador en red requiere la infraestructura/servidor del juego; el esqueleto local es 1–4 en el mismo equipo. La compatibilidad 32/64 bits se verifica según el motor al exportar (Unity → Windows x64).</div>
+          </div>
+        </div>
+        <div className="row" style={{ marginTop: 8 }}>
+          <button type="button" onClick={() => void create()}>Crear proyecto</button>
+          <button type="button" className="ghost" onClick={() => void skeleton('unity')}>⬇ Esqueleto Unity (.zip)</button>
+          <button type="button" className="ghost" onClick={() => void skeleton('web')}>⬇ Juego web jugable (.zip)</button>
+          <button type="button" className="ghost" onClick={() => void skeleton('android')}>⬇ Proyecto Android APK (.zip)</button>
+        </div>
+      </div>
+      <div className="panel" style={{ marginTop: 14 }}>
+        <h2>⛏️ Complemento Minecraft Bedrock (.mcaddon real)</h2>
+        <div className="grid2">
+          <div>
+            <label>Nombre del addon</label><input value={mc.name} onChange={(e) => setMc({ ...mc, name: e.target.value })} />
+            <label>Nombre de la criatura</label><input value={mc.creatureName} onChange={(e) => setMc({ ...mc, creatureName: e.target.value })} />
+            <label>Identificador (a_z, 0-9, _)</label><input value={mc.identifier} onChange={(e) => setMc({ ...mc, identifier: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') })} />
+          </div>
+          <div>
+            <label>Salud (HP)</label><input type="number" min={1} max={500} value={mc.health} onChange={(e) => setMc({ ...mc, health: Number(e.target.value) })} />
+            <label>Daño de ataque</label><input type="number" min={0} max={100} value={mc.damage} onChange={(e) => setMc({ ...mc, damage: Number(e.target.value) })} />
+            <label>Color de textura (hex)</label><input value={mc.color} onChange={(e) => setMc({ ...mc, color: e.target.value })} />
+            <label>Comportamiento</label><select value={mc.hostile ? 'hostil' : 'pacifica'} onChange={(e) => setMc({ ...mc, hostile: e.target.value === 'hostil' })}><option value="hostil">Hostil (ataca)</option><option value="pacifica">Pacífica (deambula)</option></select>
+          </div>
+        </div>
+        <button type="button" style={{ marginTop: 10 }} onClick={() => void minecraft()}>⬇ Generar y descargar .mcaddon</button>{' '}
+        <button type="button" className="ghost" onClick={() => void minecraft('mcpack')}>⬇ Solo .mcpack (RP)</button>
+        <p className="hint">Incluye BP+RP con manifiestos validados, entidad, huevo de aparición, receta, textura PNG generada y README. No se modifica ningún mundo: para trabajar sobre un mundo tuyo, haz primero una copia.</p>
+      </div>
+    </div>
+  );
+}
+
 /* ---------------- SESIÓN 2 · Media (editor con pistas) ---------------- */
 type Clip = { id: string; name: string; url: string; kind: 'image' | 'video'; subtitle: string; seconds: number; stored?: string; fxName?: string; ttsUrl?: string; musicUrl?: string; musicName?: string };
 const FX_PRESETS: Record<string, { label: string; css: string; rate?: number }> = {
