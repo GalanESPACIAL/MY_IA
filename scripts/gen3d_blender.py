@@ -1,7 +1,7 @@
 # MY_IA · Generador 3D local con Blender (sin conexión, geometría real)
 # Uso: blender -b --factory-startup --python gen3d_blender.py -- <mode> <out.glb> <out.blend> <out.obj> <out.fbx> <source.glb|-> <imagen|-> <prompt...>
 #   mode: generate | edit   (edit sin instrucción reconocible = convertir/reexportar)
-import bpy, sys, os, math
+import bpy, sys, os, math, unicodedata
 from mathutils import Vector, Euler
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
@@ -11,6 +11,7 @@ source = argv[5] if len(argv) > 5 and argv[5] != '-' else ''
 image = argv[6] if len(argv) > 6 and argv[6] != '-' else ''
 prompt = ' '.join(argv[7:]) if len(argv) > 7 else ''
 low = prompt.lower()
+low_normalized = ''.join(c for c in unicodedata.normalize('NFD', low) if unicodedata.category(c) != 'Mn')
 
 # Limpiar escena (factory-startup trae cubo/cámara/luz por defecto)
 bpy.ops.object.select_all(action='SELECT')
@@ -497,12 +498,86 @@ def do_edit():
         for o in bpy.data.objects:
             if o.type == 'MESH':
                 mod = o.modifiers.new('Wave', 'WAVE'); mod.height = 0.04; mod.width = 1.2; mod.speed = 0.35; changed.append(obj_name(o) + ':Wave')
+    if any(w in low_normalized for w in ('mejora los brazos', 'mejora sus brazos', 'mejorar brazos', 'define los brazos')):
+        for o in bpy.data.objects:
+            if o.type == 'MESH' and any(w in o.name.lower().replace('_', '') for w in ('upperarm', 'forearm', 'hand')):
+                o.scale.x *= 1.12
+                o.scale.y *= 1.12
+                changed.append(obj_name(o) + ':refine-arms')
+    if any(w in low_normalized for w in ('mejora las piernas', 'mejora sus piernas', 'mejorar piernas', 'define las piernas')):
+        for o in bpy.data.objects:
+            if o.type == 'MESH' and any(w in o.name.lower().replace('_', '') for w in ('thigh', 'shin', 'calf', 'foot')):
+                o.scale.x *= 1.12
+                o.scale.y *= 1.12
+                changed.append(obj_name(o) + ':refine-legs')
+    if any(w in low_normalized for w in ('mejora el rostro', 'mejora su rostro', 'mejorar rostro', 'mejora la cara', 'mejora su cara', 'mejora los detalles de su rostro', 'mejora detalles del rostro')):
+        for o in bpy.data.objects:
+            if o.type == 'MESH' and any(w in o.name.lower() for w in ('head', 'eye', 'ojo', 'nose', 'nose', 'nariz')):
+                factor = 1.08 if any(w in o.name.lower() for w in ('head', 'cabeza')) else 1.12
+                o.scale.x *= factor
+                o.scale.y *= factor
+                o.scale.z *= factor
+                changed.append(obj_name(o) + ':refine-face')
+    if any(w in low_normalized for w in ('agrega las piernas', 'agrega dos piernas', 'agregale las piernas', 'agregale las dos piernas', 'anade las piernas', 'anade dos piernas', 'anadele las piernas', 'anadele las dos piernas', 'completa las piernas')):
+        named_parts = [o for o in bpy.data.objects if o.type == 'MESH' and any(w in o.name.lower().replace('_', '') for w in ('thigh', 'shin', 'calf', 'foot', 'leg'))]
+        sides = {
+            side for side in ('l', 'r')
+            if any(
+                o.name.lower().replace('_', '').endswith(side)
+                or o.name.lower().replace('_', '').endswith('left' if side == 'l' else 'right')
+                for o in named_parts
+            )
+        }
+        missing_sides = [side for side in ('l', 'r') if side not in sides]
+        if named_parts and missing_sides:
+            body_parts = [o for o in bpy.data.objects if o.type == 'MESH' and any(w in o.name.lower() for w in ('pelvis', 'torso', 'body', 'chest'))]
+            if not body_parts:
+                raise RuntimeError('No se añadieron piernas: no pude localizar una pelvis o torso estructurado para colocarlas con seguridad.')
+            points = [o.matrix_world @ Vector(corner) for o in body_parts for corner in o.bound_box]
+            min_z = min(p.z for p in points)
+            max_z = max(p.z for p in points)
+            min_x = min(p.x for p in points)
+            max_x = max(p.x for p in points)
+            center_x = (min_x + max_x) / 2
+            height = max(max_z - min_z, 0.3)
+            separation = max((max_x - min_x) * 0.18, 0.08)
+            hip_z = min_z + height * 0.15
+            knee_z = min_z - height * 0.38
+            ankle_z = min_z - height * 0.82
+            depth = sum(p.y for p in points) / len(points)
+            radius = max((max_x - min_x) * 0.08, 0.035)
+            source_material = next((slot.material for o in body_parts for slot in o.material_slots if slot.material), None)
+            arm = next((o for o in bpy.data.objects if o.type == 'ARMATURE'), None)
+            for side in missing_sides:
+                sx = -1 if side == 'l' else 1
+                x = center_x + sx * separation
+                upper = cyl_between('AddedThigh' + side.upper(), (x, depth, hip_z), (x, depth, knee_z), radius, source_material)
+                lower = cyl_between('AddedShin' + side.upper(), (x, depth, knee_z), (x, depth, ankle_z), radius * 0.78, source_material)
+                foot = box('AddedFoot' + side.upper(), (x, depth - radius, ankle_z - radius * 0.45), (radius * 1.25, radius * 2.2, radius), source_material)
+                if arm:
+                    for obj, bone_name in ((upper, 'thigh.' + side.upper()), (lower, 'shin.' + side.upper()), (foot, 'shin.' + side.upper())):
+                        bone = arm.data.bones.get(bone_name)
+                        if not bone:
+                            continue
+                        group = obj.vertex_groups.new(name=bone_name)
+                        group.add(list(range(len(obj.data.vertices))), 1.0, 'REPLACE')
+                        modifier = obj.modifiers.new('Armature', 'ARMATURE')
+                        modifier.object = arm
+                        world = obj.matrix_world.copy()
+                        obj.parent = arm
+                        obj.matrix_world = world
+                changed.extend((upper.name, lower.name, foot.name))
+        elif named_parts:
+            raise RuntimeError('No añadí geometría: el modelo ya tiene piernas a ambos lados; no las dupliqué.')
+        else:
+            raise RuntimeError('No añadí piernas: esta malla no tiene partes anatómicas identificables. La geometría está preservada; se necesita un modelo estructurado para colocarlas con seguridad.')
     print('EDIT_CHANGED ' + ','.join(changed))
+    return bool(changed)
 
 def make_animation(kind):
     arm = next((o for o in bpy.data.objects if o.type == 'ARMATURE'), None)
     if not arm:
-        print('ANIM_NO_ARMATURE'); return
+        print('ANIM_NO_ARMATURE'); return False
     action = bpy.data.actions.new(name='Walk' if kind == 'walk' else 'Wave')
     arm.animation_data_create()
     arm.animation_data.action = action
@@ -530,6 +605,7 @@ def make_animation(kind):
             bone_rot('forearm.R', (0, 0, 0.55 * math.sin(t * 2)), f)
             bone_rot('upper_arm.L', (0.12 * s, 0, 0.1), f)
     print('ANIM_CREATED ' + kind)
+    return True
 
 def save_and_export():
     # Sin atributos de color residuales (en re-exportaciones GLB->Blender->GLB multiplicaban el difuso a negro)
@@ -557,11 +633,14 @@ def save_and_export():
     print('GEN3D_OK ' + out_glb)
 
 if mode == 'edit':
-    do_edit()
-    if any(w in low for w in ('camina', 'caminando', 'camine', 'caminar', 'corre', 'correr', 'corra', 'walking', 'running')):
-        make_animation('walk')
-    elif any(w in low for w in ('mueve los brazos', 'mueva los brazos', 'mover los brazos', 'mueva el brazo', 'mueve el brazo', 'levanta el brazo', 'saluda', 'saludar', 'anima', 'animar', 'wave')):
-        make_animation('wave')
+    edit_changed = do_edit()
+    animation_created = False
+    if any(w in low_normalized for w in ('camina', 'caminando', 'camine', 'caminar', 'corre', 'correr', 'corra', 'walking', 'running')):
+        animation_created = make_animation('walk')
+    elif any(w in low_normalized for w in ('mueve los brazos', 'mueva los brazos', 'mover los brazos', 'mueva el brazo', 'mueve el brazo', 'levanta el brazo', 'saluda', 'saludar', 'anima', 'animar', 'wave')):
+        animation_created = make_animation('wave')
+    if not edit_changed and not animation_created:
+        raise RuntimeError('La instrucción no coincide con una edición disponible para las partes estructuradas de este modelo; no se exportó una versión sin cambios.')
 else:
     if any(w in low for w in ('gato', 'gatito', 'minino')):
         build_cat()
@@ -569,7 +648,7 @@ else:
         build_creature()
     elif any(w in low for w in ('castillo', 'edificio', 'estructura', 'torre', 'casa', 'fortaleza')):
         build_structure()
-    elif any(w in low for w in ('humano', 'personaje', 'persona', 'hombre', 'mujer', 'chico', 'chica', 'robot', 'guerrero', 'mago', 'hada', 'elfo', 'héroe', 'heroe', 'picapiedra', 'flintstone', 'pedro')):
+    elif any(w in low for w in ('humano', 'personaje', 'persona', 'cuerpo', 'hombre', 'mujer', 'chico', 'chica', 'robot', 'guerrero', 'mago', 'hada', 'elfo', 'héroe', 'heroe', 'picapiedra', 'flintstone', 'pedro')):
         build_humanoid(robot=('robot' in low), fantasy=any(w in low for w in ('mago', 'hada', 'elfo', 'guerrero', 'fantasía', 'fantasia')))
     else:
         build_generic()

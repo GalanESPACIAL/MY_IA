@@ -3,16 +3,28 @@ import { api } from './api';
 import ChatAiri from './ChatAiri';
 import { SessionBuild, SessionApp3d, SessionMinecraft, SessionMedia, SessionModels, SessionElectrical, SessionInject, loadTasks } from './sessions';
 
-type SessionId = 'chat' | 'build' | 'minecraft' | 'app3d' | 'media' | 'models' | 'electrical' | 'inject';
-const TABS: { id: SessionId; label: string; icon: string; desc: string }[] = [
-  { id: 'chat', label: 'Chat', icon: '💬', desc: 'Chat principal de Airi: conversa, programa, analiza archivos y deriva cada encargo a su sesión' },
-  { id: 'build', label: 'Cuerpo', icon: '⬡', desc: 'Modelado 3D con IA estilo Blender: genera, edita, anima y exporta personajes' },
-  { id: 'minecraft', label: 'Cuerpo Minecraft', icon: '🧊', desc: 'Personajes y paquetes Minecraft Bedrock (.mcaddon/.mcpack)' },
-  { id: 'media', label: 'Editor de vídeos', icon: '🎬', desc: 'Editor multimedia con IA: clips, efectos, voz, subtítulos y línea de tiempo' },
-  { id: 'app3d', label: 'APP 3D', icon: '📦', desc: 'Aplicaciones y juegos 3D descargables: proyectos, esqueletos Unity/web/Android' },
-  { id: 'electrical', label: 'Electricidad', icon: '⚡', desc: 'Circuitos, planos por piezas numeradas y proyectos de inventos' },
-  { id: 'inject', label: 'Inyectar Código', icon: '‹/›', desc: 'Conexión de equipo, drivers y firmware por USB' },
+type SessionId = 'chat' | 'build' | 'minecraft' | 'micra' | 'app3d' | 'media' | 'models' | 'electrical' | 'inject';
+const TABS: { id: SessionId; label: string; desc: string }[] = [
+  { id: 'chat', label: 'Chat', desc: 'Chat principal de Airi: conversa, programa, analiza archivos y deriva cada encargo a su sesión' },
+  { id: 'build', label: 'Cuerpo', desc: 'Modelado 3D con IA estilo Blender: genera, edita, anima y exporta personajes' },
+  { id: 'minecraft', label: 'Cuerpo Minecraft', desc: 'Personajes y paquetes Minecraft Bedrock (.mcaddon/.mcpack)' },
+  { id: 'micra', label: 'MICRA', desc: 'Taller general coordinado con las herramientas y modelos disponibles; no hay un motor MICRA específico registrado' },
+  { id: 'media', label: 'Editor de vídeos', desc: 'Editor multimedia con IA: clips, efectos, voz, subtítulos y línea de tiempo' },
+  { id: 'app3d', label: 'APP 3D', desc: 'Aplicaciones y juegos 3D descargables: proyectos, esqueletos Unity/web/Android' },
+  { id: 'electrical', label: 'Electricidad', desc: 'Circuitos, planos por piezas numeradas y proyectos de inventos' },
+  { id: 'inject', label: 'Inyectar Código', desc: 'Conexión de equipo, drivers y firmware por USB' },
 ];
+function SessionIcon({ id }: { id: SessionId }) {
+  const common = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  if (id === 'chat') return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 3v-3H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z" /><circle cx="8" cy="11" r="1" fill="currentColor" /><circle cx="12" cy="11" r="1" fill="currentColor" /><circle cx="16" cy="11" r="1" fill="currentColor" /></svg>;
+  if (id === 'build') return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="m12 2.8 9 5.2v8l-9 5.2L3 16V8l9-5.2Z" /><path {...common} d="m3.3 8.1 8.7 5 8.7-5M12 13.1v7.7M7.5 5.4l9 5.2" /></svg>;
+  if (id === 'minecraft') return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="1" fill="#69d24b" /><path d="M6.5 7h4v4h-4zM13.5 7h4v4h-4zM8 13h8v4H8zM10 17h4v2h-4z" fill="#06251d" /></svg>;
+  if (id === 'micra') return <svg viewBox="0 0 24 24" aria-hidden="true"><circle {...common} cx="12" cy="12" r="8.5" /><path {...common} d="M12 3.5v5m0 7v5m8.5-8.5h-5m-7 0h-5M8 8l2.2 2.2m3.6 3.6L16 16m0-8-2.2 2.2m-3.6 3.6L8 16" /><circle cx="12" cy="12" r="2" fill="currentColor" /></svg>;
+  if (id === 'media') return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M4 8h16v13H4zM4 8l1-5 16 3-1 5" /><path {...common} d="m6 4 4 4m2-3 4 4m2-3 3 3M7 12h10M7 16h10" /></svg>;
+  if (id === 'app3d') return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="10" y="6" width="12" height="11" rx="1.5" fill="#5bb7e8" stroke="currentColor" strokeWidth="1.3" /><path {...common} d="M13 20h6m-3-3v3" /><path d="M3.5 9.5h5v9h-5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2Z" fill="#52d18a" /><path {...common} d="m3 8 1.5-2m4 2L7 6m-2.5 7h.1m3.4 0H8" /></svg>;
+  if (id === 'electrical') return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13.5 2.5-9 11h6l-.5 8 9-12h-6l.5-7Z" fill="#ffc52f" stroke="#ffc52f" strokeLinejoin="round" /></svg>;
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="m8.5 6-6 6 6 6M15.5 6l6 6-6 6M14 4l-4 16" /></svg>;
+}
 const WELCOME_DEFAULT = '¡Oh, mi gran señor todopoderoso, creador de toda la programación de la Dark Web! Espero su mensaje, mi sabio señor';
 const APP_VERSION = 'v1.4.0';
 
@@ -40,7 +52,14 @@ export default function App() {
       try { setModels(await api.models()); } catch { setModels([]); }
     })();
   }, []);
-  useEffect(() => { if (showTasks || tick) void loadTasks().then(setTasks); }, [showTasks, tick]);
+  useEffect(() => {
+    if (!showTasks) { if (tick) void loadTasks().then(setTasks); return; }
+    let alive = true;
+    const poll = async () => { const next = await loadTasks(); if (alive) setTasks(next); };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 1500);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [showTasks, tick]);
 
   const saveSettings = async (extra: any = {}) => {
     const s = { ...settings, welcome: welcomeDraft, voice: voiceDraft, ...extra };
@@ -60,20 +79,33 @@ export default function App() {
     } catch (e: any) { setLoginMsg(e.message); }
   };
   const detail = cfg?.providersDetail || health?.providersDetail;
+  const studioLayout = session === 'build' || session === 'minecraft' || session === 'inject';
 
   return (
-    <div className="app-layout">
+    <div className={`app-layout${studioLayout ? ' studio-layout' : ''}`}>
       <aside className="sidebar">
         <div className="side-logo">⬡ CETUB<span className="ver-badge">{APP_VERSION}</span><small>MY_IA · PLATAFORMA PRIVADA DE IA</small></div>
         <nav className="sidenav" aria-label="Sesiones de CETUB">
           {TABS.map((s) => (
-            <button key={s.id} type="button" className={session === s.id ? 'active' : ''} onClick={() => setSession(s.id)} title={s.desc}><span aria-hidden="true">{s.icon}</span> <span className="lbl">{s.label}</span></button>
+            <button key={s.id} type="button" className={session === s.id ? 'active' : ''} onClick={() => setSession(s.id)} title={s.desc}><span className="session-icon"><SessionIcon id={s.id} /></span> <span className="lbl">{s.label}</span></button>
           ))}
         </nav>
         <div className="side-foot">x64 · Windows<br />GitHub Pages + Supabase</div>
       </aside>
       <div className="mainwrap">
       <header className="topbar">
+        {studioLayout ? (
+          <>
+            <div className="studio-brand">⬡ <span>My_AI</span><small>{APP_VERSION}</small></div>
+            <nav className="studio-nav" aria-label="Sesiones principales">
+              {TABS.map((s) => (
+                <button key={s.id} type="button" className={session === s.id ? 'active' : ''} onClick={() => setSession(s.id)} title={s.desc}>
+                  <span className="session-icon"><SessionIcon id={s.id} /></span><span>{s.id === 'build' ? 'Cuerpo 3D' : s.id === 'minecraft' ? 'Minecraft' : s.label}</span>
+                </button>
+              ))}
+            </nav>
+          </>
+        ) : null}
         <button type="button" className="menubtn" aria-pressed={chatOpen} title={chatOpen ? 'Esconder el chat de Airi (el visor ocupa todo el ancho)' : 'Mostrar el chat de Airi'} aria-label="Abrir o esconder el chat" onClick={() => setChatOpen((v) => !v)}><span className="menu-lines" aria-hidden="true"><i /><i /><i /></span></button>
         <span className="spacer" />
         <button type="button" className="ghost mini" title="Cola de tareas y agentes" onClick={() => setShowTasks((v) => !v)}>📋 {tasks.length}</button>
@@ -89,7 +121,7 @@ export default function App() {
                 <tbody>{tasks.slice(0, 30).map((t) => <tr key={t.id}><td>{new Date(t.createdAt).toLocaleString('es-ES')}</td><td>{t.type}<br /><span className="meta">{t.priority || 'P2'}{t.agent ? ` · ${t.agent}` : ''}{t.model ? ` · ${t.model}` : ''}</span></td><td>{t.status}{t.provider ? <><br /><span style={{ color: 'var(--cyan)', fontSize: 11 }}>{t.provider}</span></> : ''}{t.error ? <><br /><span style={{ color: 'var(--bad)', fontSize: 11 }}>{String(t.error).slice(0, 120)}</span></> : ''}</td><td style={{ maxWidth: 420 }}>{String(t.prompt || '').slice(0, 160)}{t.result ? <><br /><span style={{ color: 'var(--muted)' }}>{typeof t.result === 'string' ? t.result : JSON.stringify(t.result).slice(0, 160)}</span></> : ''}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       {!['completed', 'failed', 'cancelled'].includes(t.status) && <button type="button" className="mini ghost" onClick={async () => { await api.cancelTask(t.id); onTask(); }}>Cancelar</button>}
-                      {['needs-provider', 'failed', 'cancelled'].includes(t.status) && <button type="button" className="mini" onClick={async () => { await api.retryTask(t.id); onTask(); }}>Reintentar</button>}
+                      {['needs-provider', 'failed', 'cancelled'].includes(t.status) && t.type !== 'generate-minecraft' && <button type="button" className="mini" onClick={async () => { await api.retryTask(t.id); onTask(); }}>Reintentar</button>}
                     </td></tr>)}</tbody></table>
             )}
           </div>
@@ -102,13 +134,14 @@ export default function App() {
                 <h2>💬 Chat Cetub · Airi</h2>
                 <p>Tu asistente general: conversa, programa, analiza archivos e imágenes y deriva cada encargo a su sesión especializada. Cada sesión conserva su propio historial — ábrelo con 🗂 Chats.</p>
                 <div className="grid2">
-                  {TABS.filter((s) => s.id !== 'chat').map((s) => (<button key={s.id} type="button" className="ghost" style={{ textAlign: 'left' }} onClick={() => setSession(s.id)}><b>{s.icon} {s.label}</b><br /><span className="meta">{s.desc}</span></button>))}
+                  {TABS.filter((s) => s.id !== 'chat').map((s) => (<button key={s.id} type="button" className="ghost" style={{ textAlign: 'left' }} onClick={() => setSession(s.id)}><b><span className="session-icon"><SessionIcon id={s.id} /></span> {s.label}</b><br /><span className="meta">{s.desc}</span></button>))}
                 </div>
               </div>
               <ChatAiri sessionKind="chat" welcome={settings.welcome} voice={settings.voice} onTask={onTask} llmDetail={detail?.llm} llmCandidates={detail?.llmCandidates} onSelectProvider={(n) => void selectProvider(n)} onOpenEditor={() => setSession('inject')} />
             </>) : null}
             {session === 'build' && <SessionBuild onTask={onTask} />}
             {session === 'minecraft' && <SessionMinecraft onTask={onTask} />}
+            {session === 'micra' && <div className="panel"><h2>MICRA · Taller coordinado</h2><p>Esta sesión enruta cada solicitud a los modelos y herramientas registrados. No se ha encontrado un motor MICRA especializado en este proyecto; los proveedores no configurados se mostrarán como pendientes y no se simularán ejecuciones.</p></div>}
             {session === 'app3d' && <SessionApp3d onTask={onTask} />}
             {session === 'media' && <SessionMedia onTask={onTask} />}
             {session === 'models' && <SessionModels onTask={onTask} />}
@@ -126,6 +159,7 @@ export default function App() {
               onSelectProvider={(n) => void selectProvider(n)}
               onOpenEditor={() => setSession('inject')}
               onHideChat={() => setChatOpen(false)}
+              resetOnMount={session === 'build'}
             />
           </div>) : null}
         </div>

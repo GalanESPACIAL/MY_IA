@@ -40,6 +40,14 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
 .footer{display:flex;gap:22px;flex-wrap:wrap;align-items:center;justify-content:center;color:var(--muted);font-size:13px;padding:26px 0 34px;border-top:1px solid #0d4a42;margin-top:26px}
 .footer button{background:none;border:none;color:var(--cyan);font-size:13px}
 .footer button:hover{text-decoration:underline}
+.auth-panel{width:min(980px,calc(100% - 32px));margin:0 auto 24px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(7,32,43,.85)}
+.auth-panel h2{margin:0 0 6px;font-size:16px;color:var(--cyan)}
+.auth-panel p{margin:0 0 10px;font-size:12px;color:var(--muted)}
+.auth-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.auth-fields input{min-width:0;background:#04141c;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:9px}
+.auth-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.auth-actions .status{font-size:12px;color:var(--muted)}
+@media(max-width:650px){.auth-fields{grid-template-columns:1fr}}
 .modalbg{position:fixed;inset:0;background:rgba(2,10,14,.74);display:grid;place-items:center;z-index:50;padding:16px}
 .modalbg[hidden]{display:none}
 .modalcard{width:min(480px,100%);background:linear-gradient(180deg,#082733,#041a23);border:1px solid var(--cyan);border-radius:16px;padding:20px;box-shadow:0 0 26px rgba(25,227,194,.35)}
@@ -47,7 +55,75 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
 .modalcard input{width:100%;background:#04141c;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:11px 12px;margin:10px 0}
 .modalbtns{display:flex;gap:10px;align-items:center}
 .modalbtns .save{background:linear-gradient(90deg,var(--green),var(--green2));border:none;color:#02261a;font-weight:800;border-radius:9px;padding:10px 16px}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;margin:18px 0 24px;align-items:stretch}
+.studio-panel,.chat-panel{min-width:0;background:linear-gradient(180deg,#071d27,#04151d);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.4);overflow:hidden}
+.studio-panel{display:flex;flex-direction:column;min-height:570px}
+.studio-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 13px;border-bottom:1px solid #0d4a42}
+.studio-head strong{font-size:15px;flex:1}
+.studio-head .minibtn{padding:6px 9px}
+.studio-head .active{border-color:var(--cyan);color:var(--cyan);background:rgba(25,227,194,.13)}
+.studio-state{font-size:10px;color:var(--cyan);border:1px solid var(--line);border-radius:999px;padding:5px 8px;white-space:nowrap}
+.studio-body{display:grid;grid-template-columns:minmax(0,1fr) 228px;gap:0;flex:1;min-height:0}
+.viewport-column{position:relative;min-width:0;min-height:490px;padding:10px}
+.viewport{position:relative;width:100%;height:100%;min-height:470px;overflow:hidden;border:1px solid #10483f;border-radius:10px;background:radial-gradient(ellipse at 50% 25%,#0a2b33,#020a10 72%);touch-action:none}
+.three-mount{position:absolute;inset:0}
+.three-mount canvas{display:block;width:100%;height:100%;outline:0}
+.scene-hud{position:absolute;z-index:2;top:10px;left:48px;right:10px;display:flex;gap:8px;justify-content:space-between;pointer-events:none}
+.scene-hud span{font:700 10px/1.3 Consolas,monospace;color:var(--cyan);border:1px solid rgba(25,227,194,.5);border-radius:7px;padding:6px 8px;background:rgba(2,14,20,.82);text-shadow:0 0 10px rgba(25,227,194,.25)}
+.scene-hud #polyCount{white-space:nowrap}
+.tool-rail{position:absolute;z-index:3;top:12px;left:12px;display:flex;flex-direction:column;gap:6px}
+.tool-rail button{width:34px;height:34px;padding:0;border:1px solid #176055;border-radius:8px;background:rgba(4,22,29,.92);color:var(--muted)}
+.tool-rail button:hover,.tool-rail button.active{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 10px rgba(25,227,194,.25)}
+.inspector{min-width:0;padding:12px;border-left:1px solid #0d4a42;background:rgba(4,20,28,.55)}
+.inspector h3{margin:2px 0 9px;color:var(--cyan);font-size:13px}
+.scene-tree{list-style:none;padding:0;margin:0 0 16px}
+.scene-tree li{display:flex;gap:5px;align-items:center;margin:5px 0}.scene-tree li[hidden]{display:none}
+.scene-tree button{min-width:0}
+.scene-tree .tree-select{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scene-tree .tree-select.selected{border-color:var(--cyan);color:var(--cyan)}
+.tree-eye{flex:0 0 30px;padding:5px!important}
+.transform-grid{display:grid;grid-template-columns:31px repeat(3,minmax(0,1fr));gap:5px;align-items:center;margin:7px 0 12px}
+.transform-grid label{font-size:10px;color:var(--muted)}
+.transform-grid input{width:100%;min-width:0;padding:6px 3px;border:1px solid #135448;border-radius:6px;background:#031219;color:var(--text);font:11px Consolas,monospace;text-align:center}
+.axis-label{font-size:10px;color:var(--muted);text-align:center}
+.inspector .mode-label{font-size:10px;color:var(--muted);margin:7px 0}
+.inspector .control-row{display:flex;gap:5px;flex-wrap:wrap;margin:7px 0}
+.inspector .control-row button{padding:5px 7px;font-size:10px}
+.inspector .hint{font-size:10px;line-height:1.5;color:var(--muted);margin:8px 0}
+.viewer-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 12px;border-top:1px solid #0d4a42}
+.viewer-actions .minibtn:disabled{opacity:.45;cursor:not-allowed}
+.chat-panel{display:flex;flex-direction:column;min-height:570px}
+.chat-head{padding:12px;border-bottom:1px solid #0d4a42}
+.chat-head strong{font-size:15px}
+.chat-head .meta{font-size:11px;margin:4px 0 0}
+.chat-log{display:flex;flex:1;flex-direction:column;gap:9px;min-height:240px;max-height:430px;overflow:auto;padding:12px}
+.bubble{max-width:96%;padding:9px 11px;border:1px solid #155249;border-radius:11px;background:#08232d;color:var(--text);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.bubble.user{align-self:flex-end;background:#06382f;border-color:#087960}
+.bubble.airi{align-self:flex-start}
+.bubble.error{border-color:#b45309;color:#fde68a}
+.bubble img{display:block;max-width:min(100%,250px);max-height:210px;object-fit:contain;margin:7px 0 2px;border-radius:8px;border:1px solid #176055}
+.drop-zone{margin:0 12px 8px;padding:8px;border:1px dashed #176055;border-radius:9px;text-align:center;color:var(--muted);font-size:10px}
+.drop-zone.dragover{border-color:var(--cyan);background:rgba(25,227,194,.1);color:var(--cyan)}
+.attachment-preview{display:flex;align-items:center;gap:8px;margin:0 12px 8px;padding:7px;border:1px solid #176055;border-radius:9px;background:#061b24}
+.attachment-preview[hidden]{display:none}
+.attachment-preview img{width:48px;height:48px;object-fit:cover;border-radius:6px}
+.attachment-preview span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--muted)}
+.attachment-preview button{padding:5px 8px}
+.chat-compose{padding:0 12px 12px}
+.chat-compose textarea{width:100%;min-height:64px;resize:vertical;padding:9px;border:1px solid #135448;border-radius:9px;background:#031219;color:var(--text);font:12px/1.5 system-ui,sans-serif}
+.chat-compose textarea:focus,.transform-grid input:focus{outline:1px solid var(--cyan);border-color:var(--cyan)}
+.chat-buttons{display:flex;align-items:center;gap:6px;margin-top:7px}
+.chat-buttons .send{margin-left:auto;background:linear-gradient(90deg,var(--green),var(--green2));border:0;border-radius:8px;padding:8px 12px;color:#02261a;font-weight:800}
+.chat-buttons button:disabled{opacity:.5;cursor:wait}
+.chat-status{min-height:16px;margin-top:6px;color:var(--muted);font-size:10px}
+.chat-status.error{color:#fbbf24}
+.model-runtime{font-size:10px;color:var(--muted);padding:0 12px 9px}
+@media(max-width:980px){.workspace{grid-template-columns:minmax(0,1fr)}.chat-panel{min-height:440px}.chat-log{max-height:360px}}
+@media(max-width:650px){.studio-body{grid-template-columns:minmax(0,1fr)}.viewport-column{min-height:390px}.viewport{min-height:370px}.inspector{border-left:0;border-top:1px solid #0d4a42}.studio-panel,.chat-panel{min-height:0}.studio-head strong{flex-basis:100%}.scene-hud{left:52px;right:7px}.scene-hud span{font-size:9px;padding:5px}.studio-head .studio-state{order:2}}
 </style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}
+</script>
 </head>
 <body>
 <header class="topbar">
@@ -55,6 +131,89 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
 </header>
 <main class="wrap">
   <h1>Control de Modelos IA Locales | Ejecución Setup PC</h1>
+  <section class="workspace" aria-label="Chat My_IA y Visor Cuerpo 3D">
+    <div class="studio-panel" id="studioPanel">
+      <header class="studio-head">
+        <strong>⬡ Visor Cuerpo 3D · Chat My_IA</strong>
+        <span class="studio-state" id="studioState">ESCENA INICIAL</span>
+        <button type="button" class="minibtn active" data-shading="material">Material</button>
+        <button type="button" class="minibtn" data-shading="solid">Sólido</button>
+        <button type="button" class="minibtn" data-shading="wireframe">Wireframe</button>
+        <button type="button" class="minibtn" id="fullScreen" aria-label="Pantalla completa" title="Pantalla completa">⛶</button>
+      </header>
+      <div class="studio-body">
+        <div class="viewport-column">
+          <div class="viewport" id="viewport" aria-label="Escena 3D interactiva">
+            <div class="scene-hud"><span id="meshState">MALLA INACTIVA · Origen: Cubo_3D</span><span id="polyCount">Polígonos: 12</span></div>
+            <div class="tool-rail" role="toolbar" aria-label="Herramientas de malla">
+              <button type="button" class="active" data-tool="select" aria-label="Seleccionar" title="Seleccionar">↖</button>
+              <button type="button" data-tool="move" aria-label="Mover" title="Mover">✥</button>
+              <button type="button" data-tool="rotate" aria-label="Rotar" title="Rotar">⟳</button>
+              <button type="button" data-tool="scale" aria-label="Escalar" title="Escalar">⤢</button>
+              <button type="button" data-tool="measure" aria-label="Medir" title="Medir">⌖</button>
+            </div>
+            <div class="three-mount" id="threeMount"></div>
+          </div>
+        </div>
+        <aside class="inspector" aria-label="Inspector estilo Blender">
+          <h3>Scene Collection</h3>
+          <ul class="scene-tree">
+            <li><button type="button" class="minibtn tree-select selected" id="selectCube">▣ Cubo_3D</button><button type="button" class="minibtn tree-eye" id="toggleMeshVisibility" aria-label="Ocultar o mostrar malla" title="Ocultar o mostrar malla">◉</button></li>
+          </ul>
+          <h3>Transform</h3>
+          <div class="mode-label">Location · X / Y / Z</div>
+          <div class="transform-grid">
+            <span class="axis-label">Loc</span>
+            <label><span class="axis-label">X</span><input type="number" step="0.01" value="0" data-transform="position" data-axis="x" aria-label="Location X"></label>
+            <label><span class="axis-label">Y</span><input type="number" step="0.01" value="0" data-transform="position" data-axis="y" aria-label="Location Y"></label>
+            <label><span class="axis-label">Z</span><input type="number" step="0.01" value="0" data-transform="position" data-axis="z" aria-label="Location Z"></label>
+            <span class="axis-label">Rot°</span>
+            <label><span class="axis-label">X</span><input type="number" step="1" value="0" data-transform="rotation" data-axis="x" aria-label="Rotation X"></label>
+            <label><span class="axis-label">Y</span><input type="number" step="1" value="0" data-transform="rotation" data-axis="y" aria-label="Rotation Y"></label>
+            <label><span class="axis-label">Z</span><input type="number" step="1" value="0" data-transform="rotation" data-axis="z" aria-label="Rotation Z"></label>
+            <span class="axis-label">Scale</span>
+            <label><span class="axis-label">X</span><input type="number" min="0.01" step="0.01" value="1" data-transform="scale" data-axis="x" aria-label="Scale X"></label>
+            <label><span class="axis-label">Y</span><input type="number" min="0.01" step="0.01" value="1" data-transform="scale" data-axis="y" aria-label="Scale Y"></label>
+            <label><span class="axis-label">Z</span><input type="number" min="0.01" step="0.01" value="1" data-transform="scale" data-axis="z" aria-label="Scale Z"></label>
+          </div>
+          <div class="mode-label">Mode: Euler</div>
+          <h3>Controles de cámara</h3>
+          <div class="control-row">
+            <button type="button" class="minibtn" id="cameraRotate">Rotar</button>
+            <button type="button" class="minibtn" id="cameraPan">Mover</button>
+            <button type="button" class="minibtn" id="zoomIn">Zoom +</button>
+            <button type="button" class="minibtn" id="zoomOut">Zoom −</button>
+            <button type="button" class="minibtn" id="cameraReset">Restablecer</button>
+          </div>
+          <p class="hint" id="selectedLabel">Seleccionado: Cubo_3D</p>
+        </aside>
+      </div>
+      <div class="viewer-actions">
+        <button type="button" class="minibtn" id="viewerImport">Importar Imagen</button>
+        <button type="button" class="minibtn" id="downloadZip" disabled>⬇ Descargar .ZIP (Malla 3D)</button>
+        <button type="button" class="minibtn" id="saveSupabase" disabled>☁ Guardar en Supabase</button>
+      </div>
+    </div>
+    <section class="chat-panel" id="chatPanel" aria-label="Chat My_IA">
+      <header class="chat-head"><strong>💬 Chat My_IA</strong><p class="meta">Airi · Referencias visuales → reconstrucción 3D</p></header>
+      <div class="chat-log" id="chatLog" aria-live="polite">
+        <div class="bubble airi">Hola, soy Airi. Adjunta una referencia para comprobar los modelos disponibles e intentar la reconstrucción en el Visor Cuerpo 3D.</div>
+      </div>
+      <div class="drop-zone" id="dropZone">Arrastra imágenes aquí o pégalas desde el portapapeles</div>
+      <div class="attachment-preview" id="attachmentPreview" hidden><img id="attachmentThumb" alt="Vista previa de referencia"><span id="attachmentName"></span><button type="button" class="minibtn" id="removeAttachment" aria-label="Quitar imagen">✕</button></div>
+      <form class="chat-compose" id="chatForm">
+        <textarea id="chatInput" placeholder="¿Uno de mis modelos sirve para crear este cuerpo?" aria-label="Mensaje para Airi"></textarea>
+        <input type="file" id="referenceFile" accept="image/png,image/jpeg,image/webp" hidden>
+        <div class="chat-buttons">
+          <button type="button" class="minibtn" id="chatImport">⬆ Importar</button>
+          <button type="button" class="minibtn" id="chatCamera" aria-label="Tomar foto" title="Tomar foto">📷</button>
+          <button type="submit" class="send" id="chatSend">➤ ENVIAR</button>
+        </div>
+        <div class="chat-status" id="chatStatus" role="status"></div>
+      </form>
+      <div class="model-runtime" id="modelRuntime">Comprobando motores locales…</div>
+    </section>
+  </section>
   <div class="grid" id="grid">
     <section class="card" data-model="gemma">
       <span class="tag">💬 Texto &amp; Visión Multimodal</span>
@@ -186,6 +345,22 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   <span>🖥️ Carga GPU: — (la inferencia grande va fuera de esta PC)</span>
   <button type="button" id="btnRecargar">↻ Recargar Estado</button>
 </footer>
+<section class="auth-panel" aria-label="Acceso seguro a Supabase">
+  <h2>Conexión privada con Supabase</h2>
+  <p>Configura la clave publishable y entra con una cuenta autorizada. Sin sesión, la página no consulta modelos, latidos ni trabajos.</p>
+  <div class="auth-fields">
+    <input id="supabaseUrl" type="url" aria-label="URL del proyecto Supabase" placeholder="https://tu-proyecto.supabase.co">
+    <input id="supabaseAnon" type="password" aria-label="Clave publishable Supabase" placeholder="Clave publishable (anon)">
+    <input id="supabaseEmail" type="email" autocomplete="username" aria-label="Correo de la cuenta Supabase" placeholder="Correo autorizado">
+    <input id="supabasePassword" type="password" autocomplete="current-password" aria-label="Contraseña Supabase" placeholder="Contraseña">
+  </div>
+  <div class="auth-actions">
+    <button type="button" class="minibtn" id="supabaseConfigure">Guardar conexión</button>
+    <button type="button" class="minibtn" id="supabaseSignIn">Iniciar sesión</button>
+    <button type="button" class="minibtn" id="supabaseSignOut">Cerrar sesión</button>
+    <span class="status" id="supabaseAuthStatus" aria-live="polite">Sin sesión Supabase.</span>
+  </div>
+</section>
 <div class="modalbg" id="keyModal" hidden>
   <div class="modalcard" role="dialog" aria-modal="true" aria-labelledby="keyModalTitle">
     <h3 id="keyModalTitle">Editar Clave API — <span id="keyModalModel"></span></h3>
@@ -201,6 +376,618 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     </div>
   </div>
 </div>
+<script type="module">
+const API_BASE = location.protocol === 'file:' ? 'http://127.0.0.1:8000' : '';
+const $ = (id) => document.getElementById(id);
+const chatLog = $('chatLog');
+const chatForm = $('chatForm');
+const chatInput = $('chatInput');
+const chatSend = $('chatSend');
+const chatStatus = $('chatStatus');
+const attachmentPreview = $('attachmentPreview');
+const runtimeStatus = $('modelRuntime');
+let selectedFile = null;
+let selectedPreviewUrl = '';
+let currentReference = null;
+let conversationId = '';
+let apiHealth = null;
+let THREE;
+let GLTFLoader;
+let GLTFExporter;
+let OrbitControls;
+let scene;
+let camera;
+let renderer;
+let orbit;
+let meshRoot;
+let shading = 'material';
+let activeTool = 'select';
+let dragging = false;
+let lastPointer = null;
+let measurementStart = null;
+let measurementLine = null;
+let generatedBlob = null;
+let generatedEngine = '';
+let generatedOrigin = 'Cubo_3D';
+const baseMaterials = new WeakMap();
+const viewport = $('viewport');
+const mount = $('threeMount');
+
+function setStatus(text, error = false) {
+  chatStatus.textContent = text;
+  chatStatus.classList.toggle('error', error);
+}
+function appendBubble(role, text, imageFile) {
+  const bubble = document.createElement('div');
+  bubble.className = `bubble ${role}`;
+  if (text) {
+    const body = document.createElement('div');
+    body.textContent = text;
+    bubble.appendChild(body);
+  }
+  if (imageFile) {
+    const image = document.createElement('img');
+    image.alt = 'Imagen de referencia adjunta';
+    image.src = URL.createObjectURL(imageFile);
+    bubble.appendChild(image);
+  }
+  chatLog.appendChild(bubble);
+  chatLog.scrollTop = chatLog.scrollHeight;
+  return bubble;
+}
+async function requestJson(path, options = {}) {
+  const response = await fetch(`${API_BASE}${path}`, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `API local respondió HTTP ${response.status}`);
+  return data;
+}
+function setSelectedFile(file) {
+  if (!file) return;
+  if (!/^image\/(png|jpeg|webp)$/i.test(file.type)) {
+    setStatus('Elige una imagen PNG, JPG o WebP.', true);
+    return;
+  }
+  if (file.size > 9 * 1024 * 1024) {
+    setStatus('La imagen supera 9 MB; reduce el tamaño antes de enviarla al motor 3D.', true);
+    return;
+  }
+  if (selectedPreviewUrl) URL.revokeObjectURL(selectedPreviewUrl);
+  selectedFile = file;
+  selectedPreviewUrl = URL.createObjectURL(file);
+  $('attachmentThumb').src = selectedPreviewUrl;
+  $('attachmentName').textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(2)} MB`;
+  attachmentPreview.hidden = false;
+  setStatus('Referencia lista para enviar.');
+}
+function clearSelectedFile() {
+  selectedFile = null;
+  attachmentPreview.hidden = true;
+  $('attachmentThumb').removeAttribute('src');
+  if (selectedPreviewUrl) URL.revokeObjectURL(selectedPreviewUrl);
+  selectedPreviewUrl = '';
+}
+async function uploadReference(file) {
+  const form = new FormData();
+  form.append('projectId', 'preview-cuerpo-3d');
+  form.append('files', file);
+  const response = await fetch(`${API_BASE}/api/files/upload`, { method: 'POST', body: form });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `No se pudo guardar la referencia local (HTTP ${response.status})`);
+  const saved = data.files && data.files[0];
+  if (!saved || !saved.stored) throw new Error('La API local no devolvió la ruta de la imagen guardada.');
+  return saved;
+}
+function selectedModelExplanation() {
+  const provider = apiHealth && apiHealth.providers && apiHealth.providers.threeD;
+  const label = apiHealth && apiHealth.providersDetail && apiHealth.providersDetail.threeD && apiHealth.providersDetail.threeD.label;
+  const availability = provider
+    ? `Setup PC informa un proveedor 3D configurado${label ? ` (${label})` : ''}; la referencia se enviará a ese proveedor mediante la API.`
+    : 'Los pesos locales están detectados, pero TRELLIS no tiene un motor local compatible ni proveedor configurado; solo se probará el fallback Blender local, que no reconstruye la imagen.';
+  return `Sí: TRELLIS.2-4B es adecuado para convertir imágenes en mallas 3D y Hunyuan3D-2.1 también admite imagen→3D. ${availability}`;
+}
+async function refreshRuntimeStatus() {
+  try {
+    apiHealth = await requestJson('/api/health');
+    const threeDReady = Boolean(apiHealth.providers && apiHealth.providers.threeD);
+    runtimeStatus.textContent = threeDReady
+      ? 'TRELLIS.2-4B · proveedor 3D configurado en Setup PC'
+      : 'TRELLIS.2-4B · pesos en Modelos_AI; sin motor local compatible ni proveedor 3D activo';
+    if (apiHealth.supabaseConfigured && typeof window.myiaConfigureSupabase === 'function') {
+      const config = await requestJson('/api/config');
+      if (config.supabase && config.supabase.url && config.supabase.anonKey) {
+        window.myiaConfigureSupabase(config.supabase.url, config.supabase.anonKey);
+      }
+    }
+  } catch (error) {
+    apiHealth = null;
+    runtimeStatus.textContent = 'API local desconectada · inicia MY_IA Setup PC para comprobar modelos y generar';
+  }
+}
+
+function syncTransformInputs() {
+  if (!meshRoot) return;
+  for (const input of document.querySelectorAll('[data-transform]')) {
+    const axis = input.dataset.axis;
+    const kind = input.dataset.transform;
+    const value = kind === 'rotation' ? THREE.MathUtils.radToDeg(meshRoot.rotation[axis]) : meshRoot[kind][axis];
+    input.value = Number(value).toFixed(kind === 'rotation' ? 1 : 2);
+  }
+}
+function polygonCount(root) {
+  let triangles = 0;
+  root.traverse((object) => {
+    if (!object.isMesh || !object.geometry || !object.geometry.attributes.position) return;
+    const count = object.geometry.index ? object.geometry.index.count : object.geometry.attributes.position.count;
+    triangles += Math.floor(count / 3);
+  });
+  return triangles;
+}
+function setMeshState(active, origin = 'Cubo_3D') {
+  const count = meshRoot ? polygonCount(meshRoot) : 0;
+  $('studioState').textContent = active ? 'MALLA ACTIVA' : 'ESCENA INICIAL';
+  $('meshState').textContent = active ? `MALLA ACTIVA | Origen: ${origin}` : `MALLA INACTIVA · Origen: ${origin}`;
+  $('polyCount').textContent = `Polígonos: ${count}`;
+  $('selectCube').textContent = `▣ ${active ? 'Cuerpo_3D_Mesh' : 'Cubo_3D'}`;
+  $('downloadZip').disabled = !active;
+  $('saveSupabase').disabled = !active;
+  $('selectedLabel').textContent = `Seleccionado: ${active ? 'Cuerpo_3D_Mesh' : 'Cubo_3D'}`;
+  if ($('toggleMeshVisibility')) {
+    $('toggleMeshVisibility').textContent = meshRoot && meshRoot.visible ? '◉' : '⊘';
+    $('toggleMeshVisibility').title = meshRoot && meshRoot.visible ? 'Ocultar malla' : 'Mostrar malla';
+  }
+}
+function rememberMaterials(root) {
+  root.traverse((object) => {
+    if (object.isMesh) baseMaterials.set(object, object.material);
+  });
+}
+function applyShading(mode) {
+  shading = mode;
+  document.querySelectorAll('[data-shading]').forEach((button) => button.classList.toggle('active', button.dataset.shading === mode));
+  if (!meshRoot) return;
+  meshRoot.traverse((object) => {
+    if (!object.isMesh) return;
+    const original = baseMaterials.get(object) || object.material;
+    baseMaterials.set(object, original);
+    if (mode === 'material') {
+      object.material = original;
+      return;
+    }
+    const setMode = (material) => {
+      const copy = material.clone();
+      copy.wireframe = mode === 'wireframe';
+      if (mode === 'solid') {
+        copy.map = null;
+        copy.color.set(0x70e2d5);
+        copy.metalness = 0;
+        copy.roughness = 0.78;
+      }
+      return copy;
+    };
+    object.material = Array.isArray(original) ? original.map(setMode) : setMode(original);
+  });
+}
+function disposeTree(root) {
+  root.traverse((object) => {
+    if (object.geometry) object.geometry.dispose();
+    if (object.material) {
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      materials.forEach((material) => {
+        if (material.map) material.map.dispose();
+        material.dispose();
+      });
+    }
+  });
+}
+function setActiveTool(tool) {
+  activeTool = tool;
+  document.querySelectorAll('[data-tool]').forEach((button) => button.classList.toggle('active', button.dataset.tool === tool));
+  if (orbit) {
+    const transformMode = ['move', 'rotate', 'scale'].includes(tool);
+    orbit.enabled = !transformMode;
+    orbit.enableRotate = tool === 'select' || tool === 'measure';
+    orbit.enablePan = tool === 'select' || tool === 'measure';
+  }
+  if (tool === 'measure') $('selectedLabel').textContent = 'Medir: selecciona dos puntos sobre la escena';
+}
+function initThree() {
+  const sceneColor = 0x031019;
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(sceneColor);
+  camera = new THREE.PerspectiveCamera(42, 1, 0.01, 100);
+  camera.position.set(3.4, 2.8, 4.2);
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.setSize(mount.clientWidth || 640, mount.clientHeight || 480);
+  mount.replaceChildren(renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0xbafff0, 0x102630, 2.1));
+  const keyLight = new THREE.DirectionalLight(0xffffff, 3.2);
+  keyLight.position.set(3, 5, 4);
+  scene.add(keyLight);
+  const fillLight = new THREE.PointLight(0x19e3c2, 14, 14);
+  fillLight.position.set(-3, 2, -2);
+  scene.add(fillLight);
+  const grid = new THREE.GridHelper(12, 48, 0x148b79, 0x133b3c);
+  grid.position.y = -1;
+  scene.add(grid);
+  const axes = new THREE.AxesHelper(1.4);
+  axes.position.y = -0.98;
+  scene.add(axes);
+  meshRoot = new THREE.Group();
+  meshRoot.name = 'Cubo_3D';
+  const cubeMaterial = new THREE.MeshStandardMaterial({ color: 0x66e8d1, metalness: 0.18, roughness: 0.28 });
+  const cubeMesh = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.7, 1.7), cubeMaterial);
+  cubeMesh.name = 'Cubo_3D';
+  meshRoot.add(cubeMesh);
+  scene.add(meshRoot);
+  rememberMaterials(meshRoot);
+  orbit = new OrbitControls(camera, renderer.domElement);
+  orbit.enableDamping = true;
+  orbit.dampingFactor = 0.075;
+  orbit.target.set(0, 0, 0);
+  orbit.update();
+  const resize = () => {
+    if (!renderer) return;
+    const width = Math.max(1, mount.clientWidth);
+    const height = Math.max(1, mount.clientHeight);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    renderer.setSize(width, height, false);
+  };
+  if ('ResizeObserver' in window) new ResizeObserver(resize).observe(mount);
+  else window.addEventListener('resize', resize);
+  renderer.setAnimationLoop(() => {
+    orbit.update();
+    renderer.render(scene, camera);
+  });
+  $('selectCube').addEventListener('click', () => {
+    $('selectedLabel').textContent = `Seleccionado: ${meshRoot.name}`;
+  });
+  $('toggleMeshVisibility').addEventListener('click', () => {
+    meshRoot.visible = !meshRoot.visible;
+    $('toggleMeshVisibility').textContent = meshRoot.visible ? '◉' : '⊘';
+    $('toggleMeshVisibility').title = meshRoot.visible ? 'Ocultar malla' : 'Mostrar malla';
+  });
+  $('cameraRotate').addEventListener('click', () => {
+    setActiveTool('select'); orbit.enabled = true; orbit.enableRotate = true; orbit.enablePan = false;
+  });
+  $('cameraPan').addEventListener('click', () => {
+    setActiveTool('select'); orbit.enabled = true; orbit.enableRotate = false; orbit.enablePan = true;
+  });
+  $('zoomIn').addEventListener('click', () => {
+    camera.position.sub(orbit.target).multiplyScalar(0.82).add(orbit.target); orbit.update();
+  });
+  $('zoomOut').addEventListener('click', () => {
+    camera.position.sub(orbit.target).multiplyScalar(1.22).add(orbit.target); orbit.update();
+  });
+  $('cameraReset').addEventListener('click', () => {
+    camera.position.set(3.4, 2.8, 4.2); orbit.target.set(0, 0, 0); orbit.update();
+  });
+  document.querySelectorAll('[data-tool]').forEach((button) => button.addEventListener('click', () => setActiveTool(button.dataset.tool)));
+  document.querySelectorAll('[data-shading]').forEach((button) => button.addEventListener('click', () => applyShading(button.dataset.shading)));
+  document.querySelectorAll('[data-transform]').forEach((input) => input.addEventListener('input', () => {
+    const axis = input.dataset.axis;
+    const value = Number(input.value);
+    if (!Number.isFinite(value)) return;
+    if (input.dataset.transform === 'rotation') meshRoot.rotation[axis] = THREE.MathUtils.degToRad(value);
+    else meshRoot[input.dataset.transform][axis] = input.dataset.transform === 'scale' ? Math.max(0.01, value) : value;
+    if (input.dataset.transform === 'scale' && Number(input.value) < 0.01) input.value = '0.01';
+  }));
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  function pointFromEvent(event) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+  }
+  function measurePoint(event) {
+    pointFromEvent(event);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    return raycaster.ray.intersectPlane(plane, new THREE.Vector3());
+  }
+  renderer.domElement.addEventListener('pointerdown', (event) => {
+    pointFromEvent(event);
+    if (activeTool === 'select') {
+      const hits = raycaster.intersectObject(meshRoot, true);
+      if (hits.length) {
+        $('selectedLabel').textContent = `Seleccionado: ${meshRoot.name}`;
+        $('selectCube').classList.add('selected');
+      }
+      return;
+    }
+    if (activeTool === 'measure') {
+      const point = measurePoint(event);
+      if (!point) return;
+      if (!measurementStart) {
+        measurementStart = point;
+        $('selectedLabel').textContent = 'Medición: punto inicial marcado';
+      } else {
+        if (measurementLine) { scene.remove(measurementLine); disposeTree(measurementLine); }
+        const geometry = new THREE.BufferGeometry().setFromPoints([measurementStart, point]);
+        measurementLine = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: 0x19e3c2 }));
+        scene.add(measurementLine);
+        $('selectedLabel').textContent = `Distancia: ${measurementStart.distanceTo(point).toFixed(3)} unidades`;
+        measurementStart = null;
+      }
+      return;
+    }
+    dragging = true;
+    lastPointer = { x: event.clientX, y: event.clientY };
+    renderer.domElement.setPointerCapture(event.pointerId);
+  });
+  renderer.domElement.addEventListener('pointermove', (event) => {
+    if (!dragging || !lastPointer) return;
+    const dx = event.clientX - lastPointer.x;
+    const dy = event.clientY - lastPointer.y;
+    if (activeTool === 'move') {
+      meshRoot.position.x += dx * 0.008;
+      meshRoot.position.y -= dy * 0.008;
+    } else if (activeTool === 'rotate') {
+      meshRoot.rotation.y += dx * 0.01;
+      meshRoot.rotation.x += dy * 0.01;
+    } else if (activeTool === 'scale') {
+      const value = THREE.MathUtils.clamp(meshRoot.scale.x - dy * 0.008, 0.05, 10);
+      meshRoot.scale.setScalar(value);
+    }
+    lastPointer = { x: event.clientX, y: event.clientY };
+    syncTransformInputs();
+  });
+  const stopDrag = () => { dragging = false; lastPointer = null; };
+  renderer.domElement.addEventListener('pointerup', stopDrag);
+  renderer.domElement.addEventListener('pointercancel', stopDrag);
+  $('fullScreen').addEventListener('click', async () => {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await $('studioPanel')?.requestFullscreen?.();
+  });
+  setMeshState(false);
+}
+async function loadGeneratedMesh(url, referenceFile, engine) {
+  if (!THREE || !GLTFLoader || !scene) throw new Error('El visor Three.js no está disponible.');
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`No se pudo descargar el GLB del motor (HTTP ${response.status}).`);
+  const blob = await response.blob();
+  if (blob.size < 20 || blob.type === 'text/html') throw new Error('La API no devolvió un archivo GLB válido.');
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const gltf = await new Promise((resolve, reject) => new GLTFLoader().load(objectUrl, resolve, undefined, reject));
+    const newRoot = new THREE.Group();
+    newRoot.name = 'Cuerpo_3D_Mesh';
+    newRoot.add(gltf.scene);
+    const bounds = new THREE.Box3().setFromObject(newRoot);
+    if (bounds.isEmpty()) throw new Error('El GLB no contiene geometría visible.');
+    const center = bounds.getCenter(new THREE.Vector3());
+    const size = bounds.getSize(new THREE.Vector3());
+    const maxAxis = Math.max(size.x, size.y, size.z);
+    if (!Number.isFinite(maxAxis) || maxAxis <= 0) throw new Error('El GLB no tiene dimensiones válidas.');
+    gltf.scene.position.sub(center);
+    newRoot.scale.setScalar(1.8 / maxAxis);
+    newRoot.traverse((object) => { if (object.isMesh && object.geometry) object.geometry.computeVertexNormals(); });
+    rememberMaterials(newRoot);
+    if (meshRoot) {
+      scene.remove(meshRoot);
+      disposeTree(meshRoot);
+    }
+    meshRoot = newRoot;
+    scene.add(meshRoot);
+    applyShading(shading);
+    currentReference = referenceFile || currentReference;
+    generatedBlob = blob;
+    generatedEngine = engine || 'Motor 3D conectado';
+    syncTransformInputs();
+    generatedOrigin = /trellis|hunyuan/i.test(generatedEngine) ? 'Referencia Visual' : /blender/i.test(generatedEngine) ? 'Blender local procedural' : (referenceFile ? 'API local · referencia recibida' : 'Motor 3D local');
+    setMeshState(true, generatedOrigin);
+    $('selectCube').classList.add('selected');
+    $('selectedLabel').textContent = `Seleccionado: Cuerpo_3D_Mesh · ${generatedEngine}`;
+    return polygonCount(meshRoot);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+async function createExportBlob() {
+  if (!meshRoot || !GLTFExporter) throw new Error('No hay una malla 3D exportable.');
+  const previousShading = shading;
+  applyShading('material');
+  try {
+    const exporter = new GLTFExporter();
+    const result = await new Promise((resolve, reject) => exporter.parse(meshRoot, resolve, reject, { binary: true, onlyVisible: true }));
+    return new Blob([result], { type: 'model/gltf-binary' });
+  } finally {
+    applyShading(previousShading);
+  }
+}
+function crc32(bytes) {
+  let crc = -1;
+  for (let i = 0; i < bytes.length; i++) {
+    crc ^= bytes[i];
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return (crc ^ -1) >>> 0;
+}
+async function zipBlob(entries) {
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = new TextEncoder().encode(entry.name);
+    const data = new Uint8Array(await entry.blob.arrayBuffer());
+    const crc = crc32(data);
+    const local = new Uint8Array(30 + name.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true); lv.setUint32(14, crc, true); lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true); lv.setUint16(26, name.length, true); local.set(name, 30);
+    localParts.push(local, data);
+    const central = new Uint8Array(46 + name.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true); cv.setUint16(10, 0, true); cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
+    cv.setUint16(28, name.length, true); cv.setUint32(42, offset, true); central.set(name, 46);
+    centralParts.push(central);
+    offset += local.length + data.length;
+  }
+  const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, entries.length, true); ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true);
+  return new Blob([...localParts, ...centralParts, end], { type: 'application/zip' });
+}
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url; anchor.download = filename; anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+async function downloadModelZip() {
+  try {
+    const files = [{ name: 'Cuerpo_3D_Mesh.glb', blob: await createExportBlob() }];
+    if (currentReference) files.push({ name: `referencia-${currentReference.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`, blob: currentReference });
+    const metadata = {
+      name: 'Cuerpo_3D_Mesh',
+      engine: generatedEngine,
+      polygons: polygonCount(meshRoot),
+      origin: generatedOrigin,
+      reference: currentReference ? currentReference.name : null,
+      createdAt: new Date().toISOString(),
+      textures: 'Incluidas dentro del GLB exportado, cuando el motor las proporciona.'
+    };
+    files.push({ name: 'metadata.json', blob: new Blob([JSON.stringify(metadata, null, 2)], { type: 'application/json' }) });
+    downloadBlob(await zipBlob(files), 'Cuerpo_3D_Mesh.zip');
+    setStatus('ZIP descargado con GLB, referencia y metadatos.');
+  } catch (error) {
+    setStatus(`No se pudo exportar la malla: ${error.message}`, true);
+  }
+}
+async function saveModelToSupabase() {
+  try {
+    if (typeof window.myiaEnsureSupabase !== 'function') throw new Error('La conexión de Supabase no está configurada en esta instalación.');
+    const client = await window.myiaEnsureSupabase();
+    if (!client) throw new Error('Supabase no está configurado: falta la clave pública (anon/publishable) en Setup PC. No se usará una service key en el navegador.');
+    const folder = `cuerpos3d/${Date.now()}-${crypto.randomUUID()}`;
+    const bucket = client.storage.from('myia-files');
+    const glb = await createExportBlob();
+    const modelUpload = await bucket.upload(`${folder}/Cuerpo_3D_Mesh.glb`, glb, { upsert: false, contentType: 'model/gltf-binary' });
+    if (modelUpload.error) throw modelUpload.error;
+    if (currentReference) {
+      const referenceUpload = await bucket.upload(`${folder}/referencia-${currentReference.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`, currentReference, { upsert: false, contentType: currentReference.type });
+      if (referenceUpload.error) throw referenceUpload.error;
+    }
+    const metadata = { name: 'Cuerpo_3D_Mesh', engine: generatedEngine, polygons: polygonCount(meshRoot), origin: generatedOrigin, createdAt: new Date().toISOString() };
+    const metadataUpload = await bucket.upload(`${folder}/metadata.json`, new Blob([JSON.stringify(metadata, null, 2)], { type: 'application/json' }), { upsert: false, contentType: 'application/json' });
+    if (metadataUpload.error) throw metadataUpload.error;
+    setStatus(`Modelo y referencia guardados en myia-files/${folder}`);
+  } catch (error) {
+    setStatus(`No se pudo guardar en Supabase: ${error.message || error}`, true);
+  }
+}
+async function sendMessage(event) {
+  event.preventDefault();
+  const file = selectedFile;
+  const text = chatInput.value.trim() || (file ? 'Analiza esta referencia y genera un modelo 3D con TRELLIS.2-4B si está disponible.' : '');
+  if (!text) { setStatus('Escribe una consulta o adjunta una imagen.', true); return; }
+  appendBubble('user', text, file);
+  chatInput.value = '';
+  clearSelectedFile();
+  chatSend.disabled = true;
+  $('chatImport').disabled = true;
+  $('chatCamera').disabled = true;
+  setStatus(file ? 'Guardando la referencia en MY_IA y comprobando motores…' : 'Consultando MY_IA…');
+  try {
+    const geometry = 'auto';
+    const payload = { message: text, sessionKind: 'build', conversationId, priority: { geometry, texture: 'auto' } };
+    if (file) {
+      appendBubble('airi', selectedModelExplanation());
+      const saved = await uploadReference(file);
+      payload.imagePath = saved.stored;
+      payload.imagePaths = [saved.stored];
+    }
+    const data = await requestJson('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    conversationId = data.conversationId || conversationId;
+    const task = data.task || {};
+    const engine = task.result && (task.result.engine || task.result.providerLabel) || task.provider || '';
+    if (task.status === 'completed' && task.result && task.result.url) {
+      try {
+        const meshUrl = new URL(task.result.url, API_BASE || location.href).href;
+        const count = await loadGeneratedMesh(meshUrl, file, engine);
+        const engineNote = /trellis/i.test(engine)
+          ? `Reconstrucción completada con ${engine}; la malla contiene ${count} triángulos.`
+          : `La malla real se generó con ${engine || 'el motor local'}. Esto no es una salida de TRELLIS ni una reconstrucción visual IA; la API indicó ese motor.`;
+        appendBubble('airi', `${data.reply || 'La tarea 3D terminó.'}\n\n${engineNote}`);
+        setStatus(`Malla activa · ${count} polígonos · ${engine || 'motor local'}`);
+      } catch (error) {
+        appendBubble('airi', `${data.reply || 'La tarea 3D terminó.'}\nNo pude cargar el GLB en el visor: ${error.message}`);
+        setStatus(`GLB recibido pero no se pudo abrir: ${error.message}`, true);
+      }
+    } else {
+      const detail = data.reply || task.error || 'No se generó ningún archivo GLB.';
+      appendBubble(task.status === 'failed' ? 'error' : 'airi', `${detail}${file ? '\n\nNo se sustituyó el cubo: no llegó una malla válida del motor.' : ''}`);
+      setStatus(task.status === 'failed' ? `Generación fallida: ${task.error || detail}` : 'La API respondió, pero no devolvió una malla 3D.', task.status === 'failed');
+    }
+  } catch (error) {
+    appendBubble('error', `No se completó el envío: ${error.message}. La página envía la imagen a la API local; si Setup PC tiene un proveedor 3D configurado, ese servicio puede recibir la referencia.`);
+    setStatus(`Error de conexión o carga: ${error.message}`, true);
+  } finally {
+    chatSend.disabled = false;
+    $('chatImport').disabled = false;
+    $('chatCamera').disabled = false;
+  }
+}
+
+$('chatImport').addEventListener('click', () => { $('referenceFile').removeAttribute('capture'); $('referenceFile').click(); });
+$('viewerImport').addEventListener('click', () => { $('referenceFile').removeAttribute('capture'); $('referenceFile').click(); });
+$('chatCamera').addEventListener('click', () => { $('referenceFile').setAttribute('capture', 'environment'); $('referenceFile').click(); });
+$('referenceFile').addEventListener('change', (event) => {
+  setSelectedFile(event.target.files && event.target.files[0]);
+  event.target.value = '';
+});
+$('removeAttachment').addEventListener('click', clearSelectedFile);
+chatForm.addEventListener('submit', sendMessage);
+const dropZone = $('dropZone');
+['dragenter', 'dragover'].forEach((name) => $('chatPanel').addEventListener(name, (event) => {
+  event.preventDefault();
+  dropZone.classList.add('dragover');
+}));
+['dragleave', 'drop'].forEach((name) => $('chatPanel').addEventListener(name, (event) => {
+  event.preventDefault();
+  dropZone.classList.remove('dragover');
+}));
+$('chatPanel').addEventListener('drop', (event) => {
+  const file = Array.from(event.dataTransfer.files || []).find((item) => item.type.startsWith('image/'));
+  if (file) setSelectedFile(file);
+});
+document.addEventListener('paste', (event) => {
+  const item = Array.from(event.clipboardData && event.clipboardData.items || []).find((entry) => entry.type.startsWith('image/'));
+  if (!item) return;
+  const file = item.getAsFile();
+  if (file) { event.preventDefault(); setSelectedFile(file); }
+});
+$('downloadZip').addEventListener('click', downloadModelZip);
+$('saveSupabase').addEventListener('click', saveModelToSupabase);
+document.querySelectorAll('[data-transform]').forEach((input) => input.addEventListener('change', () => {
+  if (meshRoot) $('selectedLabel').textContent = `Seleccionado: ${meshRoot.name}`;
+}));
+
+try {
+  [THREE, { GLTFLoader }, { GLTFExporter }, { OrbitControls }] = await Promise.all([
+    import('three'),
+    import('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js'),
+    import('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/exporters/GLTFExporter.js'),
+    import('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/controls/OrbitControls.js')
+  ]);
+  initThree();
+} catch (error) {
+  $('threeMount').textContent = `No se pudo iniciar Three.js: ${error.message}`;
+  $('threeMount').style.cssText = 'display:grid;place-items:center;padding:24px;color:#fbbf24;font-size:12px;text-align:center';
+}
+await refreshRuntimeStatus();
+</script>
 <script>
 (function(){
   var MODELS = [
@@ -223,11 +1010,17 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   var SUPABASE_URL = 'https://uepuuytavvbcxmbqvvxq.supabase.co';
   var SUPABASE_ANON = ''; // ← clave publishable (pública, protegida por RLS) de tu proyecto MY-IA, al conectarlo
   var DB_ID = { gemma:'gemma-4-e4b-it', llm:'qwen3-coder-next-gguf', image:'flux-1-schnell', video:'ltx-2-3-video', tts:'kokoro-82m', threeD:'trellis-2-4b', 'hunyuan3d':'hunyuan3d-2-1', 'anime-illustrious':'anime-desire-illustrious-v3', 'tifa-lora':'tifa-lockhart-xl-lora-pony', 'dva-lora':'dva-sdxl-lora-overwatch', 'chunli-lora':'chun-li-sdxl-lora' };
-  var relay = { client:null, channel:null, url:SUPABASE_URL, anon:SUPABASE_ANON };
+  var relay = { client:null, channel:null, pollTimer:null, url:SUPABASE_URL, anon:SUPABASE_ANON };
   var editingId = null;
 
   function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
   function lsSet(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+  var authStatusEl = document.getElementById('supabaseAuthStatus');
+  relay.url = lsGet('myia.supabase.url') || relay.url;
+  relay.anon = lsGet('myia.supabase.anon') || relay.anon;
+  document.getElementById('supabaseUrl').value = relay.url || '';
+  document.getElementById('supabaseAnon').value = relay.anon || '';
+  function authStatus(text){ if(authStatusEl) authStatusEl.textContent = text; }
   function getKey(id){ return lsGet('myia.key.' + id); }
   function genKey(id){
     var a = new Uint8Array(24); crypto.getRandomValues(a);
@@ -236,6 +1029,8 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   }
   function ensureKeys(){ MODELS.forEach(function(m){ if(!getKey(m.id)) lsSet('myia.key.' + m.id, genKey(m.id)); }); }
   function updateKeyStatus(id){
+    var el = document.querySelector('[data-model="' + id + '"] [data-key-status]');
+    if(!el) return;
     var k = getKey(id);
     el.textContent = k ? ('configurada ····' + k.slice(-4)) : 'sin configurar';
   }
@@ -277,11 +1072,54 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     relay.client = mod.createClient(relay.url, relay.anon);
     return relay.client;
   }
+  async function configureSupabase(){
+    var url = document.getElementById('supabaseUrl').value.trim().replace(/\/$/, '');
+    var anon = document.getElementById('supabaseAnon').value.trim();
+    if(!/^https:\/\/[^/]+$/.test(url) || !anon){ authStatus('Introduce una URL HTTPS y la clave publishable; no uses la service-role key.'); return; }
+    if(relay.channel){ try { await relay.channel.unsubscribe(); } catch(e){} }
+    if(relay.pollTimer){ clearInterval(relay.pollTimer); relay.pollTimer = null; }
+    relay.client = null; relay.channel = null; relay.url = url; relay.anon = anon;
+    lsSet('myia.supabase.url', url); lsSet('myia.supabase.anon', anon);
+    try { await ensureClient(); authStatus('Conexión guardada en este navegador. Inicia sesión para sincronizar.'); }
+    catch(e){ authStatus('No se pudo preparar Supabase: ' + e.message); }
+  }
+  async function signInSupabase(){
+    var c = null; try { c = await ensureClient(); } catch(e){}
+    if(!c){ authStatus('Guarda primero la URL y la clave publishable de Supabase.'); return; }
+    try {
+      var r = await c.auth.signInWithPassword({
+        email: document.getElementById('supabaseEmail').value.trim(),
+        password: document.getElementById('supabasePassword').value
+      });
+      if(r.error) throw r.error;
+      document.getElementById('supabasePassword').value = '';
+      authStatus('Sesión autenticada. Sincronizando estado privado…');
+      await loadSupabaseState();
+      await ensureChannel();
+    } catch(e){ authStatus('Inicio de sesión fallido: ' + e.message); }
+  }
+  async function signOutSupabase(){
+    var c = null; try { c = await ensureClient(); } catch(e){}
+    if(!c){ authStatus('No hay una conexión Supabase configurada.'); return; }
+    try {
+      if(relay.channel){ await relay.channel.unsubscribe(); relay.channel = null; }
+      if(relay.pollTimer){ clearInterval(relay.pollTimer); relay.pollTimer = null; }
+      var r = await c.auth.signOut();
+      if(r.error) throw r.error;
+      authStatus('Sesión cerrada; ya no se leen datos privados.');
+    } catch(e){ authStatus('No se pudo cerrar la sesión: ' + e.message); }
+  }
+  window.myiaConfigureSupabase = function(url, anon){
+    if(!relay.client && url && anon){ relay.url = url; relay.anon = anon; }
+  };
+  window.myiaEnsureSupabase = ensureClient;
   async function ensureChannel(){
     if(relay.channel) return relay.channel;
     var c = null; try { c = await ensureClient(); } catch(e){}
     if(!c) return null;
-    relay.channel = c.channel('myia-control', { config:{ broadcast:{ self:false } } });
+    var session = await c.auth.getSession();
+    if(!session.data.session){ authStatus('Inicia sesión antes de enviar órdenes al Setup.'); return null; }
+    relay.channel = c.channel('myia-control', { config:{ private:true, broadcast:{ self:false } } });
     relay.channel.on('broadcast', { event:'state' }, function(e){ applyStates(e.payload && e.payload.models); });
     await new Promise(function(resolve){
       relay.channel.subscribe(function(status){ if(status === 'SUBSCRIBED') resolve(true); });
@@ -291,7 +1129,13 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   async function rpcInvoke(fn, args){
     var c = null; try { c = await ensureClient(); } catch(e){}
     if(!c) return false;
-    try { var r = await c.rpc(fn, args); return !r.error; } catch(e){ return false; }
+    try {
+      var session = await c.auth.getSession();
+      if(!session.data.session){ authStatus('Inicia sesión para cambiar la configuración de modelos.'); return false; }
+      var r = await c.rpc(fn, args);
+      if(r.error){ authStatus('No se pudo guardar en Supabase: ' + r.error.message); return false; }
+      return true;
+    } catch(e){ authStatus('No se pudo guardar en Supabase: ' + e.message); return false; }
   }
   function applyDbModels(rows){
     (rows || []).forEach(function(r){
@@ -299,7 +1143,8 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
       var m = MODELS.find(function(x){ return x.id === pageId; }); if(!m) return;
       if(typeof r.is_active === 'boolean'){ m.enabled = r.is_active; persistEnabled(m); }
       if(r.has_api_key){
-        if(el && !getKey(m.id)) el.textContent = 'configurada en el Setup';
+        var statusEl = document.querySelector('[data-model="' + m.id + '"] [data-key-status]');
+        if(statusEl && !getKey(m.id)) statusEl.textContent = 'configurada en el Setup';
       }
     });
     render();
@@ -315,17 +1160,19 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   }
   async function loadSupabaseState(){
     var c = null; try { c = await ensureClient(); } catch(e){}
-    if(!c) return;
+    if(!c){ authStatus('Configura Supabase y autentícate para sincronizar.'); return; }
     try {
+      var session = await c.auth.getSession();
+      if(!session.data.session){ authStatus('Supabase configurado; inicia sesión para leer el estado privado.'); return; }
+      authStatus('Sesión autenticada como ' + (session.data.session.user.email || 'usuario MY_IA') + '.');
       var m = await c.from('my_ia_models').select('model_id,is_active,has_api_key,status_text');
-      if(!m.error && m.data) applyDbModels(m.data);
-      var hb = await c.from('my_ia_setup_heartbeat').select('*').order('last_seen_at', { ascending:false }).limit(1);
-      if(!hb.error && hb.data && hb.data[0]) applyHeartbeat(hb.data[0]);
-      c.channel('myia-models-db')
-        .on('postgres_changes', { event:'*', schema:'public', table:'my_ia_models' }, function(e){ if(e.new && e.new.model_id) applyDbModels([e.new]); })
-        .on('postgres_changes', { event:'*', schema:'public', table:'my_ia_setup_heartbeat' }, function(e){ if(e.new) applyHeartbeat(e.new); })
-        .subscribe();
-    } catch(e){}
+      if(m.error) throw m.error;
+      if(m.data) applyDbModels(m.data);
+      var hb = await c.from('my_ia_setup_heartbeat').select('setup_id,is_online,last_seen_at').order('last_seen_at', { ascending:false }).limit(1);
+      if(hb.error) throw hb.error;
+      if(hb.data && hb.data[0]) applyHeartbeat(hb.data[0]);
+      if(!relay.pollTimer) relay.pollTimer = setInterval(function(){ void loadSupabaseState(); }, 30000);
+    } catch(e){ authStatus('Error leyendo estado privado de Supabase: ' + e.message); }
   }
   async function broadcast(event, payload){
     var ch = null; try { ch = await ensureChannel(); } catch(e){}
@@ -381,6 +1228,7 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     var hash = null; try { hash = await hashKey(v); } catch(e){}
     if(hash){ rpcInvoke('set_myia_model_key', { p_model_id: DB_ID[editingId], p_sha256: hash }); broadcast('register-key', { modelId:editingId, keyHash:hash }); }
     closeEdit();
+    var btn = document.getElementById('keyModalSave');
     if(btn) feedback(btn, '✓ Guardada');
   }
   document.getElementById('keyModalSave').addEventListener('click', saveEdit);
@@ -392,6 +1240,9 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   });
   document.getElementById('keyModalCancel').addEventListener('click', closeEdit);
   modal.addEventListener('click', function(e){ if(e.target === modal) closeEdit(); });
+  document.getElementById('supabaseConfigure').addEventListener('click', function(){ void configureSupabase(); });
+  document.getElementById('supabaseSignIn').addEventListener('click', function(){ void signInSupabase(); });
+  document.getElementById('supabaseSignOut').addEventListener('click', function(){ void signOutSupabase(); });
 
   Array.prototype.forEach.call(gridEl.querySelectorAll('[data-toggle]'), function(b){
     b.addEventListener('click', function(){ toggleModel(b.getAttribute('data-toggle')); });

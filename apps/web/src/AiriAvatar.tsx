@@ -25,6 +25,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
   stateRef.current = { ...stateRef.current, speaking, listening, mood };
 
   useEffect(() => {
+    if (compact) return;
     let lastThrottle = 0;
     const onMove = (e: MouseEvent) => {
       const now = Date.now();
@@ -173,10 +174,12 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
           // ejes del suelo, cámara wireframe a la izquierda y luz arriba a la derecha.
           const geo = new THREE.BoxGeometry(0.95, 0.95, 0.95);
           const grp = new THREE.Group();
-          const face = (c: number) => new THREE.MeshBasicMaterial({ color: c });
+          const face = (c: number, opacity: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
           // orden de materiales BoxGeometry: +x, -x, +y (arriba, clara), -y, +z (frontal), -z
-          grp.add(new THREE.Mesh(geo, [face(0x0e7f9e), face(0x0a6d8c), face(0x37e0d4), face(0x074b63), face(0x14b8c4), face(0x0b93a8)]));
-          grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x00f0ff })));
+          grp.add(new THREE.Mesh(geo, [face(0x0e9fb7, 0.28), face(0x087b98, 0.24), face(0x65ffff, 0.42), face(0x075b70, 0.2), face(0x14cbd7, 0.3), face(0x0b93a8, 0.25)]));
+          const cubeEdges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x45ffff, transparent: true, opacity: 1, depthTest: false }));
+          cubeEdges.renderOrder = 2;
+          grp.add(cubeEdges);
           // Líneas de ejes por el suelo (como X/Y de Blender, aquí X cian y Z azul) cruzando toda la rejilla
           const floorLine = (w: number, d: number, c: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, d), new THREE.MeshBasicMaterial({ color: c })); m.position.y = 0.008; return m; };
           scene.add(floorLine(9, 0.035, 0x00cfff));
@@ -208,7 +211,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         apiRef.current.lookY = fitH * 0.48;
         model.scale.setScalar(scale);
         model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
-        if (cube && !model3d) { model.scale.setScalar(1.0); model.position.set(0, 0.48, 0); model.rotation.y = -0.55; }
+        if (cube && !model3d) { model.scale.setScalar(1.5); model.position.set(0, 0.72, 0); model.rotation.y = -0.55; }
         const group = new THREE.Group(); group.add(model); scene.add(group);
         try {
           const bones: any[] = [];
@@ -243,7 +246,7 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         apiRef.current.moveOffset = { x: 0, y: 0 };
         // Arrastrar = orbitar (como Blender); con Mover activo, arrastrar desplaza el modelo
         let dragging = false, lastX = 0, lastY = 0;
-        const onDown = (e: PointerEvent) => { dragging = true; lastX = e.clientX; lastY = e.clientY; };
+        const onDown = (e: PointerEvent) => { if (compact) return; dragging = true; lastX = e.clientX; lastY = e.clientY; };
         const onDrag = (e: PointerEvent) => {
           if (!dragging) return;
           if (apiRef.current.moveMode) {
@@ -264,8 +267,10 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         const actions: Record<string, any> = {};
         (gltf.animations || []).forEach((clip: any) => { actions[String(clip.name || '').toLowerCase()] = mixer.clipAction(clip); });
         const playClip = (names: string[]) => { for (const n of names) { const a = actions[n]; if (a && !a.isRunning()) { a.reset().fadeIn(0.3).play(); return a; } } return null; };
-        const idle = playClip(['idle', 'idle_loop', 'breathing']) || (gltf.animations?.[0] ? mixer.clipAction(gltf.animations[0]) : null);
-        idle?.play?.();
+        if (!compact) {
+          const idle = playClip(['idle', 'idle_loop', 'breathing']) || (gltf.animations?.[0] ? mixer.clipAction(gltf.animations[0]) : null);
+          idle?.play?.();
+        }
         let greeted = false;
         const clock = new THREE.Clock();
         let lastRenderMs = 0;
@@ -286,17 +291,22 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
           lastRenderMs = nowMs;
           const dt = Math.min(0.1, clock.getDelta());
           const t = clock.elapsedTime;
-          if (s.mood === 'greet' && !greeted) { greeted = true; playClip(['wave', 'greet', 'hello', 'saludar']); setTimeout(() => { greeted = false; }, 3500); }
-          if (s.speaking) playClip(['talk', 'speaking', 'hablar']);
-          if (apiRef.current.playing !== false) mixer.update(dt);
-          const bobSpeed = s.speaking ? 7 : s.listening ? 1.4 : 2;
-          const mo = apiRef.current.moveOffset || { x: 0, y: 0 };
-          group.position.set(mo.x, baseY + Math.sin(t * bobSpeed) * (s.speaking ? 0.025 : 0.045) + mo.y, 0);
-          const orb = apiRef.current.orbit || { x: 0, y: 0 };
-          if (apiRef.current.autoRotate) group.rotation.y += dt * 0.7;
-          else group.rotation.y = s.mouseX * 0.45 + Math.sin(t * 0.6) * 0.05 + orb.y;
-          group.rotation.x = s.mouseY * 0.12 + orb.x + (s.speaking ? Math.sin(t * 7) * 0.02 : 0);
-          group.rotation.z = s.listening ? 0.06 : Math.sin(t * 1.1) * 0.015;
+          if (!compact) {
+            if (s.mood === 'greet' && !greeted) { greeted = true; playClip(['wave', 'greet', 'hello', 'saludar']); setTimeout(() => { greeted = false; }, 3500); }
+            if (s.speaking) playClip(['talk', 'speaking', 'hablar']);
+            if (apiRef.current.playing !== false) mixer.update(dt);
+            const bobSpeed = s.speaking ? 7 : s.listening ? 1.4 : 2;
+            const mo = apiRef.current.moveOffset || { x: 0, y: 0 };
+            group.position.set(mo.x, baseY + Math.sin(t * bobSpeed) * (s.speaking ? 0.025 : 0.045) + mo.y, 0);
+            const orb = apiRef.current.orbit || { x: 0, y: 0 };
+            if (apiRef.current.autoRotate) group.rotation.y += dt * 0.7;
+            else group.rotation.y = s.mouseX * 0.45 + Math.sin(t * 0.6) * 0.05 + orb.y;
+            group.rotation.x = s.mouseY * 0.12 + orb.x + (s.speaking ? Math.sin(t * 7) * 0.02 : 0);
+            group.rotation.z = s.listening ? 0.06 : Math.sin(t * 1.1) * 0.015;
+          } else {
+            group.position.set(0, baseY, 0);
+            group.rotation.set(0, 0, 0);
+          }
           camera.lookAt(0, apiRef.current.lookY ?? (cube ? 0.55 : 1.08), 0);
           const bl = apiRef.current.boneLines;
           if (bl?.lines?.visible) {

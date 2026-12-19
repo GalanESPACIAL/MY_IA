@@ -7,6 +7,13 @@ import AiriAvatar from './AiriAvatar';
 export function useTasksTick() { const [, setN] = useState(0); return () => setN((x) => x + 1); }
 export async function loadTasks(): Promise<any[]> { try { return await api.tasks(); } catch { return []; } }
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const formatBytes = (bytes: number | null | undefined) => {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes, unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+  return `${value.toFixed(unit > 0 && value < 10 ? 1 : 0)} ${units[unit]}`;
+};
 
 /* Botón ⛶ pantalla completa: pone SU panel en todo el monitor (igual que el Visor ⬡ Cuerpo 3D).
    Se usa en la cabecera principal de todas las sesiones; el ☰ del chat ya es global en la cabecera superior. */
@@ -25,10 +32,11 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
   const [generating3d, setGenerating3d] = useState(false);
   const [refName, setRefName] = useState('');
   const [exampleOn, setExampleOn] = useState(false); // ★ Ejemplo Airi (Cuerpo_Del_Chat_Airi/model_ligero.glb): referencia de calidad objetivo en el visor
+  const [showCurrentModel, setShowCurrentModel] = useState(false);
   const [versions, setVersions] = useState<any[]>([]); // historial de versiones del modelo (recuperables)
   const [selectedId, setSelectedId] = useState('');
   const [clearedBefore, setClearedBefore] = useState(''); // LIMPIAR: ignora modelos anteriores a este instante (sin borrar archivos)
-  const mapTaskModel = (t: any) => ({ taskId: t.id, url: t.result.url, name: t.result.name || t.prompt, engine: t.result.engine || t.result.providerLabel || '', stats: t.result.stats || null });
+  const mapTaskModel = (t: any) => ({ taskId: t.id, url: t.result.url, name: t.result.name || t.prompt, engine: t.result.engine || t.result.providerLabel || '', stats: t.result.stats || null, formats: t.result.formats || null, projectId: t.result.projectId || t.params?.projectId || t.id });
   useEffect(() => {
     let alive = true;
     const poll = async () => {
@@ -37,10 +45,11 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
         const gen = (tasks as any[]).filter((t) => t.type === 'generate-3d' && t.sessionKind === 'build');
         if (!alive) return;
         setGenerating3d(gen.some((t) => t.status === 'running' || t.status === 'queued'));
-        const doneAll = gen.filter((t) => t.status === 'completed' && t.result?.url);
+        const doneAll = gen.filter((t) => t.status === 'completed' && t.result?.url
+          && !(t.params?.mode === 'generate' && (t.provider === 'blender-local' || /Blender local \(geometría procedural\)/i.test(String(t.result?.engine || t.result?.providerLabel || '')))));
         setVersions(doneAll);
         const pool = clearedBefore ? doneAll.filter((t) => String(t.createdAt || '') > clearedBefore) : doneAll;
-        const done = (selectedId ? pool.find((t) => t.id === selectedId) : null) || pool[0];
+        const done = selectedId ? pool.find((t) => t.id === selectedId) : pool[0];
         if (done) setCurrentModel((prev: any) => (prev?.taskId === done.id ? prev : mapTaskModel(done)));
       } catch { /* noop */ }
     };
@@ -49,11 +58,13 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
     return () => { alive = false; clearInterval(iv); };
   }, [clearedBefore, selectedId]);
   const limpiarModelo = () => {
-    setCurrentModel(null); setSelectedId(''); setExampleOn(false); setClearedBefore(new Date().toISOString()); setRefName('');
+    setCurrentModel(null); setSelectedId(''); setExampleOn(false); setShowCurrentModel(false); setClearedBefore(new Date().toISOString()); setRefName('');
     try { localStorage.removeItem('myia-ref3d'); localStorage.removeItem('myia-base3d'); } catch { /* noop */ }
   };
   const selectVersion = (id: string) => {
     setSelectedId(id);
+    setShowCurrentModel(true);
+    setExampleOn(false);
     try { if (id) localStorage.setItem('myia-base3d', id); else localStorage.removeItem('myia-base3d'); } catch { /* noop */ }
     const t = versions.find((v) => v.id === id);
     if (t) setCurrentModel(mapTaskModel(t));
@@ -76,9 +87,30 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
   const [matState, setMatState] = useState({ color: '#ffffff', rough: 0.85, metal: 0, emission: 0 });
   const [appliedMat, setAppliedMat] = useState<any>(null);
   const [studioMsg, setStudioMsg] = useState('');
-  const [priority, setPriority] = useState<any>(() => { try { return JSON.parse(localStorage.getItem('myia-3d-priority') || 'null') || { geometry: 'auto', texture: 'auto', rig: 'auto' }; } catch { return { geometry: 'auto', texture: 'auto', rig: 'auto' }; } });
+  const [priority, setPriority] = useState<any>({ geometry: 'auto', texture: 'auto', rig: 'auto' });
   const setPriorityGeo = (v: string) => setPriority((p: any) => { const n = { ...p, geometry: v }; try { localStorage.setItem('myia-3d-priority', JSON.stringify(n)); } catch { /* noop */ } return n; });
   const setPriorityTex = (v: string) => setPriority((p: any) => { const n = { ...p, texture: v }; try { localStorage.setItem('myia-3d-priority', JSON.stringify(n)); } catch { /* noop */ } return n; });
+  useEffect(() => {
+    localStorage.removeItem('myia-ref3d');
+    localStorage.removeItem('myia-base3d');
+    localStorage.removeItem('myia-3d-priority');
+    setPriority({ geometry: 'auto', texture: 'auto', rig: 'auto' });
+  }, []);
+  useEffect(() => {
+    const onModelReady = (event: Event) => {
+      const detail = (event as CustomEvent<{ taskId?: string; task?: any }>).detail;
+      const taskId = detail?.taskId;
+      if (!taskId) return;
+      setSelectedId(taskId);
+      if (detail.task?.result?.url) setCurrentModel(mapTaskModel(detail.task));
+      setShowCurrentModel(true);
+      setExampleOn(false);
+      setAnimInfo(null);
+      setScrub(null);
+    };
+    window.addEventListener('myia-build-model-ready', onModelReady);
+    return () => window.removeEventListener('myia-build-model-ready', onModelReady);
+  }, []);
   const downloadBedrock = async () => { if (!currentModel?.taskId) return; try { saveBlob(await api.bedrock3d(currentModel.taskId), 'MYIA_personaje.mcaddon'); } catch (e: any) { setStudioMsg('Bedrock: ' + e.message); } };
   const [scriptCode, setScriptCode] = useState("# MY_IA · Script bpy (Blender 5.3) — placeholders: __MODEL_GLB__ __OUT_GLB__ __OUT_BLEND__\nimport bpy\n\nbpy.ops.object.select_all(action='SELECT')\nbpy.ops.object.delete()\nbpy.ops.import_scene.gltf(filepath=\"__MODEL_GLB__\")\nfor ob in bpy.data.objects:\n    if ob.type == 'MESH':\n        mod = ob.modifiers.new('Subdivision', 'SUBSURF')\n        mod.levels = 2\nbpy.ops.wm.save_as_mainfile(filepath=\"__OUT_BLEND__\")\nbpy.ops.export_scene.gltf(filepath=\"__OUT_GLB__\", export_format='GLB', export_apply=True)\nprint('MY_IA script OK')\n");
   const fxStyle = [
@@ -95,7 +127,14 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
   };
   const chatSilent = async (prompt: string) => {
     setStudioMsg('⏳ Ejecutando en el motor 3D: ' + prompt);
-    try { const r = await api.chat(prompt, 'build'); setStudioMsg(String(r.reply || 'Hecho.').slice(0, 220)); onTask(); }
+    try {
+      const r = await api.chat(prompt, 'build');
+      if (r.task?.type === 'generate-3d' && r.task.status === 'completed') {
+        localStorage.setItem('myia-base3d', r.task.id);
+        window.dispatchEvent(new CustomEvent('myia-build-model-ready', { detail: { taskId: r.task.id, task: r.task } }));
+      }
+      setStudioMsg(String(r.reply || 'Hecho.').slice(0, 220)); onTask();
+    }
     catch (e: any) { setStudioMsg('Error: ' + e.message); }
   };
   const syncScene = async () => {
@@ -121,7 +160,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
     saveBlob(await zip.generateAsync({ type: 'blob' }), 'MY_IA_cuerpo3d.zip');
   };
 
-  const stats = currentModel?.stats || null;
+  const stats = showCurrentModel ? currentModel?.stats || null : null;
   const outlinerItems: { icon: string; label: string }[] = [
     { icon: '🎬', label: 'Colección · Escena' },
     ...(stats?.meshNames || []).map((n: string) => ({ icon: '⬡', label: n })),
@@ -130,11 +169,11 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
     ...(stats?.materialNames || []).map((n: string) => ({ icon: '●', label: n })),
     { icon: '📷', label: 'Cámara de escena' },
     { icon: '💡', label: 'Luz de estudio' },
-    ...(currentModel ? [] : [{ icon: '🧊', label: 'Cubo inicial (estado vacío)' }]),
+    ...(showCurrentModel || exampleOn ? [] : [{ icon: '🧊', label: 'Cubo inicial' }]),
   ];
 
   return (
-    <div>
+    <div className="build-session">
       <div className="panel" ref={viewerPanelRef}>
         <div className="viewer-head">
           <h2>⬡ Visor Cuerpo 3D</h2>
@@ -157,7 +196,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
         <div className="studio-grid">
           <div className="studio-center">
             <div className="viewer-frame">
-              <div className="viewer-tall"><AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} initial3d cube model3d={exampleOn ? 'airi/model.glb' : (currentModel?.url || '')} animPlaying={playing} scrub={scrub} onAnimInfo={(n, d) => setAnimInfo({ name: n, dur: d })} matProps={appliedMat} engineMode={engineMode} fxStyle={fxStyle} ctlRef={vizRef} /></div>
+              <div className="viewer-tall"><AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} initial3d cube model3d={exampleOn ? 'airi/model.glb' : showCurrentModel ? (currentModel?.url || '') : ''} animPlaying={playing} scrub={scrub} onAnimInfo={(n, d) => setAnimInfo({ name: n, dur: d })} matProps={appliedMat} engineMode={engineMode} fxStyle={fxStyle} ctlRef={vizRef} /></div>
               {fx.vignette ? <div className="vignette" aria-hidden="true" /> : null}
             </div>
             <div className="timeline" aria-label="Línea de tiempo de animación">
@@ -169,7 +208,8 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
               <label className="import-btn">Importar Imagen
                 <input className="hidden-file" type="file" accept="image/*" aria-label="Importar imagen de fondo y referencia para el chat 3D" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; setBackdropFile(f); setBackdrop(URL.createObjectURL(f)); void (async () => { try { const up = await api.upload([f], 'build3d'); const stored = up.files?.[0]?.stored; if (stored) { localStorage.setItem('myia-ref3d', JSON.stringify({ path: stored, name: f.name })); setRefName(f.name); } } catch { /* la vista previa local sigue funcionando */ } })(); }} /></label>
               <button type="button" className="ghost" onClick={limpiarModelo} title="Quita el modelo del visor y vuelve al cubo inicial (no borra archivos ni claves)">🧹 LIMPIAR</button>
-              <button type="button" className={exampleOn ? '' : 'ghost'} onClick={() => setExampleOn((v) => !v)} title="Mostrar en el visor el ejemplo de personaje realista: Airi (Cuerpo_Del_Chat_Airi/model_ligero.glb)">★ Ejemplo Airi</button>
+              <button type="button" className={showCurrentModel && !exampleOn ? '' : 'ghost'} disabled={!currentModel} onClick={() => { const next = !showCurrentModel; setExampleOn(false); setShowCurrentModel(next); setAnimInfo(null); setScrub(null); if (next && currentModel?.taskId) { setSelectedId(currentModel.taskId); localStorage.setItem('myia-base3d', currentModel.taskId); } else { setSelectedId(''); localStorage.removeItem('myia-base3d'); } }} title={showCurrentModel ? 'Volver al cubo inicial' : 'Mostrar en el visor el modelo generado actualmente'}>{showCurrentModel && !exampleOn ? '🧊 Ver cubo' : '⬡ Modelo actual'}</button>
+              <button type="button" className={exampleOn ? '' : 'ghost'} onClick={() => { setExampleOn((v) => !v); setShowCurrentModel(false); setAnimInfo(null); setScrub(null); }} title="Mostrar el ejemplo de personaje Airi">★ Ejemplo Airi</button>
               <button type="button" className="ghost" onClick={() => void syncScene()} title="Guardar registro del modelo y subir el GLB a Supabase (myia-files) si hay service key">☁ Supabase</button>
           <button type="button" className="ghost" disabled={!currentModel} onClick={() => void downloadBedrock()} title="Paquete Minecraft Bedrock (.mcaddon) con entidad/textura desde los colores de este personaje (geometría Bedrock simplificada)">⛏ Bedrock</button>
               <button type="button" className="download-btn" onClick={() => void downloadViewerZip()}>⬇ Descargar .ZIP</button>
@@ -177,8 +217,8 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
             {studioMsg ? <p className="hint" style={{ marginTop: 8 }}>{studioMsg}</p> : null}
             {generating3d ? <p className="hint" style={{ marginTop: 8 }}>⏳ Generando modelo 3D… el motor está construyendo la geometría (sin avance parcial disponible)</p> : null}
             {exampleOn ? <p className="hint" style={{ marginTop: 8 }}>★ Ejemplo de calidad objetivo: <b>Airi</b> (`Cuerpo_Del_Chat_Airi/model_ligero.glb`) — malla GLB completa con textura realista, cuerpo entero y proporciones correctas. Así deben verse los personajes generados; al volver a pulsar ★ o LIMPIAR regresa tu modelo/cubo.</p> : null}
-            {currentModel ? <p className="hint" style={{ marginTop: 8 }}>Modelo actual: <b>{currentModel.name}</b> · {currentModel.engine} · GLB/BLEND/OBJ/FBX en el ZIP{stats ? ` · ${stats.meshes} mallas · ${stats.materials} materiales${stats.skins ? ` · rig ${stats.joints} huesos` : ''}${stats.animations ? ` · ${stats.animations} animación(es)` : ''}` : ''}</p> : null}
-            {versions.length > 1 && currentModel ? (
+            {currentModel && showCurrentModel ? <p className="hint" style={{ marginTop: 8 }}>Modelo actual: <b>{currentModel.name}</b> · {currentModel.engine}{currentModel.formats?.length ? ` · ZIP: ${currentModel.formats.map((f: string) => `.${f.toLowerCase()}`).join(', ')}` : ' · descarga del proyecto en ZIP'}{stats ? ` · ${stats.meshes} mallas${Number.isFinite(stats.vertices) ? ` · ${stats.vertices} vértices` : ''}${Number.isFinite(stats.triangles) ? ` · ${stats.triangles} triángulos` : ''}${Number.isFinite(stats.materials) ? ` · ${stats.materials} materiales` : ''}${Number.isFinite(stats.textures) ? ` · ${stats.textures} texturas` : ''}${stats.skins ? ` · rig ${stats.joints} huesos` : ' · sin rig'}${stats.animations ? ` · ${stats.animations} animación(es)` : ''}` : ''}</p> : null}
+            {versions.length > 1 && currentModel && showCurrentModel ? (
               <p className="hint">Versión: <select value={currentModel.taskId} onChange={(e) => selectVersion(e.target.value)} aria-label="Versión anterior del modelo" style={{ width: 'auto', display: 'inline-block', maxWidth: 330 }}>{versions.map((t) => <option key={t.id} value={t.id}>{String(t.result?.name || t.prompt || '').slice(0, 46)}</option>)}</select> (las ediciones del chat continúan desde la versión elegida)</p>
             ) : null}
             {refName ? <p className="hint">Referencia: {refName} — descríbela en el chat («convierte esta imagen en un gato 3D») y la usaré como referencia visual.</p> : null}
@@ -188,17 +228,17 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
               <div className="rail-title">Coordinador · Prioridad</div>
               <label>Reconstrucción 3D</label>
               <select value={priority.geometry} onChange={(e) => setPriorityGeo(e.target.value)} aria-label="Modelo prioritario de reconstrucción 3D">
-                <option value="auto">Automático (recomendado)</option>
-                <option value="hunyuan3d">Hunyuan3D-2.1 (remoto)</option>
-                <option value="trellis">TRELLIS.2 (remoto, con imagen)</option>
-                <option value="blender">Blender local</option>
+                <option value="auto">Automático (runtime propio disponible)</option>
+                <option value="hunyuan3d">Hunyuan3D-2.1 (Hugging Face; puede requerir PRO)</option>
+                <option value="trellis">TRELLIS.2 (proveedor externo; puede tener coste)</option>
+                <option value="blender">Blender local (solo editar/exportar)</option>
               </select>
               <label>Texturas / materiales</label>
               <select value={priority.texture} onChange={(e) => setPriorityTex(e.target.value)} aria-label="Prioridad de texturas y materiales">
                 <option value="auto">Automático</option>
                 <option value="blender">Blender local</option>
               </select>
-              <p className="hint">Se respeta al generar por chat en esta sesión; el coordinador registra el plan en la cola 📋.</p>
+              <p className="hint">El runtime propio recibe la instrucción y hasta 4 referencias; texto→3D depende de que lo admita. TRELLIS/Hunyuan externos requieren imagen y usan solo la primera; Hunyuan la envía a Hugging Face y puede requerir PRO. TRELLIS puede tener coste. Blender solo edita/exporta.</p>
             </div>
             <div className="outliner" aria-label="Outliner de la escena">
               <div className="rail-title">Outliner · Escena</div>
@@ -359,18 +399,21 @@ export function SessionMinecraft({ onTask }: { onTask: () => void }) {
   const [mc, setMc] = useState({ name: 'Aventuras MY_IA', creatureName: 'Guardián Sombrío', identifier: 'guardian_sombrio', health: 40, damage: 5, color: '#4080ff', hostile: true });
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
   const [lastModel, setLastModel] = useState<any>(null);
+  const [showCurrentModel, setShowCurrentModel] = useState(false);
   useEffect(() => {
     let alive = true;
-    const poll = async () => { try { const tasks = await api.tasks(); const done = (tasks as any[]).find((t) => t.type === 'generate-3d' && t.status === 'completed' && t.result?.url); if (alive && done) setLastModel({ taskId: done.id, url: done.result.url, name: done.result.name || done.prompt }); } catch { /* noop */ } };
+    const poll = async () => { try { const tasks = await api.tasks(); const done = (tasks as any[]).find((t) => t.type === 'generate-3d' && ['build', 'minecraft'].includes(t.sessionKind) && t.status === 'completed' && t.result?.url); if (alive && done) setLastModel({ taskId: done.id, url: done.result.url, name: done.result.name || done.prompt }); } catch { /* noop */ } };
     void poll();
     const iv = setInterval(() => void poll(), 4000);
     return () => { alive = false; clearInterval(iv); };
   }, []);
   const addon = async (format?: string) => {
-    setErr(''); setMsg('');
+    setErr(''); setMsg(''); setBusy(true);
     try { const b = await api.minecraft(format ? { ...mc, format } : mc); saveBlob(b, format === 'mcpack' ? `${mc.identifier}_rp.mcpack` : `${mc.identifier}.mcaddon`); setMsg(format === 'mcpack' ? 'Resource pack .mcpack descargado (solo RP). Ábrelo con Minecraft Bedrock para importarlo.' : 'Complemento .mcaddon descargado (BP+RP validados). Tu mundo original no se ha modificado.'); onTask(); }
     catch (e: any) { setErr(e.message); }
+    finally { setBusy(false); }
   };
   const bedrockFromModel = async () => {
     if (!lastModel?.taskId) return;
@@ -379,35 +422,54 @@ export function SessionMinecraft({ onTask }: { onTask: () => void }) {
     catch (e: any) { setErr(e.message); }
   };
   return (
-    <div>
-      <div className="panel">
+    <div className="minecraft-session">
+      <div className="panel minecraft-panel">
         <div className="viewer-head"><h2>🧊 Cuerpo Minecraft | Personajes Bedrock</h2><FullBtn title="Ver Cuerpo Minecraft en toda la pantalla" /></div>
-        <p>Personajes para Minecraft Bedrock: paquete con entidad, textura, animaciones y controladores. El modelado fino se hace en <b>⬡ Cuerpo</b>; aquí lo preparas para Bedrock con su chat propio.</p>
         {err ? <div className="err">{err}</div> : null}{msg ? <div className="notice">{msg}</div> : null}
-        <div className="row" style={{ marginTop: 8 }}>
-          <button type="button" disabled={!lastModel} onClick={() => void bedrockFromModel()}>⛏ Generar .mcaddon desde el personaje actual</button>
-        </div>
-        <p className="hint">{lastModel ? `Personaje de referencia: ${lastModel.name} (la entidad Bedrock usa su color dominante; geometría Bedrock simplificada, no la malla GLB tal cual).` : 'Sin personaje generado todavía: créalo en ⬡ Cuerpo o genera el paquete directo con el formulario de abajo.'}</p>
-        {lastModel?.url ? <div className="viewer-tall" style={{ marginTop: 8 }}><AiriAvatar speaking={false} listening mood="idle" initial3d cube model3d={lastModel.url} /></div> : null}
-      </div>
-      <div className="panel" style={{ marginTop: 14 }}>
-        <h2>⛏️ Complemento Minecraft Bedrock (.mcaddon real)</h2>
-        <div className="grid2">
-          <div>
-            <label>Nombre del addon</label><input value={mc.name} onChange={(e) => setMc({ ...mc, name: e.target.value })} />
-            <label>Nombre de la criatura</label><input value={mc.creatureName} onChange={(e) => setMc({ ...mc, creatureName: e.target.value })} />
-            <label>Identificador (a_z, 0-9, _)</label><input value={mc.identifier} onChange={(e) => setMc({ ...mc, identifier: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') })} />
+        {busy ? <div className="notice"><div className="progressline"><i className="progress-indeterminate" /></div>Generando y validando el paquete Bedrock…</div> : null}
+        <div className="minecraft-workspace">
+          <div className="minecraft-viewer">
+            <div className="minecraft-viewport viewer-tall">
+              <AiriAvatar speaking={false} mood="idle" initial3d cube model3d={showCurrentModel ? lastModel?.url || '' : ''} matProps={!showCurrentModel ? { color: mc.color, rough: 0.8, metal: 0, emission: 0 } : null} />
+            </div>
+            <div className="timeline" aria-label="Vista y controles del personaje">
+              <span className="hint">◇ Escena Bedrock · {showCurrentModel && lastModel ? lastModel.name : mc.creatureName}</span>
+              <span className="hint">Perspectiva</span>
+            </div>
+            <div className="viewer-actions">
+              <button type="button" className={showCurrentModel ? '' : 'ghost'} disabled={!lastModel} onClick={() => setShowCurrentModel((v) => !v)} title={showCurrentModel ? 'Volver al cubo Bedrock' : 'Mostrar el modelo 3D generado'}>{showCurrentModel ? '🧊 Ver cubo' : '⬡ Modelo actual'}</button>
+              <button type="button" className="ghost" disabled={!lastModel} onClick={() => void bedrockFromModel()}>⛏ Exportar personaje actual</button>
+              <button type="button" className="download-btn" disabled={busy} onClick={() => void addon()}>⬇ Generar .mcaddon</button>
+            </div>
           </div>
-          <div>
-            <label>Salud (HP)</label><input type="number" min={1} max={500} value={mc.health} onChange={(e) => setMc({ ...mc, health: Number(e.target.value) })} />
-            <label>Daño de ataque</label><input type="number" min={0} max={100} value={mc.damage} onChange={(e) => setMc({ ...mc, damage: Number(e.target.value) })} />
-            <label>Color de textura (hex)</label><input value={mc.color} onChange={(e) => setMc({ ...mc, color: e.target.value })} />
-            <label>Comportamiento</label><select value={mc.hostile ? 'hostil' : 'pacifica'} onChange={(e) => setMc({ ...mc, hostile: e.target.value === 'hostile' })}><option value="hostil">Hostil (ataca)</option><option value="pacifica">Pacífica (deambula)</option></select>
-          </div>
+          <aside className="minecraft-rail">
+            <div className="outliner">
+              <div className="rail-title">Outliner · Bedrock</div>
+              <ul>
+                <li>🎬 {mc.name}</li>
+                <li>⬡ {mc.creatureName}</li>
+                <li>● Textura · {mc.color}</li>
+                <li>⚙ {mc.hostile ? 'Hostil' : 'Pacífica'}</li>
+                {showCurrentModel && lastModel ? <li>📦 Modelo · {lastModel.name}</li> : <li>◇ Cubo Bedrock inicial</li>}
+              </ul>
+            </div>
+            <div className="outliner minecraft-properties">
+              <div className="rail-title">Propiedades · Criatura</div>
+              <label>Nombre del addon</label><input value={mc.name} onChange={(e) => setMc({ ...mc, name: e.target.value })} />
+              <label>Nombre de la criatura</label><input value={mc.creatureName} onChange={(e) => setMc({ ...mc, creatureName: e.target.value })} />
+              <label>Identificador</label><input value={mc.identifier} onChange={(e) => setMc({ ...mc, identifier: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') })} />
+              <label>Salud (HP)</label><input type="number" min={1} max={500} value={mc.health} onChange={(e) => setMc({ ...mc, health: Number(e.target.value) })} />
+              <label>Daño de ataque</label><input type="number" min={0} max={100} value={mc.damage} onChange={(e) => setMc({ ...mc, damage: Number(e.target.value) })} />
+              <label>Color de textura (hex)</label><input value={mc.color} onChange={(e) => setMc({ ...mc, color: e.target.value })} />
+              <label>Comportamiento</label><select value={mc.hostile ? 'hostile' : 'pacifica'} onChange={(e) => setMc({ ...mc, hostile: e.target.value === 'hostile' })}><option value="hostile">Hostil (ataca)</option><option value="pacifica">Pacífica (deambula)</option></select>
+              <p className="hint">El paquete incluye BP+RP validados, entidad, huevo de aparición, receta y textura. No modifica mundos existentes.</p>
+            </div>
+          </aside>
         </div>
-        <button type="button" style={{ marginTop: 10 }} onClick={() => void addon()}>⬇ Generar y descargar .mcaddon</button>{' '}
-        <button type="button" className="ghost" onClick={() => void addon('mcpack')}>⬇ Solo .mcpack (RP)</button>
-        <p className="hint">Incluye BP+RP con manifiestos validados, entidad, huevo de aparición, receta, textura PNG generada y README. No se modifica ningún mundo: para trabajar sobre un mundo tuyo, haz primero una copia.</p>
+        <div className="minecraft-export">
+          <button type="button" className="ghost" disabled={busy} onClick={() => void addon('mcpack')}>⬇ Descargar solo .mcpack (RP)</button>
+          <span className="hint">{lastModel ? `Modelo disponible: ${lastModel.name}.` : 'Sin modelo 3D generado; se exportará el personaje Bedrock configurado.'}</span>
+        </div>
       </div>
     </div>
   );
@@ -521,7 +583,7 @@ export function SessionMedia({ onTask }: { onTask: () => void }) {
 
   return (
     <div>
-      <div className="panel">
+      <div className="panel media-panel">
         <div className="viewer-head"><h2>🎬 Editor y Reproductor Multimedia AI · Sesión 2</h2><FullBtn title="Ver el Editor Multimedia en toda la pantalla" /></div>
         {err ? <div className="err">{err}</div> : null}{msg ? <div className="notice">{msg}</div> : null}
         <div className="mediagrid">
@@ -612,7 +674,7 @@ export function SessionMedia({ onTask }: { onTask: () => void }) {
         </div>
       </div>
 
-      <div className="panel" style={{ marginTop: 14 }}>
+      <div className="panel media-timeline" style={{ marginTop: 14 }}>
         <h2>🎞️ Línea de tiempo</h2>
         {clips.length === 0 ? <p>Sin clips todavía.</p> : <>
           {trackRow('T1 · Text/Subtítulos', clips.map((c) => ({ clip: c, text: `T ${c.subtitle || c.name}`, color: '#155e75' })))}
@@ -1025,32 +1087,56 @@ export function SessionInject({ onTask }: { onTask: () => void }) {
   const com0 = tools?.comPorts?.[0];
 
   return (
-    <div>
-      <div className="panel">
-        <div className="row" style={{ alignItems: 'center' }}>
-          <h2 style={{ margin: 0, flex: '1 1 auto' }}>‹/› Inyectar Código | Conexión de equipo e instalación de drivers</h2>
+    <div className="inject-session">
+      <div className="panel inject-main">
+        <div className="inject-head">
+          <h2>‹/› Inyectar Código | Conexión de Equipo e Instalación de Drivers</h2>
           <button type="button" className="ghost" onClick={() => void detect()}>↻ Redetectar Equipo</button>
           <button type="button" className="ghost" onClick={() => void testConnection()}>🔍 Probar Conexión</button>
           <FullBtn title="Ver Inyectar Código en toda la pantalla" />
         </div>
         <div className="statusrow">
           <span className={`pill ${bridge ? 'ok' : 'warn'}`}>● {bridge ? 'PUENTE LOCAL ACTIVO' : 'PUENTE: solo escritorio'}</span>
-          <span className="pill">{pingMs !== null ? `● Backend: ${pingMs} ms` : '● Ping: sin medir'}</span>
+          <span className={`pill ${pingMs !== null ? 'ok' : 'warn'}`}>⌁ {pingMs !== null ? `Backend: ${pingMs} ms` : 'Ping: sin medir'}</span>
           <span className="pill">⎇ Puerto: {com0 || '—'}</span>
           <span className="pill">⚡ Voltaje USB: {voltage}</span>
           <span className="pill">{serialStatus}</span>
         </div>
         <div className="injectgrid">
           <div>
-            <svg className="chip-illus" viewBox="0 0 520 220" role="img" aria-label="Chip y enlace USB (ilustración)">
-              <rect x="185" y="70" width="150" height="110" rx="14" fill="#08263f" stroke="#22d3ee" strokeWidth="3" />
-              <rect x="225" y="100" width="70" height="55" rx="8" fill="#0a2e55" stroke="#34d399" strokeWidth="2" />
-              {[205, 225, 245, 265, 285, 305].map((x) => <line key={`t${x}`} x1={x} y1="70" x2={x} y2="42" stroke="#22d3ee" strokeWidth="3" />)}
-              {[205, 225, 245, 265, 285, 305].map((x) => <line key={`td${x}`} x1={x} y1="180" x2={x} y2="208" stroke="#22d3ee" strokeWidth="3" />)}
-              <path d="M185 125 H70 L30 170" stroke="#34d399" strokeWidth="3" fill="none" /><circle cx="30" cy="170" r="7" fill="#34d399" />
-              <path d="M335 125 H450 L490 85" stroke="#34d399" strokeWidth="3" fill="none" /><circle cx="490" cy="85" r="7" fill="#34d399" />
-              <circle cx="120" cy="70" r="6" fill="#22d3ee" /><circle cx="400" cy="165" r="6" fill="#22d3ee" /><circle cx="150" cy="190" r="5" fill="#f472b6" />
-              <text x="260" y="28" fill="#8fb3cc" fontFamily="monospace" fontSize="13" textAnchor="middle">{com0 ? `LINK ESTABLECIDO — ${com0}` : 'SIN CONEXIÓN DETECTADA'}</text>
+            <svg className="chip-illus" viewBox="0 0 520 260" role="img" aria-label="Placa electrónica y enlace USB">
+              <defs>
+                <radialGradient id="injectGlow" cx="52%" cy="48%" r="65%"><stop offset="0" stopColor="#0d4c55" /><stop offset="1" stopColor="#03121d" /></radialGradient>
+                <linearGradient id="injectBoard" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stopColor="#0c5260" /><stop offset="1" stopColor="#08283c" /></linearGradient>
+                <filter id="injectNeon"><feGaussianBlur stdDeviation="3" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+              </defs>
+              <rect width="520" height="260" rx="12" fill="url(#injectGlow)" />
+              <g fill="none" stroke="#26cbd0" strokeWidth="2" opacity=".8" filter="url(#injectNeon)">
+                <path d="M0 204h72l28-28h44l24-24" /><path d="M0 222h89l41-42h27l29-30" />
+                <path d="M213 91 151 42h-31M208 109 137 60H95M291 94l73-57h48M305 116l78-54h62" />
+                <path d="M285 178l68 49h47M306 164l79 58h79M163 132h-51l-35-35H42" />
+              </g>
+              <g fill="#4ef4dc" filter="url(#injectNeon)">
+                <circle cx="42" cy="97" r="4" /><circle cx="120" cy="42" r="4" /><circle cx="95" cy="60" r="4" />
+                <circle cx="412" cy="37" r="4" /><circle cx="445" cy="62" r="4" /><circle cx="400" cy="227" r="4" />
+                <circle cx="122" cy="176" r="4" /><circle cx="74" cy="204" r="4" />
+              </g>
+              <path d="m105 142 122-71 150 83-122 73z" fill="url(#injectBoard)" stroke="#4fe9e5" strokeWidth="2.5" />
+              <path d="m131 143 96-55 105 58-97 56z" fill="none" stroke="#32d2d2" strokeWidth="1.5" opacity=".8" />
+              <path d="m170 140 57-34 61 34-57 34z" fill="#0c3d53" stroke="#72fff0" strokeWidth="2" />
+              <path d="m189 140 38-22 41 22-38 22z" fill="#0c6370" stroke="#58fff0" strokeWidth="2" />
+              <g stroke="#74fff0" strokeWidth="2">
+                <path d="m169 133-18-11m23 22-22 0m93-47 0-19m15 26 19-11m-81 70-12 14m73-6 15 13" />
+              </g>
+              <g fill="none" stroke="#54f3df" strokeWidth="2" filter="url(#injectNeon)">
+                <path d="M0 197h75l30-18h37l28-16" />
+                <path d="M352 102h70l27-23h71" />
+                <rect x="404" y="66" width="93" height="94" rx="8" fill="#082b39" />
+                <path d="M420 86h60v49h-60zm10 61h40" />
+                <path d="M432 96h36v27h-36z" />
+              </g>
+              <path d="M0 197h30v18H0" fill="#073b49" stroke="#5af5de" strokeWidth="2" />
+              <text x="454" y="184" fill="#8ed8d2" fontFamily="system-ui, sans-serif" fontSize="10" textAnchor="middle">{com0 ? 'PUERTO DETECTADO' : 'SIN PUERTO DETECTADO'}</text>
             </svg>
             <div className="card" style={{ marginTop: 10 }}>
               <b>Módulos y drivers</b>
@@ -1067,8 +1153,8 @@ export function SessionInject({ onTask }: { onTask: () => void }) {
               <p className="meta" style={{ marginTop: 8 }}>Módulos listos: {readyCount} · Drivers verificados: 0 (MY_IA no firma drivers; verifica origen/firma tú antes de instalar)</p>
             </div>
           </div>
-          <div>
-            <b>Terminal de consola — Inyección de código / Log de drivers</b>
+          <div className="inject-console">
+            <b className="console-title">Terminal de Consola · Inyección de Código / Log de Drivers</b>
             <div className="log" ref={logRef} style={{ height: 280, marginTop: 8 }}>{log}</div>
             <div className="row" style={{ marginTop: 8 }}>
               <button type="button" className="mini ghost" onClick={() => setLog('')}>🗑 Clear Log</button>
@@ -1083,7 +1169,7 @@ export function SessionInject({ onTask }: { onTask: () => void }) {
             </div> : <div className="row" style={{ marginTop: 8 }}><button type="button" className="ghost" onClick={() => void connectSerial()}>Conectar Web Serial (Chrome/Edge)</button><p className="hint" style={{ flex: '1 1 200px' }}>En la app instalada el puente puede lanzar Unity/Blender tras tu confirmación, listar COM y compilar. Nunca se carga firmware sin confirmar modelo, voltaje y respaldo cuando sea posible.</p></div>}
           </div>
         </div>
-        <div className="row" style={{ marginTop: 12 }}>
+        <div className="row inject-actions" style={{ marginTop: 12 }}>
           <label style={{ flex: '1 1 220px', textTransform: 'none', letterSpacing: 0 }}>📁 Cargar archivo .BIN / Driver
             <input type="file" multiple accept=".bin,.hex,.zip,.ino,.txt,.elf" onChange={(e) => void loadDrivers(e.target.files)} /></label>
           <button type="button" disabled={compiling} onClick={() => void compile()}>⚡ Inyectar Código / Flashear (compilar con confirmación)</button>
@@ -1102,9 +1188,20 @@ export function SessionInject({ onTask }: { onTask: () => void }) {
           </div>
           {tools.android?.devices?.length ? tools.android.devices.map((d: any) => (
             <div className="card" key={d.serial}><b>{d.manufacturer || 'Fabricante ?'} · {d.model || 'Modelo ?'}</b>
-              <div className="meta">Serie: {d.serial} · Android: {d.android || '?'} · Arquitectura: {d.arch || '?'} · Estado ADB: {d.state}</div></div>
-          )) : <p className="meta">Sin dispositivo conectado: conecta el teléfono por USB, activa «Depuración USB» en Opciones de desarrollador y pulsa «Redetectar Equipo». Sin ADB instalado, esta sección queda en solo-información.</p>}
-          <p className="hint">MY_IA lee fabricante/modelo/versión/arquitectura con comandos de solo lectura (`adb devices`, `getprop`). **No desbloquea bootloaders ni flashea** nada automáticamente: cualquier operación que borre datos exige copia de seguridad previa y tu confirmación expresa. Compilar AOSP/ROMs requiere Linux, un checkout de decenas de GB y árbol de dispositivo compatible — la plantilla APK de la Sesión 1 es para apps, no para sistemas Android completos. Quitar aplicaciones del sistema no garantiza acelerar el teléfono: mide antes y después.</p>
+              <div className="meta">Serie: {d.serial} · Estado ADB: {d.state}</div>
+              {d.state === 'device' ? <div className="grid2">
+                {([
+                  ['Nombre', d.name], ['Marca', d.brand], ['Dispositivo', d.device], ['Procesador', d.processor],
+                  ['Android', d.android], ['Nivel API', d.apiLevel], ['Arquitectura', d.arch], ['Kernel', d.kernel],
+                  ['Resolución', d.resolution], ['RAM total', formatBytes(d.ramTotalBytes)], ['RAM disponible', formatBytes(d.ramAvailableBytes)],
+                  ['Almacenamiento /data', formatBytes(d.storageTotalBytes)], ['Disponible /data', formatBytes(d.storageAvailableBytes)],
+                ] as [string, string | undefined][]).filter(([, value]) => Boolean(value)).map(([label, value]) => (
+                  <div className="meta" key={label}><b>{label}:</b> {value}</div>
+                ))}
+              </div> : <p className="meta">ADB muestra el dispositivo como «{d.state}». Autorízalo en la pantalla del teléfono para leer sus especificaciones; no se ejecutaron comandos shell.</p>}
+            </div>
+          )) : <p className="meta">{tools.android?.adb?.available ? 'No hay teléfonos ADB conectados. Conecta el dispositivo por USB, activa «Depuración USB» y pulsa «Redetectar Equipo».' : 'ADB no está instalado o no se encuentra en PATH; la detección de Android queda pendiente.'}</p>}
+          <p className="hint">Diagnóstico local y de solo lectura (`adb devices -l`, `getprop`, `uname`, `/proc/meminfo`, `wm size`, `df`). No desbloquea bootloaders, no borra datos, no flashea ni instala nada. Sin ADB disponible no se inventan especificaciones. Compilar AOSP/ROM requiere Linux, un checkout grande y compatibilidad exacta del dispositivo; MY_AI aún no genera ni instala una ROM.</p>
         </>}
       </div>
 

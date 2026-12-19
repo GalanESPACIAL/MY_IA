@@ -153,8 +153,8 @@ export function threeDCandidates(includeDisabled = false) {
   if (K.runware()) list.push({ name: 'runware', label: 'Runware · TRELLIS.2 (~$0.02-0.05)' });
   return (modelEnabled('threeD') || includeDisabled) ? reorder(list, 'THREE_D_PROVIDER') : [];
 }
-async function threeDVia(c, { prompt, imageUrl, params }) {
-  if (c.name === 'custom') return customMedia(cfg.threeDUrl, { prompt, imageUrl, params }, 600000);
+async function threeDVia(c, { prompt, imageUrl, referenceImages, params }) {
+  if (c.name === 'custom') return customMedia(cfg.threeDUrl, { prompt, imageUrl, referenceImages, params }, 600000);
   if (!imageUrl) throw new Error('TRELLIS.2 es imagen→3D: falta imageUrl (URL pública de una imagen, p. ej. una generada en la Sesión 2)');
   if (c.name === 'fal') {
     const j = await falRun('fal-ai/trellis-2', K.fal(), { image_url: imageUrl, resolution: String(params?.resolution || '1024'), remesh: true }, 600000);
@@ -180,7 +180,7 @@ async function tryChain(candidates, fn, label) {
 }
 export const generateImage = ({ prompt, params }) => tryChain(imageCandidates(), (c) => imageVia(c, prompt, params || {}), 'imagen');
 export const generateVideo = ({ prompt, params }) => tryChain(videoCandidates(), (c) => videoVia(c, prompt, params || {}), 'vídeo');
-export const generateThreeD = (input) => tryChain(threeDCandidates(), (c) => threeDVia(c, input), '3D');
+export const generateThreeD = (input, candidates = threeDCandidates()) => tryChain(candidates, (c) => threeDVia(c, input), '3D');
 
 /* ---------------- Kokoro local: disponibilidad ---------------- */
 export function kokoroLocalInfo() {

@@ -16,9 +16,16 @@ echo Iniciando backend local de MY_IA...
 start "MY_IA API" cmd /min /c "node services\api\src\server.mjs"
 echo Iniciando agente relay (heartbeat + cola de inferencia)...
 start "MY_IA Relay Agent" cmd /min /c "python services\my_ia_relay_agent.py"
-timeout /t 3 /nobreak >nul
-echo Abriendo panel web oficial de modelos...
-start "" "https://galanespacial.github.io/MY_IA/Docs/My_IA_preview.html"
+echo Esperando a que la aplicacion local este lista...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$deadline=(Get-Date).AddSeconds(30); do { try { $health=Invoke-RestMethod -Uri 'http://127.0.0.1:8000/api/health' -TimeoutSec 2; if ($health.ok) { exit 0 } } catch {} Start-Sleep -Seconds 1 } while ((Get-Date) -lt $deadline); exit 1"
+if errorlevel 1 (
+  echo [ERROR] La API local no respondio en http://127.0.0.1:8000/api/health.
+  if exist "%LOCALAPPDATA%\Programs\MY_IA\MY_IA.exe" start "" "%LOCALAPPDATA%\Programs\MY_IA\MY_IA.exe"
+  pause
+  exit /b 1
+)
+echo Abriendo MY_IA Setup PC (interfaz completa + modelos conectados al backend local)...
+start "" "http://127.0.0.1:8000/"
 if exist "%LOCALAPPDATA%\Programs\MY_IA\MY_IA.exe" (
   echo Abriendo aplicacion de escritorio instalada...
   start "" "%LOCALAPPDATA%\Programs\MY_IA\MY_IA.exe"

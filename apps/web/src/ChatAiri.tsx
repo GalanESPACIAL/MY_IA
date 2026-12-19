@@ -3,32 +3,53 @@ import { api } from './api';
 import { speak, stopSpeaking } from './voice';
 import AiriAvatar from './AiriAvatar';
 
-type Msg = { role: string; content: string; source?: string; images?: string[] };
+type Msg = { role: string; content: string; source?: string; images?: string[]; coordination?: any };
 
 /** Chat My_IA a la derecha (como en las capturas): Airi vertical + mensajes + mic/importar/editor. */
-export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetail, llmCandidates, onSelectProvider, onOpenEditor, onHideChat }: {
+export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetail, llmCandidates, onSelectProvider, onOpenEditor, onHideChat, resetOnMount = false }: {
   sessionKind: string; welcome: string; voice: string; onTask?: () => void;
   llmDetail?: any; llmCandidates?: any[]; onSelectProvider?: (name: string) => void; onOpenEditor?: () => void; onHideChat?: () => void;
+  resetOnMount?: boolean;
 }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  const [pendingImgs, setPendingImgs] = useState<{ file: File; url: string }[]>([]); // solo Cuerpo 3D: adjuntos antes de enviar
-  const welcomeText = sessionKind === 'build' ? 'Hola, soy Airi. Pídeme un modelo 3D o adjunta imágenes y lo construimos en el Visor.' : welcome;
+  const [pendingImgs, setPendingImgs] = useState<{ file: File; url: string }[]>([]);
+  const welcomeText = sessionKind === 'build' ? 'Hola, soy Airi. Adjunta una imagen o describe un modelo 3D; solo confirmaré la generación cuando haya un motor IA compatible disponible.' : welcome;
   const [collapsed, setCollapsed] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceMode, setVoiceMode] = useState('');
-  const [convId, setConvId] = useState<string>(() => localStorage.getItem(`myia-conv-${sessionKind}`) || '');
+  const [convId, setConvId] = useState<string>(() => resetOnMount ? '' : localStorage.getItem(`myia-conv-${sessionKind}`) || '');
   const msgsRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [activeTasks, setActiveTasks] = useState<any[]>([]);
 
   useEffect(() => { const el = msgsRef.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs]); // solo la lista del chat, sin desplazar la ventana
+  useEffect(() => {
+    if (!busy) { setActiveTasks([]); return; }
+    let alive = true;
+    const poll = async () => {
+      try {
+        const all = await api.tasks();
+        if (alive) setActiveTasks((all as any[]).filter((t) => t.sessionKind === sessionKind && ['running', 'queued'].includes(t.status)).slice(0, 5));
+      } catch { /* el chat sigue mostrando su indicador */ }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 1200);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [busy, sessionKind]);
 
   // Sin remontar al cambiar de sesión: el cuerpo 3D de Airi se carga una sola vez
   // y permanece en el chat de las 4 sesiones; solo cambia la conversación activa.
   useEffect(() => {
     let alive = true;
+    if (resetOnMount) {
+      localStorage.removeItem(`myia-conv-${sessionKind}`);
+      setConvId('');
+      setMsgs([{ role: 'airi', content: welcomeText, source: 'bienvenida' }]);
+      return () => { alive = false; };
+    }
     const id = localStorage.getItem(`myia-conv-${sessionKind}`) || '';
     setConvId(id);
     (async () => {
@@ -39,7 +60,7 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionKind]);
+  }, [sessionKind, resetOnMount]);
 
   const sayWelcome = async () => {
     setSpeaking(true);
@@ -63,7 +84,7 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
     try {
       const full = await api.conversation(c.id);
       setConvId(c.id); localStorage.setItem(`myia-conv-${sessionKind}`, c.id);
-      setMsgs((full.messages || []).map((m: any) => ({ role: m.role, content: m.content, source: m.source })));
+      setMsgs((full.messages || []).map((m: any) => ({ role: m.role, content: m.content, source: m.source, coordination: m.coordination })));
       setShowConvs(false);
     } catch { /* noop */ }
   };
@@ -79,28 +100,30 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
 
   const send = async () => {
     const text = input.trim();
-    const isBuild = sessionKind === 'build';
-    const imgs = isBuild ? pendingImgs : [];
+    const imgs = pendingImgs;
     if (busy || (!text && !imgs.length)) return;
     setInput(''); setBusy(true);
     setMsgs((m) => [...m, { role: 'user', content: text || '(imágenes adjuntas)', images: imgs.length ? imgs.map((p) => p.url) : undefined }]);
     try {
-      let extra: any = undefined;
-      if (isBuild) {
-        extra = {};
+      let extra: any = {};
+      if (sessionKind === 'build') {
         try { const rr = JSON.parse(localStorage.getItem('myia-ref3d') || 'null'); if (rr?.path && !imgs.length) extra.imagePath = rr.path; } catch { /* noop */ }
         try { const bt = localStorage.getItem('myia-base3d'); if (bt) extra.baseTaskId = bt; } catch { /* noop */ }
         try { const pr = JSON.parse(localStorage.getItem('myia-3d-priority') || 'null'); if (pr) extra.priority = pr; } catch { /* noop */ }
-        if (imgs.length) {
-          const up = await api.upload(imgs.map((p) => p.file), 'build3d');
-          const paths = (up.files || []).map((f: any) => f.stored).filter(Boolean);
-          if (paths.length) { extra.imagePaths = paths; extra.imagePath = paths[0]; setPendingImgs([]); }
-        }
-        if (!Object.keys(extra).length) extra = undefined;
       }
-      const r = await api.chat(text || 'Convierte estas imágenes en un personaje 3D', sessionKind, convId || undefined, extra);
+      if (imgs.length) {
+        const up = await api.upload(imgs.map((p) => p.file), sessionKind === 'build' ? 'build3d' : 'chat-reference');
+        const paths = (up.files || []).map((f: any) => f.stored).filter(Boolean);
+        if (paths.length) { extra.imagePaths = paths; extra.imagePath = paths[0]; setPendingImgs([]); }
+      }
+      if (!Object.keys(extra).length) extra = undefined;
+      const r = await api.chat(text || (sessionKind === 'build' ? 'Convierte estas imágenes en un personaje 3D' : 'Revisa las imágenes adjuntas para esta sesión'), sessionKind, convId || undefined, extra);
       if (r.conversationId) { setConvId(r.conversationId); localStorage.setItem(`myia-conv-${sessionKind}`, r.conversationId); }
-      setMsgs((m) => [...m, { role: 'airi', content: r.reply, source: r.source }]);
+      if (sessionKind === 'build' && r.task?.type === 'generate-3d' && r.task.status === 'completed') {
+        localStorage.setItem('myia-base3d', r.task.id);
+        window.dispatchEvent(new CustomEvent('myia-build-model-ready', { detail: { taskId: r.task.id, task: r.task } }));
+      }
+      setMsgs((m) => [...m, { role: 'airi', content: r.reply, source: r.source, coordination: r.coordination }]);
       onTask?.();
     } catch (e: any) {
       setMsgs((m) => [...m, { role: 'airi', content: `Mi señor, el backend no responde (${e.message}). Inicie la API o el escritorio de MY_IA y reintento.`, source: 'error' }]);
@@ -120,15 +143,15 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
 
   const importFiles = async (files: FileList | null) => {
     if (!files?.length) return;
-    if (sessionKind === 'build') {
-      const imgs = Array.from(files).filter((f) => f.type.startsWith('image/'));
-      if (imgs.length) setPendingImgs((p) => [...p, ...imgs.map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, 4));
-      return;
-    }
-    const names = Array.from(files).map((f) => f.name).join(', ');
+    const selected = Array.from(files);
+    const imgs = selected.filter((f) => f.type.startsWith('image/'));
+    if (imgs.length) setPendingImgs((p) => [...p, ...imgs.map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, 4));
+    const others = selected.filter((f) => !f.type.startsWith('image/'));
+    if (!others.length) return;
+    const names = others.map((f) => f.name).join(', ');
     setMsgs((m) => [...m, { role: 'user', content: `Archivo importado: ${names}` }]);
     try {
-      const up = await api.upload(files);
+      const up = await api.upload(others);
       setMsgs((m) => [...m, { role: 'airi', content: `Recibido, mi señor: ${up.files.map((f: any) => f.name).join(', ')}. Quedan guardados en Proyectos y puedo trabajar sobre ellos desde la sesión activa.`, source: 'archivo' }]);
       onTask?.();
     } catch (e: any) {
@@ -144,7 +167,10 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
     );
   }
   return (
-    <section className="panel" aria-label={`Chat My_IA · ${sessionKind}`} style={{ position: 'sticky', top: 76 }}>
+    <section className="panel" aria-label={`Chat My_IA · ${sessionKind}`} style={{ position: 'sticky', top: 76 }}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
+      onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); void importFiles(e.dataTransfer.files); } }}
+      onPaste={(e) => { const files = Array.from(e.clipboardData.files); if (files.length) { e.preventDefault(); void importFiles(e.clipboardData.files); } }}>
       <div className="chat-head">
         <b>Chat My_IA</b>
         {llmCandidates && llmCandidates.length > 1 ? (
@@ -176,17 +202,26 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
               {m.images?.length ? <div className="msg-imgs">{m.images.map((src, j) => <img key={j} src={src} alt="Imagen de referencia adjunta" />)}</div> : null}
               {m.content}
               {m.source ? <span className="src">{m.source === 'llm-provider' ? 'modelo conectado (.env)' : m.source === 'bienvenida' ? 'mensaje editable en Ajustes' : m.source}</span> : null}
+              {m.coordination ? <div className="chat-coordination" aria-label="Plan de colaboración">
+                <b>Coordinación de esta sesión</b>
+                <span>Coordinador: {m.coordination.coordinator?.name || 'Airi local'}</span>
+                {m.coordination.specialists?.map((s: any) => <span key={s.id}>{s.role}: {s.model} — {s.status === 'available' ? `disponible${s.provider ? ` (${s.provider})` : ''}` : s.status === 'disabled' ? 'desactivado' : 'requiere proveedor/runtime'}</span>)}
+                {m.coordination.localTools?.map((t: any) => <span key={t.id}>{t.role} — {t.status === 'available' ? 'disponible' : 'no disponible'}</span>)}
+                {m.coordination.hasImages && <span>Referencia visual recibida.</span>}
+              </div> : null}
             </div>
           ))}
-          {busy && sessionKind === 'build' ? <div className="msg airi typing" aria-label="Airi está pensando"><i /><i /><i /></div> : null}
+          {busy ? <div className="msg airi typing" aria-label="Airi está pensando"><i /><i /><i />
+            {activeTasks.length ? <div className="chat-progress">{activeTasks.map((t) => <span key={t.id}>{t.agent || t.type} — {t.status}: {t.result || t.prompt || ''}</span>)}</div> : <span className="chat-progress">Airi está coordinando la solicitud…</span>}
+          </div> : null}
           </div>
       </div>
-      {sessionKind === 'build' && pendingImgs.length ? (
+      {pendingImgs.length ? (
         <div className="attach-row" aria-label="Imágenes adjuntas listas para enviar">
           {pendingImgs.map((p, i) => (
             <span key={i} className="attach-thumb">
               <img src={p.url} alt="Vista previa de referencia" />
-              <button type="button" onClick={() => setPendingImgs((cur) => cur.filter((_, j) => j !== i))} aria-label="Quitar imagen adjunta">✕</button>
+              <button type="button" onClick={() => { URL.revokeObjectURL(p.url); setPendingImgs((cur) => cur.filter((_, j) => j !== i)); }} aria-label="Quitar imagen adjunta">✕</button>
             </span>
           ))}
         </div>
@@ -213,7 +248,7 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
       </div>
       <div className="row" style={{ flexWrap: 'nowrap' }}>
         <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void send(); }} placeholder="Escribe un mensaje o comando…" aria-label="Mensaje para Airi" />
-        <button type="button" className="sendbtn" onClick={() => void send()} disabled={busy || (!input.trim() && !(sessionKind === 'build' && pendingImgs.length))} aria-label="Enviar">➤ ENVIAR</button>
+        <button type="button" className="sendbtn" onClick={() => void send()} disabled={busy || (!input.trim() && !pendingImgs.length)} aria-label="Enviar">➤ ENVIAR</button>
       </div>
     </section>
   );

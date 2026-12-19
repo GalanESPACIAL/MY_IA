@@ -1,6 +1,7 @@
 -- MY_IA · 0003: esquema del panel web de modelos + heartbeat + cola de inferencia.
 -- Aplicar con `supabase db push` tras login, o pegar tal cual en el SQL Editor del proyecto MY-IA.
 -- Sin secretos en este archivo. Las claves reales solo viven en tu .env local / panel de Supabase.
+-- IMPORTANTE: esta migración histórica crea permisos iniciales amplios. Aplicar 0004_private_model_jobs.sql inmediatamente después; no dejar 0003 como estado final.
 
 create extension if not exists pgcrypto;
 

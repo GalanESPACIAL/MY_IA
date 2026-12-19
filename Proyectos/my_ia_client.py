@@ -5,14 +5,15 @@ Uso:
     client = MyIAClient(
         supabase_url="https://<tu-proyecto>.supabase.co",
         anon_key="<clave publishable de tu proyecto MY-IA>",
+        access_token="<token de sesión Supabase del usuario autenticado>",
         api_key="<clave API copiada desde la página de modelos de MY_IA>",
     )
     out = client.run("kokoro-82m", {"text": "Hola", "voice": "ef_dora", "lang": "es"})
     # out = {"audio_wav_base64": ..., "format": "wav"} | {"image_url": ...} | {"video_url": ...} | ...
 
-Encola un trabajo en my_ia_inference_jobs (Supabase) con la huella SHA-256 de
-tu clave y espera a que tu Setup PC lo procese (Kokoro en local o el motor
-externo configurado). El modelo debe estar ACTIVADO en el panel.
+Encola un trabajo propio en my_ia_inference_jobs (Supabase) con la huella
+SHA-256 de tu clave y espera a que tu Setup PC lo procese. Se necesita un
+token de sesión Supabase; el acceso anónimo a la cola está desactivado.
 """
 import hashlib, json, time, urllib.request, urllib.error
 
@@ -22,18 +23,19 @@ def sha256_hex(text: str) -> str:
 
 
 class MyIAClient:
-    def __init__(self, supabase_url: str, anon_key: str, api_key: str, timeout_s: float = 300, poll_s: float = 2.0):
-        if not supabase_url or not anon_key or not api_key:
-            raise ValueError('MyIAClient: faltan supabase_url, anon_key o api_key')
+    def __init__(self, supabase_url: str, anon_key: str, access_token: str, api_key: str, timeout_s: float = 300, poll_s: float = 2.0):
+        if not supabase_url or not anon_key or not access_token or not api_key:
+            raise ValueError('MyIAClient: faltan supabase_url, anon_key, access_token o api_key')
         self.base = supabase_url.rstrip('/') + '/rest/v1'
         self.anon_key = anon_key
+        self.access_token = access_token
         self.api_key = api_key
         self._hash = None
         self.timeout_s = timeout_s
         self.poll_s = poll_s
 
     def _headers(self, extra=None):
-        h = {'apikey': self.anon_key, 'Authorization': f'Bearer {self.anon_key}', 'Content-Type': 'application/json'}
+        h = {'apikey': self.anon_key, 'Authorization': f'Bearer {self.access_token}', 'Content-Type': 'application/json'}
         h.update(extra or {})
         return h
 
@@ -51,16 +53,8 @@ class MyIAClient:
             self._hash = sha256_hex(self.api_key)
         return self._hash
 
-    def assert_active(self, model_id: str):
-        rows = self._req('GET', f"{self.base}/my_ia_models?model_id=eq.{model_id}&select=model_id,is_active")
-        if not rows:
-            raise RuntimeError(f'MyIAClient: modelo desconocido {model_id}')
-        if not rows[0].get('is_active'):
-            raise RuntimeError(f'MyIAClient: el modelo está DESACTIVADO en el panel de MY_IA: {model_id}')
-
     def run(self, model_id: str, payload: dict | None = None):
-        self.assert_active(model_id)
-        created = self._req('POST', f'{self.base}/my_ia_inference_jobs',
+        created = self._req('POST', f'{self.base}/my_ia_inference_jobs?select=job_id',
                             {'model_id': model_id, 'api_key_sha256': self._sha(),
                              'input_payload': payload or {}, 'status': 'pending'},
                             {'Prefer': 'return=representation'})

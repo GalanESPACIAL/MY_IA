@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parseAdbDevices, parseAndroidDeviceDetails } from './android-device.mjs';
 
 let SRC_DIR;
 try { SRC_DIR = path.dirname(fileURLToPath(import.meta.url)); }
@@ -86,6 +87,14 @@ export function execTool(file, args = [], timeout = 8000) {
   });
 }
 
+function execToolFull(file, args = [], timeout = 8000) {
+  return new Promise((resolve) => {
+    execFile(file, args, { timeout, windowsHide: true, maxBuffer: 1024 * 1024 }, (err, stdout) => {
+      resolve({ ok: !err, out: String(stdout || '').trim() });
+    });
+  });
+}
+
 const CANDIDATES = {
   unity: [String.raw`C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity.exe`, String.raw`C:\Program Files\Unity\Hub\Editor`],
   blender: [String.raw`D:\Blender_INSTALADO\blender.exe`, String.raw`C:\Program Files\Blender Foundation\Blender 4.2\blender.exe`, String.raw`C:\Program Files\Blender Foundation\Blender 5.3\blender.exe`],
@@ -125,13 +134,19 @@ export async function detectTools(force = false) {
   const fbV = await execTool('fastboot', ['--version']);
   let androidDevices = [];
   if (adbV.ok) {
-    const devs = await execTool('adb', ['devices']);
-    const m = devs.out.match(/([A-Za-z0-9:_.\-]+)\s+device\b/);
-    if (m) {
-      const serial = m[1];
-      const gp = async (k) => { const r = await execTool('adb', ['-s', serial, 'shell', 'getprop', k]); return r.out.trim(); };
-      androidDevices = [{ serial, state: 'device', manufacturer: await gp('ro.product.manufacturer'), model: await gp('ro.product.model'), android: await gp('ro.build.version.release'), arch: await gp('ro.product.cpu.abi') }];
-    }
+    const devs = await execToolFull('adb', ['devices', '-l']);
+    androidDevices = await Promise.all(parseAdbDevices(devs.out).map(async (device) => {
+      if (device.state !== 'device') return device;
+      const adb = ['-s', device.serial, 'shell'];
+      const [properties, kernel, meminfo, display, storage] = await Promise.all([
+        execToolFull('adb', [...adb, 'getprop']),
+        execToolFull('adb', [...adb, 'uname', '-r']),
+        execToolFull('adb', [...adb, 'cat', '/proc/meminfo']),
+        execToolFull('adb', [...adb, 'wm', 'size']),
+        execToolFull('adb', [...adb, 'df', '-k', '/data']),
+      ]);
+      return { ...device, ...parseAndroidDeviceDetails({ properties: properties.out, kernel: kernel.out, meminfo: meminfo.out, display: display.out, storage: storage.out }) };
+    }));
   }
   const result = {
     gpu: { name: gpuR.ok ? gpuR.out.trim() : '' },

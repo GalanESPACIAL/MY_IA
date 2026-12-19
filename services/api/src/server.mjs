@@ -10,6 +10,10 @@ import { spawn } from 'node:child_process';
 import { llmCandidates, chatWithFallback, generateImage, generateVideo, generateThreeD, providerSummary, kokoroLocalInfo, imageCandidates, videoCandidates, threeDCandidates, modelStates, testModel, setModelEnabled, registerModelKey, generateModelKey, getKeyStatus, verifyModelKey } from './providers.mjs';
 import crypto from 'node:crypto';
 import { createRelay } from './relay.mjs';
+import { planCollaboration } from './orchestrator.mjs';
+import { isProceduralBuildGeneration, resolveBuild3DRoute } from './build3d-policy.mjs';
+import { parseGlbStats } from './glb-stats.mjs';
+import { createThreeDInferenceInput, imageMimeFromPath, MAX_THREE_D_REFERENCE_BYTES } from './build3d-request.mjs';
 let relay = null;
 
 const app = express();
@@ -36,21 +40,14 @@ function patchTask(id, patch) {
   if (t) { Object.assign(t, patch, { updatedAt: nowISO() }); store.saveTasks(tasks); }
   return t;
 }
-function planGameTasks(text, sessionKind) {
-  const main = addTask({ type: 'plan-game', sessionKind, prompt: text, status: 'completed', priority: 'P1', agent: 'airi-coordinadora', result: 'Plan del coordinador' });
-  const steps = [main];
-  const push = (t) => steps.push(addTask({ ...t, parentId: main.id, sessionKind, prompt: text }));
-  try {
-    const gemma = modelStates().find((s) => s.id === 'gemma');
-    if (gemma?.local) push({ type: 'coordinate', agent: 'gemma-4-coordinador', model: 'Gemma-4-E4B-it', priority: 'P1', status: 'needs-provider', result: 'Coordinación y razonamiento (requiere motor Gemma configurado: endpoint llama.cpp/transformers o proveedor)' });
-  } catch { /* noop */ }
-  push({ type: 'code', agent: 'agente-programacion', model: 'Qwen3-Coder-Next', priority: 'P1', status: llmCandidates().length ? 'queued' : 'needs-provider', result: 'Programación del juego' });
-  if (/personaje|criatura|3d|drag[oó]n|monstruo|mascota/.test(text.toLowerCase())) push({ type: 'generate-3d', agent: 'agente-3d', model: 'TRELLIS.2', priority: 'P2', status: threeDCandidates().length ? 'queued' : 'needs-provider', result: 'Recursos 3D del personaje/criatura' });
-  if (/imagen|textura|personaje|escenario|sprite|fondo/.test(text.toLowerCase())) push({ type: 'generate-image', agent: 'agente-visual', model: 'FLUX.1-schnell', priority: 'P2', status: imageCandidates().length ? 'queued' : 'needs-provider', result: 'Imágenes y texturas' });
-  if (/\bvideo\b|\bvídeo\b|escena|tr[aá]iler|cinem[aá]tica/.test(text.toLowerCase())) push({ type: 'generate-video', agent: 'agente-visual', model: 'LTX-2.3', priority: 'P3', status: videoCandidates().length ? 'queued' : 'needs-provider', result: 'Vídeo/escenas' });
-  return steps;
+function describeCollaboration(plan) {
+  const rows = [
+    ...plan.specialists.map((s) => `· ${s.role}: ${s.model} — ${s.status === 'available' ? `disponible${s.provider ? ` (${s.provider})` : ''}` : s.status === 'disabled' ? 'desactivado' : 'requiere proveedor/runtime'}`),
+    ...plan.localTools.map((t) => `· ${t.role} — ${t.status === 'available' ? 'herramienta local lista' : 'no disponible'}`),
+  ];
+  return rows.join('\n') || 'Airi local: sin modelos especialistas necesarios para esta petición.';
 }
-function replyLocal(text, sessionKind) {
+function replyLocal(text, sessionKind, collaboration) {
   const low = text.toLowerCase();
   const has = (...w) => w.some((x) => low.includes(x));
   if (has('minecraft', 'bedrock', 'mcpack', 'mcaddon', 'addon')) return { source: 'airi-local', reply: sessionKind === 'minecraft' ? 'Mi señor, está en la sesión 🧊 Cuerpo Minecraft: dime nombre de la criatura/personaje, salud, daño y color, y te genero el .mcaddon (o el .mcpack de solo recursos). Si me adjuntas imágenes, las uso como referencia de color/estilo.' : 'Mi señor, para Minecraft Bedrock está la sesión 🧊 Cuerpo Minecraft: ahí genero el .mcaddon con nombre de criatura, salud, daño y color, listo para instalar. ¿Desea hostil o pacífica?', task: addTask({ type: 'plan-minecraft', sessionKind, prompt: text, status: 'completed', result: 'Guía Bedrock preparada' }) };
@@ -58,9 +55,8 @@ function replyLocal(text, sessionKind) {
   if (has('arduino', 'esp32', 'firmware', 'inyectar', 'programar placa', 'codigo para')) return { source: 'airi-local', reply: 'Mi señor, en la Sesión 4 genero el sketch (Arduino/ESP32), detecto herramientas (PlatformIO/arduino-cli) y puertos COM. Antes de cargar nada, confirmamos modelo, voltaje y con su permiso. Dígame placa y qué debe hacer.', task: addTask({ type: 'plan-inject', sessionKind, prompt: text, status: 'completed', result: 'Guía de inyección preparada' }) };
   if (!has('juego', 'videojuego', 'game', 'unity') && has('imagen', 'foto', 'dibuj', 'video', 'vídeo', 'clip')) return { source: 'airi-local', reply: 'Mi señor, preparé su prompt visual estructurado (visible en tareas). La generación con FLUX.1-schnell / LTX-2.3 necesita el servidor de inferencia externo configurado en .env (IMAGE_API_URL / VIDEO_API_URL); en cuanto exista, se ejecuta y el resultado aparece en la Sesión 2. Prompt guardado: «' + text + '»', task: addTask({ type: has('video', 'vídeo', 'clip') ? 'generate-video' : 'generate-image', sessionKind, prompt: text, status: imageCandidates().length || videoCandidates().length ? 'queued' : 'needs-provider', result: 'Prompt visual estructurado por Airi' }) };
   if (has('juego', 'game', 'unity', 'videojuego')) {
-    const steps = planGameTasks(text, sessionKind);
-    const plan = steps.filter((s) => s.id !== steps[0].id).map((s) => `· ${s.agent} (${s.model}): ${s.status}`).join('\n');
-    return { source: 'airi-local', reply: `Mi señor, coordiné el equipo para su videojuego (tareas en la cola, con prioridad):\n${plan}\nLos que digan needs-provider se ejecutarán al poner la clave de su proveedor en .env. Complete género/controles/jugadores en la Sesión 1 y le genero el esqueleto real.`, task: steps[0], steps };
+    const task = addTask({ type: 'plan-game', sessionKind, prompt: text, status: 'completed', priority: 'P1', agent: 'airi-coordinadora', result: describeCollaboration(collaboration) });
+    return { source: 'airi-local', reply: `Mi señor, revisé qué especialistas y herramientas requiere el proyecto:\n${describeCollaboration(collaboration)}\nLas capacidades pendientes no se simularán; puede configurar sus proveedores en Modelos IA. Complete género/controles/jugadores en APP 3D para descargar el esqueleto real.`, task };
   }
   if (has('hola', 'bienven', 'buenas', 'airi')) return { source: 'airi-local', reply: sessionKind === 'build' ? 'Hola, soy Airi. Pídeme un modelo 3D o adjunta imágenes y lo construimos en el Visor.' : settings().welcome };
   return { source: 'airi-local', reply: 'Mi señor, le escucho. Puedo crearle videojuegos y complementos Minecraft (Sesión 1), imágenes y vídeos (Sesión 2), planos eléctricos por piezas (Sesión 3) y código para Arduino/ESP32 (Sesión 4). Dígame qué construimos y coordino a los agentes. Nota: ningún modelo de IA externo está configurado todavía (.env), así que genero con mis herramientas locales reales y dejo la IA grande en cola hasta que conecte su servidor.', task: addTask({ type: 'chat-local', sessionKind, prompt: text, status: 'completed' }) };
@@ -131,29 +127,41 @@ app.post('/api/chat', async (req, res) => {
   const { message = '', sessionKind = 'build', conversationId = '' } = req.body || {};
   const text = fixUtf8(String(message)).slice(0, 8000).trim();
   if (!text) return res.status(400).json({ error: 'Mensaje vacío' });
+  const kind = String(sessionKind || 'build').slice(0, 40);
+  const imagePaths = Array.isArray(req.body?.imagePaths) ? req.body.imagePaths.slice(0, 4).map(String) : [];
+  const imagePath = String(req.body?.imagePath || '');
+  const collaboration = planCollaboration({
+    sessionKind: kind,
+    prompt: text,
+    hasImages: Boolean(imagePath || imagePaths.length),
+    modelStates: modelStates(),
+    tools: { blender: Boolean(findBlender()) },
+  });
   const convs = store.conversations();
   let conv = convs.find((c) => c.id === conversationId);
-  if (!conv) { conv = { id: newId(), sessionKind, title: text.slice(0, 60), messages: [], createdAt: nowISO() }; convs.unshift(conv); }
+  if (!conv) { conv = { id: newId(), sessionKind: kind, title: text.slice(0, 60), messages: [], createdAt: nowISO() }; convs.unshift(conv); }
   conv.messages.push({ role: 'user', content: text, at: nowISO() });
   let out;
-  if (sessionKind === 'build') {
-    try { out = await build3dFromChat(text, String(req.body?.imagePath || ''), { imagePaths: Array.isArray(req.body?.imagePaths) ? req.body.imagePaths.slice(0, 4).map(String) : [], baseTaskId: String(req.body?.baseTaskId || ''), priority: req.body?.priority && typeof req.body.priority === 'object' ? req.body.priority : null }); } catch { out = null; }
+  const asksFor3d = /\b(3d|tridimensional|malla)\b/i.test(text) || (kind === 'build' && Boolean(imagePath || imagePaths.length));
+  if (kind === 'build' || (asksFor3d && ['minecraft', 'micra', 'app3d'].includes(kind))) {
+    try { out = await build3dFromChat(text, imagePath, { sessionKind: kind, imagePaths, baseTaskId: String(req.body?.baseTaskId || ''), priority: req.body?.priority && typeof req.body.priority === 'object' ? req.body.priority : null }); }
+    catch (e) { console.error('[MY_IA coordinador 3D]', e); out = { source: 'error', reply: `No pude completar la tarea 3D: ${e.message}` }; }
   }
-  if (!out && llmCandidates().length) {
+  if (!out && collaboration.coordinator.id !== 'airi-local' && llmCandidates().length) {
     try {
       const messages = [
-        { role: 'system', content: 'Eres Airi, asistente principal de MY_IA. Sirves a tu señor con respeto y precisión. Coordinas agentes de programación, 3D, visual y técnico. Nunca inventes valores eléctricos ni afirmes haber validado físicamente un diseño. Habla en español salvo petición contraria.' },
+        { role: 'system', content: `Eres Airi, asistente principal de MY_IA. Sirves a tu señor con respeto y precisión. Nunca inventes valores eléctricos ni afirmes haber validado físicamente un diseño. Habla en español salvo petición contraria.\nPlan de capacidades detectadas para esta solicitud:\n${describeCollaboration(collaboration)}\nNo afirmes que un especialista ejecutó trabajo si su estado indica que requiere proveedor/runtime. La referencia visual se recibe, pero no afirmes haberla analizado si no hubo un proveedor de visión conectado.` },
         ...conv.messages.slice(-12).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content })),
       ];
       const r = await chatWithFallback(messages);
-      out = { source: 'llm-provider', reply: r.reply, task: addTask({ type: 'chat-llm', sessionKind, prompt: text, status: 'completed', result: `${r.providerLabel} · ${r.model}`, provider: r.provider }) };
+      out = { source: 'llm-provider', reply: r.reply, task: addTask({ type: 'chat-llm', sessionKind: kind, prompt: text, status: 'completed', result: `${r.providerLabel} · ${r.model}`, provider: r.provider }) };
     } catch (e) {
-      out = { source: 'airi-local', reply: `Mi señor, ningún proveedor LLM respondió (${e.message}). Sigo con mis herramientas locales: ${replyLocal(text, sessionKind).reply}`, task: addTask({ type: 'chat-llm-failed', sessionKind, prompt: text, status: 'failed', error: String(e.message) }) };
+      out = { source: 'airi-local', reply: `Mi señor, ningún proveedor LLM respondió (${e.message}). Sigo con mis herramientas locales: ${replyLocal(text, kind, collaboration).reply}`, task: addTask({ type: 'chat-llm-failed', sessionKind: kind, prompt: text, status: 'failed', error: String(e.message) }) };
     }
-  } else if (!out) out = replyLocal(text, sessionKind);
-  conv.messages.push({ role: 'airi', content: out.reply, source: out.source, at: nowISO() });
+  } else if (!out) out = replyLocal(text, kind, collaboration);
+  conv.messages.push({ role: 'airi', content: out.reply, source: out.source, coordination: collaboration, at: nowISO() });
   conv.updatedAt = nowISO(); store.saveConversations(convs.slice(0, 100));
-  res.json({ conversationId: conv.id, ...out });
+  res.json({ conversationId: conv.id, ...out, coordination: collaboration });
 });
 app.get('/api/conversations', (_req, res) => res.json(store.conversations().map(({ messages, ...c }) => ({ ...c, count: messages.length }))));
 app.get('/api/conversations/:id', (req, res) => { const c = store.conversations().find((x) => x.id === req.params.id); c ? res.json(c) : res.status(404).json({ error: 'Conversación no encontrada' }); });
@@ -171,7 +179,11 @@ app.delete('/api/conversations/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/tasks', (_req, res) => res.json(store.tasks().slice(0, 100)));
+app.get('/api/tasks', (_req, res) => res.json(store.tasks().slice(0, 100).map((task) => (
+  isProceduralBuildGeneration(task)
+    ? { ...task, status: 'failed', error: 'Resultado procedural antiguo invalidado: no es una reconstrucción IA.', result: null }
+    : task
+))));
 app.post('/api/tasks', (req, res) => {
   const { type = 'manual', prompt = '', sessionKind = 'build', params = {} } = req.body || {};
   const has = type === 'generate-image' ? imageCandidates().length : type === 'generate-video' ? videoCandidates().length : type === 'generate-3d' ? threeDCandidates().length : llmCandidates().length;
@@ -186,6 +198,7 @@ app.post('/api/tasks/:id/cancel', (req, res) => {
 app.post('/api/tasks/:id/retry', (req, res) => {
   const t = store.tasks().find((x) => x.id === req.params.id);
   if (!t) return res.status(404).json({ error: 'Tarea no encontrada' });
+  if (t.type === 'generate-minecraft') return res.status(409).json({ error: 'El generador Minecraft no tiene reintento automático; vuelve a pulsar «Generar .mcaddon» en la sesión.' });
   const has = t.type === 'generate-image' ? imageCandidates().length : t.type === 'generate-video' ? videoCandidates().length : t.type === 'generate-3d' ? threeDCandidates().length : llmCandidates().length;
   res.json(patchTask(t.id, { status: has ? 'queued' : 'needs-provider', attempts: (t.attempts || 0) + 1, error: null }));
 });
@@ -195,16 +208,23 @@ app.post('/api/generators/minecraft', async (req, res) => {
   const b = req.body || {};
   const identifier = String(b.identifier || 'criatura_myia').toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 40) || 'criatura_myia';
   const name = String(b.name || 'MY_IA Bedrock').slice(0, 60);
-  const { mcaddon, mcpack } = await buildMinecraftAddon({
+  const asPack = b.format === 'mcpack';
+  const task = addTask({ type: 'generate-minecraft', sessionKind: 'minecraft', prompt: String(b.creatureName || 'Criatura MY_IA').slice(0, 60), status: 'running', result: 'Empaquetando Behavior Pack y Resource Pack Bedrock.' });
+  let addon;
+  try { addon = await buildMinecraftAddon({
     name, creatureName: String(b.creatureName || 'Criatura MY_IA').slice(0, 60), identifier,
     health: Math.min(500, Math.max(1, Number(b.health) || 20)), damage: Math.min(100, Math.max(0, Number(b.damage) || 3)),
     color: String(b.color || '#4080ff'), hostile: b.hostile !== false,
-  });
-  const asPack = b.format === 'mcpack';
+  }); }
+  catch (e) {
+    patchTask(task.id, { status: 'failed', error: String(e.message) });
+    return res.status(500).json({ error: `No se pudo generar el paquete Minecraft: ${e.message}` });
+  }
+  patchTask(task.id, { status: 'completed', result: `Paquete ${asPack ? '.mcpack' : '.mcaddon'} generado con BP/RP.` });
   const zipName = `${SLUG(name)}${asPack ? '.mcpack' : '.mcaddon'}`;
   res.setHeader('Content-Disposition', `attachment; filename="${zipName}"`);
   res.setHeader('Content-Type', 'application/zip');
-  res.send(asPack ? mcpack : mcaddon);
+  res.send(asPack ? addon.mcpack : addon.mcaddon);
 });
 app.post('/api/generators/skeleton', async (req, res) => {
   const b = req.body || {};
@@ -352,33 +372,25 @@ app.post('/api/three-d/generate', async (req, res) => {
   const b = req.body || {};
   const presentedKey3d = String(req.headers['x-myia-api-key'] || '');
   if (presentedKey3d && !verifyModelKey('threeD', presentedKey3d)) return res.status(401).json({ error: 'Clave API no válida para TRELLIS.2 (X-MYIA-API-Key).' });
-  const candidates = threeDCandidates();
-  const task = addTask({ type: 'generate-3d', sessionKind: 'build', prompt: String(b.prompt || ''), params: b.params || {}, status: candidates.length ? 'running' : 'needs-provider' });
-  if (!candidates.length) {
-    if (!findBlender()) return res.status(202).json({ task, error: 'needs-provider: TRELLIS.2 requiere FAL_KEY, RUNWARE_API_KEY o THREE_D_API_URL en .env (ver Docs/05), y Blender no está instalado para el motor local.' });
-    try {
-      const genRel = `_generados3d/${task.id}`;
-      const genAbsDir = safeJoin(PROJECTS_ROOT, genRel);
-      fs.mkdirSync(genAbsDir, { recursive: true });
-      const imgAbs = b.imagePath ? (safeJoin(PROJECTS_ROOT, String(b.imagePath)) || '') : '';
-      await runBlenderOnce({ mode: 'generate', genAbsDir, sourceAbs: '', imageAbs: imgAbs && fs.existsSync(imgAbs) ? imgAbs : '', prompt: String(b.prompt || '') });
-      const hasF = (f) => fs.existsSync(path.join(genAbsDir, f));
-      const result = { url: relDownload(`${genRel}/modelo.glb`), blendUrl: hasF('proyecto.blend') ? relDownload(`${genRel}/proyecto.blend`) : null, objUrl: hasF('modelo.obj') ? relDownload(`${genRel}/modelo.obj`) : null, fbxUrl: hasF('modelo.fbx') ? relDownload(`${genRel}/modelo.fbx`) : null, provider: 'blender-local', providerLabel: 'Blender local (geometría procedural)', engine: 'Blender local (geometría procedural)', name: String(b.prompt || '').slice(0, 60), mode: 'generate', abs: `${genRel}/modelo.glb` };
-      patchTask(task.id, { status: 'completed', provider: 'blender-local', result });
-      return res.json({ task: patchTask(task.id, {}), url: result.url, provider: 'blender-local' });
-    } catch (e) { patchTask(task.id, { status: 'failed', error: String(e.message) }); return res.status(502).json({ task: patchTask(task.id, {}), error: e.message }); }
-  }
-  try {
-    const out = await generateThreeD({ prompt: b.prompt || '', imageUrl: b.imageUrl || b.params?.imageUrl || '', params: b.params || {} });
-    patchTask(task.id, { status: 'completed', provider: out.provider, result: { url: out.url, provider: out.providerLabel } });
-    res.json({ task: patchTask(task.id, {}), url: out.url, provider: out.provider });
-  } catch (e) { patchTask(task.id, { status: 'failed', error: String(e.message) }); res.status(502).json({ task: patchTask(task.id, {}), error: e.message }); }
+  const imagePaths = Array.isArray(b.imagePaths) ? b.imagePaths.slice(0, 4).map(String) : [];
+  const imagePath = String(b.imagePath || '');
+  const prompt = String(b.prompt || '').trim();
+  const priority = b.priority && typeof b.priority === 'object'
+    ? b.priority
+    : { geometry: String(b.provider || b.params?.provider || 'auto') };
+  const result = await build3dFromChat(prompt, imagePath, {
+    sessionKind: 'build',
+    imagePaths,
+    baseTaskId: String(b.baseTaskId || ''),
+    priority,
+  });
+  if (!result?.task) return res.status(400).json({ error: 'Usa una instrucción de creación/edición 3D y adjunta la imagen desde el chat de Cuerpo 3D.' });
+  const status = result.task.status === 'completed' ? 200 : result.task.status === 'failed' ? 502 : 202;
+  res.status(status).json({ task: result.task, reply: result.reply, url: result.task.result?.url || null, provider: result.task.provider || null });
 });
 
-/* ---------------- Cuerpo 3D: motor local Blender + coordinacion por chat (solo sesion build) ----------------
-   Orden real, sin inventar: 1) TRELLIS.2 IA (fal/Runware/custom) si hay clave E imagen de referencia;
-   2) Blender local (geometria real GLB/BLEND/OBJ/FBX, rig en humanoides) si esta instalado;
-   3) error honesto needs-provider si no hay ninguna de las dos. */
+/* ---------------- Cuerpo 3D: inferencia seleccionada + edición/exportación local ----------------
+   Blender procesa mallas existentes, pero nunca sustituye a un motor de generación IA. */
 const BLENDER_CANDIDATES = [String.raw`D:\Blender_INSTALADO\blender.exe`, String.raw`C:\Program Files\Blender Foundation\Blender 4.2\blender.exe`, String.raw`C:\Program Files\Blender Foundation\Blender 5.3\blender.exe`];
 function findBlender() { return BLENDER_CANDIDATES.find((p) => fs.existsSync(p)) || null; }
 function relDownload(rel) { return `/api/files/download?path=${encodeURIComponent(String(rel).replace(/\\/g, '/'))}`; }
@@ -407,28 +419,21 @@ function runBlenderOnce({ mode, genAbsDir, sourceAbs, imageAbs, prompt }) {
   });
 }
 function glbStats(abs) {
-  try {
-    const buf = fs.readFileSync(abs);
-    if (buf.toString('ascii', 0, 4) !== 'glTF') return null;
-    const clen = buf.readUInt32LE(12);
-    const j = JSON.parse(buf.toString('utf8', 20, 20 + clen));
-    const boneNames = [];
-    for (const s of j.skins || []) for (const ji of (s.joints || []).slice(0, 16)) { const nm = j.nodes?.[ji]?.name; if (nm) boneNames.push(nm); }
-    return { meshes: (j.meshes || []).length, materials: (j.materials || []).length, skins: (j.skins || []).length, joints: (j.skins || []).reduce((a, s) => a + (s.joints || []).length, 0), animations: (j.animations || []).length, animationNames: (j.animations || []).map((a) => a.name || 'Animación'), images: (j.images || []).length, meshNames: (j.meshes || []).slice(0, 14).map((m) => m.name || 'Malla'), materialNames: (j.materials || []).slice(0, 10).map((m) => m.name || 'Material'), boneNames };
-  } catch { return null; }
+  try { return parseGlbStats(fs.readFileSync(abs)); } catch { return null; }
 }
-function latestBuildModel(baseTaskId = '') {
-  const pool = store.tasks().filter((x) => x.type === 'generate-3d' && x.sessionKind === 'build' && x.status === 'completed' && x.result?.abs);
-  const t = baseTaskId ? (pool.find((x) => x.id === baseTaskId) || pool[0]) : pool[0];
+function latestBuildModel(baseTaskId = '', sessionKind = 'build') {
+  const pool = store.tasks().filter((x) => x.type === 'generate-3d' && x.sessionKind === sessionKind && x.status === 'completed' && x.result?.abs && !isProceduralBuildGeneration(x));
+  const t = baseTaskId ? pool.find((x) => x.id === baseTaskId) : pool[0];
   if (!t) return null;
   const abs = safeJoin(PROJECTS_ROOT, t.result.abs);
   return abs && fs.existsSync(abs) ? { task: t, abs, rel: t.result.abs } : null;
 }
 /* Hunyuan3D-2.1 remoto: Space oficial de Tencent en Hugging Face (ZeroGPU), endpoint /generation_all (fn_index 5 verificado con gradio_client).
-   Sin clave: la cuota gratuita de ZeroGPU puede rechazar tareas largas; el error se propaga tal cual (fallback Blender solo si el coordinador lo decide). */
+   Solo se invoca tras la selección explícita de Hunyuan en el coordinador; la imagen se envía al servicio remoto. */
 async function hunyuanRemoteGenerate({ imageAbs }) {
   const HOST = 'https://tencent-hunyuan3d-2-1.hf.space';
   if (!imageAbs || !fs.existsSync(imageAbs)) throw new Error('Hunyuan3D remoto necesita una imagen de referencia');
+  if (fs.statSync(imageAbs).size > MAX_THREE_D_REFERENCE_BYTES) throw new Error('La imagen de referencia supera 9 MB para Hunyuan3D');
   const fd = new FormData();
   fd.append('files', new Blob([fs.readFileSync(imageAbs)]), path.basename(imageAbs));
   const up = await fetch(HOST + '/upload', { method: 'POST', body: fd });
@@ -438,7 +443,7 @@ async function hunyuanRemoteGenerate({ imageAbs }) {
   if (!uploaded) throw new Error('Hunyuan Space: respuesta de subida inesperada');
   const session = 'myia' + Date.now();
   const fileData = { path: String(uploaded), meta: { _type: 'gradio.FileData' } };
-  const join = await fetch(HOST + '/queue/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fn_index: 5, data: [fileData, null, null, null, null, 12, 5, 1234, 192, true, 4000, false], session_hash: session }) });
+  const join = await fetch(HOST + '/queue/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fn_index: 5, data: [null, fileData, null, null, null, null, 12, 5, 1234, 192, true, 4000, false], session_hash: session }) });
   if (!join.ok) throw new Error(`Hunyuan Space queue HTTP ${join.status}: ${(await join.text()).slice(0, 200)}`);
   const stream = await fetch(`${HOST}/queue/data?session_hash=${session}`, { headers: { Accept: 'text/event-stream' } });
   if (!stream.ok || !stream.body) throw new Error(`Hunyuan Space stream HTTP ${stream.status}`);
@@ -458,9 +463,15 @@ async function hunyuanRemoteGenerate({ imageAbs }) {
       let msg; try { msg = JSON.parse(line.slice(6)); } catch { continue; }
       if (msg.msg === 'error') throw new Error('Hunyuan Space: ' + JSON.stringify(msg.output?.error || msg.message || 'error').slice(0, 300));
       if (msg.msg === 'completed' || msg.msg === 'process_completed') {
-        const files = (msg.output?.data || []).filter((d) => d && typeof d === 'object' && (d.url || d.path));
+        const data = Array.isArray(msg.output?.data) ? msg.output.data : [];
+        const files = data.map((entry) => typeof entry === 'string' ? { path: entry } : entry)
+          .filter((entry) => entry && typeof entry === 'object' && (entry.url || entry.path));
         const glb = files.find((d) => String(d.path || d.url || '').toLowerCase().endsWith('.glb')) || files[0];
-        if (!glb) throw new Error('Hunyuan Space no devolvió ningún archivo');
+        if (!glb) {
+          const outputShape = data.map((entry) => entry && typeof entry === 'object' ? Object.keys(entry).join(',') : typeof entry).join('; ') || 'vacío';
+          const detail = msg.output?.error || msg.error || msg.message || (msg.success === false ? 'la inferencia terminó con error' : `salida recibida sin archivos (${outputShape})`);
+          throw new Error(`Hunyuan Space no devolvió un archivo descargable: ${String(detail).slice(0, 300)}`);
+        }
         const url = glb.url ? (String(glb.url).startsWith('http') ? glb.url : HOST + glb.url) : `${HOST}/file=${encodeURIComponent(glb.path)}`;
         const dl = await fetch(url);
         if (!dl.ok) throw new Error(`Descarga GLB Hunyuan HTTP ${dl.status}`);
@@ -472,126 +483,245 @@ async function hunyuanRemoteGenerate({ imageAbs }) {
 }
 
 async function build3dFromChat(text, imagePathRel, opts = {}) {
+  const sessionKind = String(opts.sessionKind || 'build');
   const imagePathsIn = Array.isArray(opts.imagePaths) && opts.imagePaths.length ? opts.imagePaths.slice(0, 4).map(String) : (imagePathRel ? [String(imagePathRel)] : []);
-  const low = text.toLowerCase();
+  const low = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const has = (...ws) => ws.some((w) => low.includes(w));
   const subject = has('3d', 'tridimensional', 'modelo', 'personaje', 'gato', 'criatura', 'dragón', 'dragon', 'monstruo', 'mascota', 'humano', 'robot', 'guerrero', 'mago', 'héroe', 'heroe', 'animal', 'perro', 'caballo', 'estructura', 'edificio', 'castillo', 'torre', 'personajes', 'hombre', 'mujer', 'cuerpo', 'atletico', 'atlético', 'musculoso', 'figura humana', 'deportista');
-  const createIntent = has('crea', 'crear', 'genera', 'generar', 'hazme', 'haz ', 'hazme', 'diseña', 'disena', 'convierte', 'modela', 'construye', 'prepara un modelo');
-  const editIntent = has('cambia', 'modifica', 'agranda', 'achica', 'añade', 'agrega', 'quita', 'pinta', 'colorea', 'viste', 'postura', 'anima', 'agrandar', 'agranda los ojos', 'mueva', 'mueve', 'camina', 'camine', 'corre', 'levanta', 'saluda', 'animar');
-  const latest = latestBuildModel(String(opts.baseTaskId || ''));
+  const createIntent = has('crea', 'crear', 'genera', 'generar', 'inventa', 'inventar', 'imagina', 'imaginar', 'hazme', 'haz ', 'diseña', 'disena', 'convierte', 'modela', 'construye', 'prepara un modelo');
+  const editIntent = has('cambia', 'modifica', 'mejora', 'completa', 'agranda', 'achica', 'anade', 'agrega', 'anadele', 'agregale', 'quita', 'pinta', 'colorea', 'viste', 'postura', 'anima', 'agrandar', 'agranda los ojos', 'mueva', 'mueve', 'camina', 'camine', 'corre', 'levanta', 'saluda', 'animar');
+  const latest = latestBuildModel(String(opts.baseTaskId || ''), sessionKind);
   let mode = null;
-  if (editIntent && latest && !has('otro nuevo', 'desde cero', 'nuevo modelo')) mode = 'edit';
-  else if ((createIntent && subject) || has('3d', 'tridimensional') || (imagePathRel && createIntent)) mode = 'generate';
+  const explicitNewModel = has('otro nuevo', 'desde cero', 'nuevo modelo');
+  const editRequest = editIntent && !createIntent && !explicitNewModel;
+  const imageOnlyAnalysis = has('solo analiza', 'solo describe', 'analiza sin generar', 'describe la imagen', 'que ves en esta imagen', 'no generes', 'sin generar');
+  if (editRequest && !latest) return { source: 'build3d', reply: 'No hay un modelo base disponible para editar en esta sesión. Genera un personaje primero o selecciona una versión válida; no he creado ni sustituido ningún modelo.' };
+  if (editRequest) mode = 'edit';
+  else if ((createIntent && subject) || has('3d', 'tridimensional') || (imagePathsIn.length > 0 && !imageOnlyAnalysis)) mode = 'generate';
   if (!mode) return null;
   const isFusion = imagePathsIn.length > 1;
-  const planTask = addTask({ type: 'coordinate', sessionKind: 'build', prompt: text, status: 'running', agent: 'airi-coordinadora', result: isFusion ? `Plan de fusión: análisis de ${imagePathsIn.length} referencias → rasgos (rostro/pelo/ropa) → geometría (TRELLIS.2 si hay clave; si no Blender) → materiales/rig → exportación GLB/BLEND/OBJ/FBX` : 'Plan: interpretación en el chat → geometría (TRELLIS.2 si hay clave; si no Blender) → materiales/rig → exportación GLB/BLEND/OBJ/FBX' });
-  const task = addTask({ type: 'generate-3d', sessionKind: 'build', prompt: text, status: 'running', params: { mode, imagePath: imagePathRel || '', imagePaths: imagePathsIn } });
-  const stepAnalysis = addTask({ type: 'coordinate-step', sessionKind: 'build', prompt: text, status: 'running', agent: 'analisis-referencias', result: 'Análisis de las referencias y de la instrucción', parentId: task.id });
-  const stepGeometry = addTask({ type: 'coordinate-step', sessionKind: 'build', prompt: text, status: 'queued', agent: 'geometria', result: 'Geometría 3D (TRELLIS.2 remoto si hay clave; si no Blender local)', parentId: task.id });
-  const stepRig = addTask({ type: 'coordinate-step', sessionKind: 'build', prompt: text, status: 'queued', agent: 'materiales-rig-export', result: 'Materiales, rig/animación si aplica y exportación GLB/BLEND/OBJ/FBX', parentId: task.id });
+  const inheritedImagePaths = mode === 'edit'
+    ? (Array.isArray(latest.task.params?.imagePaths) ? latest.task.params.imagePaths : latest.task.params?.imagePath ? [latest.task.params.imagePath] : [])
+    : [];
+  const projectImagePaths = [...new Set([...imagePathsIn, ...inheritedImagePaths])].slice(0, 4);
+  const projectId = mode === 'edit' ? (latest.task.params?.projectId || latest.task.id) : newId();
+  const planTask = addTask({ type: 'coordinate', sessionKind, prompt: text, status: 'running', agent: 'airi-coordinadora', result: sessionKind === 'build'
+    ? (isFusion ? `Plan: validar ${imagePathsIn.length} referencias; el runtime propio puede recibirlas todas; los motores externos usan una referencia → verificar geometría y exportaciones` : 'Plan: validar instrucción y referencias → seleccionar un runtime 3D disponible → verificar geometría y exportaciones (sin sustitución procedural)')
+    : (isFusion ? `Plan: validar ${imagePathsIn.length} referencias; usar la primera como entrada de generación y conservar las demás en el proyecto → geometría → exportaciones verificadas` : 'Plan: validar instrucción y referencias → geometría (TRELLIS.2 si hay proveedor; si no Blender) → materiales/rig → exportaciones verificadas') });
+  const task = addTask({ type: 'generate-3d', sessionKind, prompt: text, status: 'running', params: { mode, imagePath: projectImagePaths[0] || '', imagePaths: projectImagePaths, projectId, baseTaskId: mode === 'edit' ? latest.task.id : null } });
+  const stepAnalysis = addTask({ type: 'coordinate-step', sessionKind, prompt: text, status: 'running', agent: 'validacion-referencias', result: 'Comprobación de archivos y rutas; no es análisis semántico de imagen', parentId: task.id });
+  const stepGeometry = addTask({ type: 'coordinate-step', sessionKind, prompt: text, status: 'queued', agent: 'geometria', result: sessionKind === 'build' ? 'Seleccionar runtime 3D compatible; Blender no se usa como generador' : 'Geometría 3D (TRELLIS.2 remoto si hay clave; si no Blender local)', parentId: task.id });
+  const stepRig = addTask({ type: 'coordinate-step', sessionKind, prompt: text, status: 'queued', agent: 'materiales-rig-export', result: sessionKind === 'build' ? 'Verificar y reportar solo materiales, rig y animaciones que existan en la malla exportada' : 'Materiales, rig/animación si aplica y exportación de los formatos que el motor pueda producir', parentId: task.id });
   const name = text.slice(0, 60);
   try {
     const genRel = `_generados3d/${task.id}`;
     const genAbsDir = safeJoin(PROJECTS_ROOT, genRel);
     fs.mkdirSync(genAbsDir, { recursive: true });
-    const imageAbsList = imagePathsIn.map((p) => safeJoin(PROJECTS_ROOT, p) || '').filter((p) => p && fs.existsSync(p));
+    const imageAbsList = imagePathsIn.map((p) => safeJoin(PROJECTS_ROOT, p) || '').filter((p) => p && fs.existsSync(p) && fs.statSync(p).isFile() && fs.statSync(p).size > 0);
+    if (imageAbsList.length !== imagePathsIn.length) throw new Error('No se pudo localizar una o más imágenes de referencia subidas; no se generó un modelo sin esas referencias.');
     const imageAbs = imageAbsList[0] || '';
     const imageUsable = imageAbs;
     const imageJoined = imageAbsList.join(';');
-    patchTask(stepAnalysis.id, { status: 'completed', result: `Referencias utilizables: ${imageAbsList.length} · modo: ${mode}${isFusion ? ' · fusión por rasgos' : ''}` });
+    patchTask(stepAnalysis.id, { status: 'completed', result: `Archivos de referencia verificados: ${imageAbsList.length} · modo: ${mode}${isFusion ? ' · múltiples referencias' : ''}; esto no equivale a análisis semántico local` });
     patchTask(stepGeometry.id, { status: 'running' });
+    const prefGeo = String(opts.priority?.geometry || 'auto');
     let engine = '';
     let providerName = 'blender-local';
-    let usedProvider = null;
-    const prefGeo = String(opts.priority?.geometry || 'auto');
-    const prefTex = String(opts.priority?.texture || 'auto');
-    const wantHunyuan = prefGeo === 'hunyuan3d' || low.includes('hunyuan');
-    // 0) Hunyuan3D-2.1 remoto (Space oficial) si es la prioridad elegida o se pide en el mensaje
-    if (mode === 'generate' && wantHunyuan && imageUsable && prefGeo !== 'blender' && prefTex !== 'blender') {
-      try {
-        const glbBuf = await hunyuanRemoteGenerate({ imageAbs: imageUsable });
-        const srcGlb = path.join(genAbsDir, 'fuente.glb');
-        fs.writeFileSync(srcGlb, glbBuf);
-        engine = 'Hunyuan3D-2.1 (GPU remota ZeroGPU vía Space oficial)';
-        providerName = 'hunyuan3d';
-        usedProvider = 'hunyuan3d';
-        if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: '' });
-        else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
-      } catch (e) { engine = ''; /* recuperación: sigue TRELLIS/Blender según prioridad */ }
-    }
-    // 1) TRELLIS.2 IA si hay candidato configurado E imagen de referencia utilizable
-    if (mode === 'generate' && !engine && prefGeo !== 'blender' && prefTex !== 'blender' && threeDCandidates().length && imageUsable) {
-      try {
-        let trellisImageUrl = '';
-        if (imageAbsList.length > 1 && imageCandidates().length) {
-          try { const fi = await generateImage({ prompt: text, params: {} }); if (fi?.url && /^(https?:|data:)/.test(fi.url)) trellisImageUrl = fi.url; } catch { /* sin imagen fusionada externa: se usa la primera referencia */ }
-        }
-        if (!trellisImageUrl) {
+    let fallbackReasons = [];
+    let recoveryNote = '';
+    if (sessionKind !== 'build') {
+      const prefTex = String(opts.priority?.texture || 'auto');
+      const wantHunyuan = prefGeo === 'hunyuan3d';
+      if (mode === 'generate' && wantHunyuan && imageUsable && prefGeo !== 'blender' && prefTex !== 'blender') {
+        try {
+          const glbBuf = await hunyuanRemoteGenerate({ imageAbs: imageUsable });
+          const srcGlb = path.join(genAbsDir, 'fuente.glb');
+          fs.writeFileSync(srcGlb, glbBuf);
+          engine = 'Hunyuan3D-2.1 (GPU remota ZeroGPU vía Space oficial)';
+          providerName = 'hunyuan3d';
+          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: '' });
+          else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
+        } catch (e) { fallbackReasons.push(`Hunyuan3D no respondió: ${e.message}`); engine = ''; }
+      }
+      if (mode === 'generate' && !engine && prefGeo !== 'blender' && prefTex !== 'blender' && threeDCandidates().length && imageUsable) {
+        try {
           const ext = path.extname(imageUsable).toLowerCase();
           const mime = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.webp' ? 'image/webp' : ext === '.gif' ? 'image/gif' : 'image/png';
           const buf = fs.readFileSync(imageUsable);
           if (buf.length > 9 * 1024 * 1024) throw new Error('La imagen de referencia supera 9 MB para TRELLIS');
-          trellisImageUrl = `data:${mime};base64,${buf.toString('base64')}`;
+          const trellisImageUrl = `data:${mime};base64,${buf.toString('base64')}`;
+          const out = await generateThreeD({ prompt: text, imageUrl: trellisImageUrl, params: {} });
+          const dl = await fetch(out.url);
+          if (!dl.ok) throw new Error(`Descarga del GLB de ${out.providerLabel}: HTTP ${dl.status}`);
+          const srcGlb = path.join(genAbsDir, 'fuente.glb');
+          fs.writeFileSync(srcGlb, Buffer.from(await dl.arrayBuffer()));
+          engine = `TRELLIS.2 vía ${out.providerLabel}`;
+          providerName = out.provider;
+          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: '' });
+          else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
+        } catch (e) { fallbackReasons.push(`TRELLIS.2 no respondió: ${e.message}`); engine = ''; }
+      }
+      if (!engine) {
+        if (!findBlender()) throw new Error('TRELLIS.2 IA necesita FAL_KEY, RUNWARE_API_KEY o THREE_D_API_URL en .env (con imagen de referencia), y Blender no está instalado para el motor local');
+        try { await runBlenderOnce({ mode, genAbsDir, sourceAbs: mode === 'edit' ? latest.abs : '', imageAbs: imageJoined, prompt: text }); }
+        catch (e1) {
+          if (mode === 'edit' && /La instrucción no coincide|No añadí|No se añadieron piernas/.test(e1.message)) throw e1;
+          fallbackReasons.push(`Primer intento Blender: ${e1.message}`);
+          await runBlenderOnce({ mode, genAbsDir, sourceAbs: mode === 'edit' ? latest.abs : '', imageAbs: imageJoined, prompt: text });
         }
-        const out = await generateThreeD({ prompt: text, imageUrl: trellisImageUrl, params: {} });
-        const dl = await fetch(out.url);
-        if (!dl.ok) throw new Error(`Descarga del GLB de ${out.providerLabel}: HTTP ${dl.status}`);
+        engine = mode === 'edit' ? 'Blender local (edición del modelo actual)' : 'Blender local (geometría procedural)';
+        providerName = 'blender-local';
+      }
+      recoveryNote = fallbackReasons.length ? ` Aviso: se usó recuperación tras estos fallos: ${fallbackReasons.join(' | ')}.` : '';
+    } else {
+      const configuredProviders = threeDCandidates();
+      const route = resolveBuild3DRoute({
+        mode,
+        geometry: prefGeo,
+        hasImage: Boolean(imageUsable),
+        selfHostedRuntimeAvailable: configuredProviders.some((candidate) => candidate.name === 'custom'),
+        trellisProviderAvailable: configuredProviders.length > 0,
+        blenderAvailable: Boolean(findBlender()),
+      });
+      if (route.kind === 'unavailable') throw new Error(route.reason);
+      if (route.kind === 'hunyuan-remote') {
+        if (!modelStates().some((model) => model.id === 'hunyuan3d' && model.enabled)) {
+          throw new Error('Hunyuan3D está desactivado en el coordinador de modelos.');
+        }
+        const glbBuf = await hunyuanRemoteGenerate({ imageAbs: imageUsable });
+        if (glbBuf.toString('ascii', 0, 4) !== 'glTF') throw new Error('Hunyuan3D remoto no devolvió un GLB válido.');
         const srcGlb = path.join(genAbsDir, 'fuente.glb');
-        fs.writeFileSync(srcGlb, Buffer.from(await dl.arrayBuffer()));
-        engine = `TRELLIS.2 vía ${out.providerLabel}`;
-        providerName = out.provider;
-        usedProvider = out.provider;
+        fs.writeFileSync(srcGlb, glbBuf);
+        engine = 'Hunyuan3D-2.1 (Space externo de Tencent; imagen enviada al servicio)';
+        providerName = 'hunyuan3d';
         if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: '' });
         else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
-      } catch (e) { engine = ''; /* cae al motor local Blender */ }
-    }
-    // 2) Motor local Blender (geometría real; procedural por palabras clave del prompt)
-    if (!engine) {
-      if (!findBlender()) throw new Error('TRELLIS.2 IA necesita FAL_KEY, RUNWARE_API_KEY o THREE_D_API_URL en .env (con imagen de referencia), y Blender no está instalado para el motor local');
-      try { await runBlenderOnce({ mode, genAbsDir, sourceAbs: mode === 'edit' ? latest.abs : '', imageAbs: imageJoined, prompt: text }); }
-      catch (e1) { await runBlenderOnce({ mode, genAbsDir, sourceAbs: mode === 'edit' ? latest.abs : '', imageAbs: imageJoined, prompt: text }); } // un reintento de recuperación sin perder el plan
-      engine = mode === 'edit' ? 'Blender local (edición del modelo actual)' : 'Blender local (geometría procedural)';
-      providerName = 'blender-local';
+      } else if (route.kind === 'trellis-remote' || route.kind === 'self-hosted') {
+        const provider = route.kind === 'self-hosted'
+          ? configuredProviders.find((candidate) => candidate.name === 'custom')
+          : configuredProviders[0];
+        if (!provider) throw new Error('No hay proveedor 3D disponible para la selección solicitada.');
+        const references = (route.kind === 'self-hosted' ? imageAbsList : imageAbsList.slice(0, 1)).map((abs) => {
+          if (fs.statSync(abs).size > MAX_THREE_D_REFERENCE_BYTES) throw new Error('Cada imagen de referencia debe pesar 9 MB o menos.');
+          return { name: path.basename(abs), mimeType: imageMimeFromPath(abs), buffer: fs.readFileSync(abs) };
+        });
+        const inferenceInput = createThreeDInferenceInput({ prompt: text, references });
+        const out = await generateThreeD(inferenceInput, [provider]);
+        let glbBuf;
+        if (out.buffer) glbBuf = out.buffer;
+        else {
+          const dl = await fetch(out.url);
+          if (!dl.ok) throw new Error(`Descarga del GLB de ${out.providerLabel}: HTTP ${dl.status}`);
+          glbBuf = Buffer.from(await dl.arrayBuffer());
+        }
+        if (glbBuf.toString('ascii', 0, 4) !== 'glTF') throw new Error(`${out.providerLabel} no devolvió un GLB válido.`);
+        const srcGlb = path.join(genAbsDir, 'fuente.glb');
+        fs.writeFileSync(srcGlb, glbBuf);
+        engine = `${route.kind === 'self-hosted' ? 'Motor 3D propio' : 'TRELLIS.2'} vía ${out.providerLabel}`;
+        providerName = out.provider;
+        if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: '' });
+        else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
+      } else {
+        await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: latest.abs, imageAbs: imageJoined, prompt: text });
+        engine = 'Blender local (edición estructural/exportación; sin generación IA)';
+        providerName = 'blender-local';
+      }
     }
     const hasFile = (f) => fs.existsSync(path.join(genAbsDir, f));
+    const stats = glbStats(path.join(genAbsDir, 'modelo.glb'));
+    if (!stats) throw new Error(`Verificación fallida: Blender o el proveedor no produjo un GLB legible (${engine})`);
+    if (stats.meshes === 0 || (sessionKind === 'build' && (stats.vertices === 0 || stats.triangles === 0))) {
+      throw new Error(`Verificación de calidad: el GLB no contiene geometría triangular con vértices (${engine})`);
+    }
+    const formats = ['GLB', 'BLEND', 'OBJ', 'FBX'].filter((format) => {
+      const file = { GLB: 'modelo.glb', BLEND: 'proyecto.blend', OBJ: 'modelo.obj', FBX: 'modelo.fbx' }[format];
+      const filePath = path.join(genAbsDir, file);
+      return fs.existsSync(filePath) && fs.statSync(filePath).isFile() && fs.statSync(filePath).size > 0;
+    });
+    if (!formats.includes('GLB')) throw new Error('Verificación fallida: falta el archivo GLB no vacío.');
+    const requestMode = mode === 'edit' ? 'mesh-edit' : imageAbsList.length ? 'image-to-3d' : 'text-to-3d';
+    const projectInfo = {
+      projectId,
+      taskId: task.id,
+      parentTaskId: mode === 'edit' ? latest.task.id : null,
+      prompt: text,
+      requestMode,
+      referenceCount: imageAbsList.length,
+      engine,
+      formats,
+      referencePaths: projectImagePaths,
+      createdAt: task.createdAt,
+    };
+    fs.writeFileSync(path.join(genAbsDir, 'project.json'), JSON.stringify(projectInfo, null, 2), 'utf8');
+    fs.writeFileSync(path.join(genAbsDir, 'instrucciones.txt'), `${text}\r\n`, 'utf8');
     const result = {
       url: relDownload(`${genRel}/modelo.glb`),
       blendUrl: hasFile('proyecto.blend') ? relDownload(`${genRel}/proyecto.blend`) : null,
       objUrl: hasFile('modelo.obj') ? relDownload(`${genRel}/modelo.obj`) : null,
       fbxUrl: hasFile('modelo.fbx') ? relDownload(`${genRel}/modelo.fbx`) : null,
-      provider: providerName, providerLabel: engine, engine, name, mode,
-      abs: `${genRel}/modelo.glb`, stats: glbStats(path.join(genAbsDir, 'modelo.glb')),
+      provider: providerName, providerLabel: engine, engine, name, mode, formats, projectId,
+      requestMode,
+      verification: { glb: 'valid', geometry: 'valid', visualSimilarity: 'not-automatically-verified' },
+      abs: `${genRel}/modelo.glb`, stats,
     };
-    if (result.stats && result.stats.meshes === 0) throw new Error(`Verificación de calidad: el GLB generado no contiene mallas (${engine})`);
-    patchTask(stepGeometry.id, { status: 'completed', result: `Geometría generada con ${engine}` });
-    patchTask(stepRig.id, { status: 'completed', result: `Materiales/rig/exportación verificados (GLB ${hasFile('modelo.glb') ? 'sí' : 'no'}, BLEND ${hasFile('proyecto.blend') ? 'sí' : 'no'}, OBJ ${hasFile('modelo.obj') ? 'sí' : 'no'}, FBX ${hasFile('modelo.fbx') ? 'sí' : 'no'})` });
+    patchTask(stepGeometry.id, { status: 'completed', result: sessionKind === 'build'
+      ? `Geometría verificada con ${engine} · ${stats.vertices} vértices · ${stats.triangles} triángulos`
+      : `Geometría generada con ${engine}${fallbackReasons.length ? ` · recuperaciones: ${fallbackReasons.join(' | ')}` : ''}` });
+    patchTask(stepRig.id, { status: 'completed', result: sessionKind === 'build'
+      ? `Exportaciones no vacías: ${formats.map((f) => `.${f.toLowerCase()}`).join(', ')} · ${stats.materials} materiales · ${stats.textures} texturas · ${stats.skins ? `${stats.joints} huesos` : 'sin rig'} · ${stats.animations} animaciones`
+      : `Exportaciones no vacías: ${formats.map((f) => `.${f.toLowerCase()}`).join(', ')} · ${stats.skins ? `${stats.joints} huesos` : 'sin rig'} · ${stats.animations} animaciones` });
     patchTask(planTask.id, { status: 'completed' });
     patchTask(task.id, { status: 'completed', provider: providerName, result });
     const done = patchTask(task.id, {});
+    const formatLabel = formats.map((f) => `.${f.toLowerCase()}`).join(', ');
+    const localImageNote = providerName === 'blender-local' && imageAbsList.length
+      ? ' La referencia solo aportó colores dominantes; Blender local no reconstruye anatomía ni apariencia desde la foto.'
+      : '';
+    const multipleImageNote = mode === 'generate' && imageAbsList.length > 1
+      ? providerName === 'custom'
+        ? ' El runtime propio recibió todas las referencias; la forma de fusionarlas depende de su implementación.'
+        : ' Este motor solo procesó la primera referencia; las demás se conservan en el ZIP y no se fusionaron visualmente.'
+      : '';
     const reply = mode === 'edit'
-      ? `Listo, mi señor: modifiqué el modelo actual («${name}») con ${engine}. Ya está en el Visor Cuerpo 3D; puede seguir pidiéndome cambios (color del pelo/ropa, ojos, armadura…) sobre el mismo modelo.`
-      : `Listo, mi señor: generé el modelo 3D «${name}» con ${engine} — geometría real (GLB/BLEND/OBJ/FBX), no una imagen. Ya está en el Visor: gírelo con Rotar/Mover/Zoom y pida cambios como «cambia el pelo a azul» para editar el mismo modelo.`;
-    return { source: 'build3d', reply: reply + (mode === 'generate' && imageAbsList.length > 1 && !usedProvider ? ' Fusión local por paleta: piel de la 1ª referencia, pelo de la 2ª, ropa de la 3ª/última; con FLUX+TRELLIS configurados la fusión se haría con imagen generada + escultura IA.' : ''), task: done };
+      ? `Listo: guardé una nueva versión de «${name}» en el mismo proyecto lógico, basada en la versión ${latest.task.id}. El modelo anterior se conserva. Exportaciones verificadas: ${formatLabel}.`
+      : `Tu modelo 3D está listo en el visor: «${name}» se generó desde ${requestMode === 'image-to-3d' ? 'la referencia visual' : 'texto'} con ${engine}. El GLB y la geometría pasaron validación técnica; MY_IA no certifica automáticamente la semejanza visual. Exportaciones verificadas: ${formatLabel}.`;
+    return { source: 'build3d', reply: reply + localImageNote + multipleImageNote + recoveryNote, task: done };
   } catch (e) {
-    patchTask(stepGeometry.id, { status: 'failed', error: String(e.message) });
+    const errorMessage = String(e.message);
+    const sentenceEnd = /[.!?]$/.test(errorMessage) ? '' : '.';
+    patchTask(stepGeometry.id, { status: 'failed', error: errorMessage });
     patchTask(stepRig.id, { status: 'failed', error: 'No ejecutado: la geometría falló antes' });
-    patchTask(planTask.id, { status: 'failed', error: String(e.message) });
-    patchTask(task.id, { status: 'failed', error: String(e.message) });
-    return { source: 'build3d', reply: `Mi señor, no pude generar el 3D: ${e.message}. Ponga FAL_KEY en .env para TRELLIS.2 IA (con imagen de referencia) o instale Blender para el motor local.`, task: patchTask(task.id, {}) };
+    patchTask(planTask.id, { status: 'failed', error: errorMessage });
+    patchTask(task.id, { status: 'failed', error: errorMessage });
+    const runtimeHint = !findBlender() && !threeDCandidates().length
+      ? ' No hay un proveedor TRELLIS configurado ni una instalación de Blender disponible.'
+      : ' La versión anterior sigue intacta; no se publicó un modelo de reemplazo.';
+    const reply = sessionKind === 'build'
+      ? `No pude completar la tarea 3D: ${errorMessage}${sentenceEnd} La versión anterior sigue intacta; no se publicó un modelo de reemplazo.`
+      : `No pude completar la tarea 3D: ${errorMessage}.${runtimeHint}`;
+    return { source: 'build3d', reply, task: patchTask(task.id, {}) };
   }
 }
 app.post('/api/three-d/zip', async (req, res) => {
-  const t = store.tasks().find((x) => x.id === String(req.body?.taskId || '') && x.type === 'generate-3d' && x.status === 'completed' && x.result?.abs);
-  if (!t) return res.status(404).json({ error: 'Modelo 3D no encontrado o aún no generado' });
+  const t = store.tasks().find((x) => x.id === String(req.body?.taskId || '') && x.type === 'generate-3d' && x.status === 'completed' && x.result?.abs && !isProceduralBuildGeneration(x));
+  if (!t) return res.status(404).json({ error: 'Modelo 3D no encontrado, aún no generado o no válido como reconstrucción IA' });
   const dir = safeJoin(PROJECTS_ROOT, path.dirname(t.result.abs));
   if (!dir || !fs.existsSync(dir)) return res.status(404).json({ error: 'Archivos del modelo no encontrados' });
   const zip = new JSZip(); let n = 0;
-  for (const f of ['modelo.glb', 'proyecto.blend', 'modelo.obj', 'modelo.mtl', 'modelo.fbx']) {
+  for (const f of ['modelo.glb', 'proyecto.blend', 'modelo.obj', 'modelo.mtl', 'modelo.fbx', 'project.json', 'instrucciones.txt']) {
     const fp = path.join(dir, f);
-    if (fs.existsSync(fp)) { zip.file(f, fs.readFileSync(fp)); n++; }
+    if (fs.existsSync(fp) && fs.statSync(fp).isFile() && fs.statSync(fp).size > 0) { zip.file(f, fs.readFileSync(fp)); n++; }
   }
+  const referencePaths = Array.isArray(t.params?.imagePaths) ? t.params.imagePaths : t.params?.imagePath ? [t.params.imagePath] : [];
+  referencePaths.slice(0, 4).forEach((rel, i) => {
+    const abs = safeJoin(PROJECTS_ROOT, String(rel));
+    if (abs && fs.existsSync(abs) && fs.statSync(abs).isFile()) {
+      zip.file(`referencias/referencia-${i + 1}${path.extname(abs).toLowerCase()}`, fs.readFileSync(abs));
+      n++;
+    }
+  });
   if (!n) return res.status(404).json({ error: 'El modelo no tiene archivos exportables' });
-  zip.file('LEEME.txt', `MY_IA · Modelo 3D\nPrompt: ${t.prompt || ''}\nMotor: ${t.result.engine || t.result.providerLabel || t.provider || ''}\n\nmodelo.glb = modelo 3D con materiales/texturas (visor, Unity, Blender)\nproyecto.blend = proyecto editable de Blender (si se incluye)\nmodelo.obj + modelo.mtl = geometría y materiales\nmodelo.fbx = FBX (conservar rig/animaciones cuando el modelo las tenga)\n`);
+  zip.file('LEEME.txt', `MY_IA · Modelo 3D\nPrompt: ${t.prompt || ''}\nMotor: ${t.result.engine || t.result.providerLabel || t.provider || ''}\nFormatos exportados: ${(t.result.formats || []).map((f) => `.${String(f).toLowerCase()}`).join(', ') || 'GLB'}\n\nproject.json registra la versión y su relación con versiones anteriores.\ninstrucciones.txt contiene la instrucción usada para esta versión.\nmodelo.glb = geometría 3D (visor, Unity, Blender)\nproyecto.blend, modelo.obj y modelo.fbx solo se incluyen si la exportación correspondiente terminó correctamente.\nreferencias/ = imágenes originales adjuntas, si están disponibles\n`);
   const buf = await zip.generateAsync({ type: 'nodebuffer' });
   res.setHeader('Content-Disposition', 'attachment; filename="MYIA_modelo3d.zip"');
   res.setHeader('Content-Type', 'application/zip');
@@ -601,7 +731,7 @@ app.post('/api/three-d/zip', async (req, res) => {
 /* Paquete Minecraft Bedrock desde el personaje actual: entidad/textura generadas con el color dominante real del GLB.
    Nota honesta: Bedrock no acepta la malla GLB tal cual; se genera su paquete .mcaddon con geometría Bedrock simplificada. */
 app.post('/api/three-d/minecraft', async (req, res) => {
-  const t = store.tasks().find((x) => x.id === String(req.body?.taskId || '') && x.type === 'generate-3d' && x.status === 'completed' && x.result?.abs);
+  const t = store.tasks().find((x) => x.id === String(req.body?.taskId || '') && x.type === 'generate-3d' && x.status === 'completed' && x.result?.abs && !isProceduralBuildGeneration(x));
   if (!t) return res.status(404).json({ error: 'Modelo 3D no encontrado' });
   const abs = safeJoin(PROJECTS_ROOT, t.result.abs);
   if (!abs || !fs.existsSync(abs)) return res.status(404).json({ error: 'Archivos del modelo no encontrados' });
@@ -626,7 +756,7 @@ app.post('/api/three-d/minecraft', async (req, res) => {
 
 /* Sincronizar escena/modelo con Supabase (solo si hay URL + service_role en .env; sin tocar credenciales) */
 app.post('/api/three-d/sync', async (req, res) => {
-  const t = store.tasks().find((x) => x.id === String(req.body?.taskId || '') && x.type === 'generate-3d' && x.status === 'completed' && x.result?.abs);
+  const t = store.tasks().find((x) => x.id === String(req.body?.taskId || '') && x.type === 'generate-3d' && x.status === 'completed' && x.result?.abs && !isProceduralBuildGeneration(x));
   if (!t) return res.status(404).json({ synced: false, error: 'Modelo 3D no encontrado' });
   if (!cfg.supabaseUrl || !cfg.supabaseService) return res.json({ synced: false, reason: 'Supabase sin SUPABASE_SERVICE_ROLE_KEY en .env (modo local): la escena queda en Proyectos\\_generados3d y no se subió nada.' });
   const headers = { apikey: cfg.supabaseService, Authorization: `Bearer ${cfg.supabaseService}` };
@@ -635,7 +765,7 @@ app.post('/api/three-d/sync', async (req, res) => {
     let r = await fetch(`${cfg.supabaseUrl}/rest/v1/my_ia_models`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) });
     if (!r.ok) throw new Error(`my_ia_models HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
     let jobId = null;
-    r = await fetch(`${cfg.supabaseUrl}/rest/v1/my_ia_inference_jobs`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify({ model_id: 'threeD', input_payload: { prompt: t.prompt || '', taskId: t.id, sessionKind: 'build' }, output_payload: { url: t.result.url, engine: t.result.engine || null, stats: t.result.stats || null }, status: 'completed' }) });
+    r = await fetch(`${cfg.supabaseUrl}/rest/v1/my_ia_inference_jobs`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify({ model_id: 'threeD', input_payload: { prompt: t.prompt || '', taskId: t.id, sessionKind: t.sessionKind || 'build' }, output_payload: { url: t.result.url, engine: t.result.engine || null, stats: t.result.stats || null }, status: 'completed' }) });
     if (r.ok) { const arr = await r.json().catch(() => []); jobId = arr?.[0]?.job_id || null; }
     let storage = null;
     try {
@@ -652,7 +782,7 @@ app.post('/api/three-d/sync', async (req, res) => {
 app.post('/api/three-d/run-script', async (req, res) => {
   const code = String(req.body?.code || '').slice(0, 20000);
   if (!code.includes('import bpy')) return res.status(400).json({ error: 'El script debe contener import bpy' });
-  const base = latestBuildModel(String(req.body?.taskId || ''));
+  const base = latestBuildModel(String(req.body?.taskId || ''), 'build');
   if (!base) return res.status(400).json({ error: 'Genera primero un modelo para aplicar el script' });
   const exe = findBlender();
   if (!exe) return res.status(503).json({ error: 'Blender no encontrado en este equipo (motor local para scripts bpy)' });
