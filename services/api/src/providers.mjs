@@ -184,11 +184,16 @@ export const generateThreeD = (input) => tryChain(threeDCandidates(), (c) => thr
 
 /* ---------------- Kokoro local: disponibilidad ---------------- */
 export function kokoroLocalInfo() {
+  // En el Setup instalado ROOT es la carpeta de datos del usuario: Kokoro vive en el repo (D:\My_AI) -> probar ambas raíces.
+  for (const root of [ROOT, String.raw`D:\My_AI`]) {
+    const svc = path.join(root, 'services', 'tts-kokoro');
+    const py = path.join(svc, '.venv', 'Scripts', 'python.exe');
+    const modelsDir = path.join(svc, 'models');
+    const onnx = fs.existsSync(modelsDir) ? fs.readdirSync(modelsDir).find((f) => f.endsWith('.onnx')) : null;
+    if (fs.existsSync(py) && onnx) return { available: true, python: py, model: onnx, serviceDir: svc };
+  }
   const svc = path.join(ROOT, 'services', 'tts-kokoro');
-  const py = path.join(svc, '.venv', 'Scripts', 'python.exe');
-  const modelsDir = path.join(svc, 'models');
-  const onnx = fs.existsSync(modelsDir) ? fs.readdirSync(modelsDir).find((f) => f.endsWith('.onnx')) : null;
-  return { available: Boolean(fs.existsSync(py) && onnx), python: fs.existsSync(py) ? py : '', model: onnx || '', serviceDir: svc };
+  return { available: false, python: '', model: '', serviceDir: svc };
 }
 export function ttsInfo() {
   if (cfg.ttsUrl) return { provider: 'custom', label: `TTS externo (${cfg.ttsUrl})`, available: true };
