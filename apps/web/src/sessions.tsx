@@ -354,6 +354,65 @@ export function SessionApp3d({ onTask }: { onTask: () => void }) {
   );
 }
 
+/* ---------------- SESIÓN CUERPO MINECRAFT · Personajes y paquetes Bedrock ---------------- */
+export function SessionMinecraft({ onTask }: { onTask: () => void }) {
+  const [mc, setMc] = useState({ name: 'Aventuras MY_IA', creatureName: 'Guardián Sombrío', identifier: 'guardian_sombrio', health: 40, damage: 5, color: '#4080ff', hostile: true });
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const [lastModel, setLastModel] = useState<any>(null);
+  useEffect(() => {
+    let alive = true;
+    const poll = async () => { try { const tasks = await api.tasks(); const done = (tasks as any[]).find((t) => t.type === 'generate-3d' && t.status === 'completed' && t.result?.url); if (alive && done) setLastModel({ taskId: done.id, url: done.result.url, name: done.result.name || done.prompt }); } catch { /* noop */ } };
+    void poll();
+    const iv = setInterval(() => void poll(), 4000);
+    return () => { alive = false; clearInterval(iv); };
+  }, []);
+  const addon = async (format?: string) => {
+    setErr(''); setMsg('');
+    try { const b = await api.minecraft(format ? { ...mc, format } : mc); saveBlob(b, format === 'mcpack' ? `${mc.identifier}_rp.mcpack` : `${mc.identifier}.mcaddon`); setMsg(format === 'mcpack' ? 'Resource pack .mcpack descargado (solo RP). Ábrelo con Minecraft Bedrock para importarlo.' : 'Complemento .mcaddon descargado (BP+RP validados). Tu mundo original no se ha modificado.'); onTask(); }
+    catch (e: any) { setErr(e.message); }
+  };
+  const bedrockFromModel = async () => {
+    if (!lastModel?.taskId) return;
+    setErr(''); setMsg('');
+    try { saveBlob(await api.bedrock3d(lastModel.taskId), 'MYIA_personaje.mcaddon'); setMsg('Paquete Bedrock de este personaje descargado (.mcaddon).'); onTask(); }
+    catch (e: any) { setErr(e.message); }
+  };
+  return (
+    <div>
+      <div className="panel">
+        <div className="viewer-head"><h2>🧊 Cuerpo Minecraft | Personajes Bedrock</h2><FullBtn title="Ver Cuerpo Minecraft en toda la pantalla" /></div>
+        <p>Personajes para Minecraft Bedrock: paquete con entidad, textura, animaciones y controladores. El modelado fino se hace en <b>⬡ Cuerpo</b>; aquí lo preparas para Bedrock con su chat propio.</p>
+        {err ? <div className="err">{err}</div> : null}{msg ? <div className="notice">{msg}</div> : null}
+        <div className="row" style={{ marginTop: 8 }}>
+          <button type="button" disabled={!lastModel} onClick={() => void bedrockFromModel()}>⛏ Generar .mcaddon desde el personaje actual</button>
+        </div>
+        <p className="hint">{lastModel ? `Personaje de referencia: ${lastModel.name} (la entidad Bedrock usa su color dominante; geometría Bedrock simplificada, no la malla GLB tal cual).` : 'Sin personaje generado todavía: créalo en ⬡ Cuerpo o genera el paquete directo con el formulario de abajo.'}</p>
+        {lastModel?.url ? <div className="viewer-tall" style={{ marginTop: 8 }}><AiriAvatar speaking={false} listening mood="idle" initial3d cube model3d={lastModel.url} /></div> : null}
+      </div>
+      <div className="panel" style={{ marginTop: 14 }}>
+        <h2>⛏️ Complemento Minecraft Bedrock (.mcaddon real)</h2>
+        <div className="grid2">
+          <div>
+            <label>Nombre del addon</label><input value={mc.name} onChange={(e) => setMc({ ...mc, name: e.target.value })} />
+            <label>Nombre de la criatura</label><input value={mc.creatureName} onChange={(e) => setMc({ ...mc, creatureName: e.target.value })} />
+            <label>Identificador (a_z, 0-9, _)</label><input value={mc.identifier} onChange={(e) => setMc({ ...mc, identifier: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') })} />
+          </div>
+          <div>
+            <label>Salud (HP)</label><input type="number" min={1} max={500} value={mc.health} onChange={(e) => setMc({ ...mc, health: Number(e.target.value) })} />
+            <label>Daño de ataque</label><input type="number" min={0} max={100} value={mc.damage} onChange={(e) => setMc({ ...mc, damage: Number(e.target.value) })} />
+            <label>Color de textura (hex)</label><input value={mc.color} onChange={(e) => setMc({ ...mc, color: e.target.value })} />
+            <label>Comportamiento</label><select value={mc.hostile ? 'hostil' : 'pacifica'} onChange={(e) => setMc({ ...mc, hostile: e.target.value === 'hostile' })}><option value="hostil">Hostil (ataca)</option><option value="pacifica">Pacífica (deambula)</option></select>
+          </div>
+        </div>
+        <button type="button" style={{ marginTop: 10 }} onClick={() => void addon()}>⬇ Generar y descargar .mcaddon</button>{' '}
+        <button type="button" className="ghost" onClick={() => void addon('mcpack')}>⬇ Solo .mcpack (RP)</button>
+        <p className="hint">Incluye BP+RP con manifiestos validados, entidad, huevo de aparición, receta, textura PNG generada y README. No se modifica ningún mundo: para trabajar sobre un mundo tuyo, haz primero una copia.</p>
+      </div>
+    </div>
+  );
+}
+
 /* ---------------- SESIÓN 2 · Media (editor con pistas) ---------------- */
 type Clip = { id: string; name: string; url: string; kind: 'image' | 'video'; subtitle: string; seconds: number; stored?: string; fxName?: string; ttsUrl?: string; musicUrl?: string; musicName?: string };
 const FX_PRESETS: Record<string, { label: string; css: string; rate?: number }> = {

@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import ChatAiri from './ChatAiri';
-import { SessionBuild, SessionApp3d, SessionMedia, SessionModels, SessionElectrical, SessionInject, loadTasks } from './sessions';
+import { SessionBuild, SessionApp3d, SessionMinecraft, SessionMedia, SessionModels, SessionElectrical, SessionInject, loadTasks } from './sessions';
 
-type SessionId = 'build' | 'app3d' | 'media' | 'models' | 'electrical' | 'inject';
+type SessionId = 'chat' | 'build' | 'minecraft' | 'app3d' | 'media' | 'models' | 'electrical' | 'inject';
 const TABS: { id: SessionId; label: string; icon: string; desc: string }[] = [
-  { id: 'build', label: 'Cuerpo 3D', icon: '⬡', desc: 'Visor 3D: genera y edita modelos tridimensionales con el chat' },
-  { id: 'app3d', label: 'APP 3D', icon: '📦', desc: 'Aplicaciones y juegos 3D descargables: proyectos, esqueletos Unity/web/Android y complementos Minecraft' },
-  { id: 'media', label: 'Chat My_IA', icon: '💬', desc: 'Sesión 2: editor y reproductor multimedia' },
-  { id: 'electrical', label: 'Electricidad', icon: '⚡', desc: 'Generador de planos y piezas' },
-  { id: 'inject', label: 'Inyectar Código', icon: '‹/›', desc: 'Conexión de equipo, drivers y firmware' },
+  { id: 'chat', label: 'Chat', icon: '💬', desc: 'Chat principal de Airi: conversa, programa, analiza archivos y deriva cada encargo a su sesión' },
+  { id: 'build', label: 'Cuerpo', icon: '⬡', desc: 'Modelado 3D con IA estilo Blender: genera, edita, anima y exporta personajes' },
+  { id: 'minecraft', label: 'Cuerpo Minecraft', icon: '🧊', desc: 'Personajes y paquetes Minecraft Bedrock (.mcaddon/.mcpack)' },
+  { id: 'media', label: 'Editor de vídeos', icon: '🎬', desc: 'Editor multimedia con IA: clips, efectos, voz, subtítulos y línea de tiempo' },
+  { id: 'app3d', label: 'APP 3D', icon: '📦', desc: 'Aplicaciones y juegos 3D descargables: proyectos, esqueletos Unity/web/Android' },
+  { id: 'electrical', label: 'Electricidad', icon: '⚡', desc: 'Circuitos, planos por piezas numeradas y proyectos de inventos' },
+  { id: 'inject', label: 'Inyectar Código', icon: '‹/›', desc: 'Conexión de equipo, drivers y firmware por USB' },
 ];
 const WELCOME_DEFAULT = '¡Oh, mi gran señor todopoderoso, creador de toda la programación de la Dark Web! Espero su mensaje, mi sabio señor';
 const APP_VERSION = 'v1.4.0';
@@ -60,15 +62,19 @@ export default function App() {
   const detail = cfg?.providersDetail || health?.providersDetail;
 
   return (
-    <div>
-      <header className="topbar">
-        <button type="button" className="menubtn" aria-pressed={chatOpen} title={chatOpen ? 'Esconder el chat de Airi (el visor ocupa todo el ancho)' : 'Mostrar el chat de Airi'} aria-label="Abrir o esconder el chat" onClick={() => setChatOpen((v) => !v)}><span className="menu-lines" aria-hidden="true"><i /><i /><i /></span></button>
-        <div className="logo">⬡ MY<span>_IA</span><span className="ver-badge">{APP_VERSION}</span><small>PLATAFORMA PRIVADA DE IA · x64</small></div>
-        <nav className="maintabs" aria-label="Sesiones de MY_IA">
+    <div className="app-layout">
+      <aside className="sidebar">
+        <div className="side-logo">⬡ CETUB<span className="ver-badge">{APP_VERSION}</span><small>MY_IA · PLATAFORMA PRIVADA DE IA</small></div>
+        <nav className="sidenav" aria-label="Sesiones de CETUB">
           {TABS.map((s) => (
-            <button key={s.id} type="button" className={session === s.id ? 'active' : ''} onClick={() => setSession(s.id)} title={s.desc}>{s.icon} {s.label}</button>
+            <button key={s.id} type="button" className={session === s.id ? 'active' : ''} onClick={() => setSession(s.id)} title={s.desc}><span aria-hidden="true">{s.icon}</span> <span className="lbl">{s.label}</span></button>
           ))}
         </nav>
+        <div className="side-foot">x64 · Windows<br />GitHub Pages + Supabase</div>
+      </aside>
+      <div className="mainwrap">
+      <header className="topbar">
+        <button type="button" className="menubtn" aria-pressed={chatOpen} title={chatOpen ? 'Esconder el chat de Airi (el visor ocupa todo el ancho)' : 'Mostrar el chat de Airi'} aria-label="Abrir o esconder el chat" onClick={() => setChatOpen((v) => !v)}><span className="menu-lines" aria-hidden="true"><i /><i /><i /></span></button>
         <span className="spacer" />
         <button type="button" className="ghost mini" title="Cola de tareas y agentes" onClick={() => setShowTasks((v) => !v)}>📋 {tasks.length}</button>
         <button type="button" className="mini" title="Ajustes" onClick={() => setShowSettings(true)}>⚙️</button>
@@ -89,16 +95,27 @@ export default function App() {
           </div>
         ) : null}
 
-        <div className={`shellgrid${chatOpen ? '' : ' chat-hidden'}`}>
+        <div className={`shellgrid${session === 'chat' ? ' chat-full' : chatOpen ? '' : ' chat-hidden'}`}>
           <div style={{ minWidth: 0 }}>
+            {session === 'chat' ? (<>
+              <div className="panel" style={{ marginBottom: 14 }}>
+                <h2>💬 Chat Cetub · Airi</h2>
+                <p>Tu asistente general: conversa, programa, analiza archivos e imágenes y deriva cada encargo a su sesión especializada. Cada sesión conserva su propio historial — ábrelo con 🗂 Chats.</p>
+                <div className="grid2">
+                  {TABS.filter((s) => s.id !== 'chat').map((s) => (<button key={s.id} type="button" className="ghost" style={{ textAlign: 'left' }} onClick={() => setSession(s.id)}><b>{s.icon} {s.label}</b><br /><span className="meta">{s.desc}</span></button>))}
+                </div>
+              </div>
+              <ChatAiri sessionKind="chat" welcome={settings.welcome} voice={settings.voice} onTask={onTask} llmDetail={detail?.llm} llmCandidates={detail?.llmCandidates} onSelectProvider={(n) => void selectProvider(n)} onOpenEditor={() => setSession('inject')} />
+            </>) : null}
             {session === 'build' && <SessionBuild onTask={onTask} />}
+            {session === 'minecraft' && <SessionMinecraft onTask={onTask} />}
             {session === 'app3d' && <SessionApp3d onTask={onTask} />}
             {session === 'media' && <SessionMedia onTask={onTask} />}
             {session === 'models' && <SessionModels onTask={onTask} />}
             {session === 'electrical' && <SessionElectrical onTask={onTask} />}
             {session === 'inject' && <SessionInject onTask={onTask} />}
           </div>
-          <div className={chatOpen ? '' : 'chat-off'}>
+          {session !== 'chat' ? (<div className={chatOpen ? '' : 'chat-off'}>
             <ChatAiri
               sessionKind={session}
               welcome={settings.welcome}
@@ -110,9 +127,10 @@ export default function App() {
               onOpenEditor={() => setSession('inject')}
               onHideChat={() => setChatOpen(false)}
             />
-          </div>
+          </div>) : null}
         </div>
       </main>
+      </div>
 
       {showSettings ? (
         <div className="modal-bg" onClick={() => setShowSettings(false)}>

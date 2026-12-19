@@ -55,6 +55,27 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
     setMsgs([{ role: 'airi', content: welcomeText, source: 'bienvenida' }]);
     setConvId(''); localStorage.removeItem(`myia-conv-${sessionKind}`);
   };
+  const [showConvs, setShowConvs] = useState(false);
+  const [convList, setConvList] = useState<any[]>([]);
+  const loadConvs = async () => { try { const all = await api.conversations(); setConvList((all as any[]).filter((c) => String(c.sessionKind) === String(sessionKind))); } catch { /* noop */ } };
+  const toggleConvs = () => { const v = !showConvs; setShowConvs(v); if (v) void loadConvs(); };
+  const openConv = async (c: any) => {
+    try {
+      const full = await api.conversation(c.id);
+      setConvId(c.id); localStorage.setItem(`myia-conv-${sessionKind}`, c.id);
+      setMsgs((full.messages || []).map((m: any) => ({ role: m.role, content: m.content, source: m.source })));
+      setShowConvs(false);
+    } catch { /* noop */ }
+  };
+  const renameConv = async (c: any) => {
+    const t = window.prompt('Nuevo nombre para esta conversación', c.title || '');
+    if (!t || !t.trim()) return;
+    try { await api.renameConversation(c.id, t.trim()); await loadConvs(); } catch { /* noop */ }
+  };
+  const deleteConv = async (c: any) => {
+    if (!window.confirm(`¿Eliminar la conversación «${c.title || 'esta'}»? No se recuperará.`)) return;
+    try { await api.deleteConversation(c.id); if (c.id === convId) clearChat(); await loadConvs(); } catch { /* noop */ }
+  };
 
   const send = async () => {
     const text = input.trim();
@@ -170,12 +191,25 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
           ))}
         </div>
       ) : null}
+      {showConvs ? (
+        <div className="conv-list" aria-label="Conversaciones de esta sesión">
+          <button type="button" onClick={() => { clearChat(); setShowConvs(false); }}>＋ Nuevo chat</button>
+          {convList.length === 0 ? <p className="hint" style={{ margin: 2 }}>Sin conversaciones guardadas en esta sesión todavía.</p> : convList.map((c: any) => (
+            <div key={c.id} className="conv-item">
+              <button type="button" className="ghost grow" onClick={() => void openConv(c)} title="Abrir conversación">{c.title || 'Conversación'} <small>· {c.count || 0} mensajes</small></button>
+              <button type="button" className="ghost" onClick={() => void renameConv(c)} title="Renombrar" aria-label="Renombrar conversación">✎</button>
+              <button type="button" className="ghost" onClick={() => void deleteConv(c)} title="Eliminar conversación" aria-label="Eliminar conversación">🗑</button>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {voiceMode ? <div className="hint">Voz: {voiceMode}</div> : null}
       <div className="chat-tools">
         <button type="button" className={`mini ${listening ? '' : 'ghost'}`} onClick={toggleMic} title="Dictar por voz (Chrome/Edge)">{listening ? '🎙️ Escuchando…' : '🎙️'}</button>
         <button type="button" className="mini" onClick={() => fileRef.current?.click()}>⬆ Importar</button>
         <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void importFiles(e.target.files); e.target.value = ''; }} />
         <button type="button" className="mini ghost" onClick={() => fileRef.current?.click()} title="Importar imagen/archivo">📷</button>
+        <button type="button" className={`mini ${showConvs ? '' : 'ghost'}`} onClick={toggleConvs} title="Conversaciones de esta sesión (nueva, cambiar, renombrar, eliminar)">🗂 Chats</button>
       </div>
       <div className="row" style={{ flexWrap: 'nowrap' }}>
         <input value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void send(); }} placeholder="Escribe un mensaje o comando…" aria-label="Mensaje para Airi" />

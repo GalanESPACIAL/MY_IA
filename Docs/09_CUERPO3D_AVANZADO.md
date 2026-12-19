@@ -46,3 +46,9 @@ Geometría procedural real (gato, humanoide con rig de 13 articulaciones y skin 
 
 ## Pruebas realizadas (evidencia en la entrega)
 Gato por chat (dev + paquete, captura), humano completo, conversión desde imagen (D.Va/Chun-Li de ejemplo), multi-imagen y fusión de 3 referencias (materiales por referencia en el GLB), personaje original fusionado, edición de color conservando cambios, rig (skins=1, 13 joints), animación (`animations=Wave`), visor + LIMPIAR (clic real, vuelve el cubo), BLEND reabierto en Blender (28 objetos), ZIP con 6 entradas, smoke 14/14 en el resto de sesiones, y candidato remoto TRELLIS detectado con clave temporal de proceso (descartada, nunca escrita a disco).
+
+## Exportación para videojuegos (investigación, sin humo)
+- **Unity 6** (ya detectado en este PC): construye Windows x86_64 con un clic (*Build Settings → PC, Mac & Linux Standalone → x86_64*). La versión 32 bits clásica de Unity quedó en desuso en Unity 6 (solo x86_64). Para Steam: mismo build x86_64 + Steamworks SDK (steam_appid, overlay) y subida a SteamPipe/steamcmd — **no implementado aquí** hasta tener proyecto Unity real que construir; no se anuncia como funcional sin probarlo.
+- **Godot 4**: exporta Windows Desktop x86_64 (y arm64) con templates oficiales gratuitas; viable como segundo motor ligero. Tampoco conectado todavía a un proyecto concreto.
+- **MY_IA Setup (Electron)**: el instalador de la app es x64 (NSIS); es el instalador de MY_IA, no el de un juego.
+- **Minecraft Bedrock**: paquete `.mcaddon/.mcpack` real desde Cuerpo 3D y desde la sesión Cuerpo Minecraft (BP+RP validados, textura desde los colores del personaje/GI de la malla simplificada a geometría Bedrock — la malla GLB completa no entra directa en Bedrock, limitación del formato).

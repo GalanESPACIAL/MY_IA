@@ -53,7 +53,7 @@ function planGameTasks(text, sessionKind) {
 function replyLocal(text, sessionKind) {
   const low = text.toLowerCase();
   const has = (...w) => w.some((x) => low.includes(x));
-  if (has('minecraft', 'bedrock', 'mcpack', 'mcaddon', 'addon')) return { source: 'airi-local', reply: 'Mi señor, puedo generarle el complemento Bedrock ahora mismo: ve a la Sesión 1 → «Complemento Minecraft Bedrock», dime nombre de la criatura, salud y daño, y descargará el .mcaddon listo para instalar. ¿Desea hostil o pacífica?', task: addTask({ type: 'plan-minecraft', sessionKind, prompt: text, status: 'completed', result: 'Guía Bedrock preparada' }) };
+  if (has('minecraft', 'bedrock', 'mcpack', 'mcaddon', 'addon')) return { source: 'airi-local', reply: sessionKind === 'minecraft' ? 'Mi señor, está en la sesión 🧊 Cuerpo Minecraft: dime nombre de la criatura/personaje, salud, daño y color, y te genero el .mcaddon (o el .mcpack de solo recursos). Si me adjuntas imágenes, las uso como referencia de color/estilo.' : 'Mi señor, para Minecraft Bedrock está la sesión 🧊 Cuerpo Minecraft: ahí genero el .mcaddon con nombre de criatura, salud, daño y color, listo para instalar. ¿Desea hostil o pacífica?', task: addTask({ type: 'plan-minecraft', sessionKind, prompt: text, status: 'completed', result: 'Guía Bedrock preparada' }) };
   if (has('plano', 'electr', 'circuito', 'voltaje', 'invento')) return { source: 'airi-local', reply: 'Mi señor, en la Sesión 3 genero el plano por piezas numeradas (01, 02… + completo), con lista de materiales y memoria técnica. Necesito que usted introduzca voltajes/corrientes reales: yo no invento valores eléctricos. Dígame título y componentes.', task: addTask({ type: 'plan-blueprint', sessionKind, prompt: text, status: 'completed', result: 'Guía de plano preparada' }) };
   if (has('arduino', 'esp32', 'firmware', 'inyectar', 'programar placa', 'codigo para')) return { source: 'airi-local', reply: 'Mi señor, en la Sesión 4 genero el sketch (Arduino/ESP32), detecto herramientas (PlatformIO/arduino-cli) y puertos COM. Antes de cargar nada, confirmamos modelo, voltaje y con su permiso. Dígame placa y qué debe hacer.', task: addTask({ type: 'plan-inject', sessionKind, prompt: text, status: 'completed', result: 'Guía de inyección preparada' }) };
   if (!has('juego', 'videojuego', 'game', 'unity') && has('imagen', 'foto', 'dibuj', 'video', 'vídeo', 'clip')) return { source: 'airi-local', reply: 'Mi señor, preparé su prompt visual estructurado (visible en tareas). La generación con FLUX.1-schnell / LTX-2.3 necesita el servidor de inferencia externo configurado en .env (IMAGE_API_URL / VIDEO_API_URL); en cuanto exista, se ejecuta y el resultado aparece en la Sesión 2. Prompt guardado: «' + text + '»', task: addTask({ type: has('video', 'vídeo', 'clip') ? 'generate-video' : 'generate-image', sessionKind, prompt: text, status: imageCandidates().length || videoCandidates().length ? 'queued' : 'needs-provider', result: 'Prompt visual estructurado por Airi' }) };
@@ -157,6 +157,19 @@ app.post('/api/chat', async (req, res) => {
 });
 app.get('/api/conversations', (_req, res) => res.json(store.conversations().map(({ messages, ...c }) => ({ ...c, count: messages.length }))));
 app.get('/api/conversations/:id', (req, res) => { const c = store.conversations().find((x) => x.id === req.params.id); c ? res.json(c) : res.status(404).json({ error: 'Conversación no encontrada' }); });
+app.patch('/api/conversations/:id', (req, res) => {
+  const convs = store.conversations();
+  const c = convs.find((x) => x.id === req.params.id);
+  if (!c) return res.status(404).json({ error: 'Conversación no encontrada' });
+  const title = fixUtf8(String(req.body?.title || '')).trim().slice(0, 80);
+  if (title) { c.title = title; c.updatedAt = nowISO(); store.saveConversations(convs); }
+  const { messages, ...rest } = c;
+  res.json({ ...rest, count: messages.length });
+});
+app.delete('/api/conversations/:id', (req, res) => {
+  store.saveConversations(store.conversations().filter((x) => x.id !== req.params.id));
+  res.json({ ok: true });
+});
 
 app.get('/api/tasks', (_req, res) => res.json(store.tasks().slice(0, 100)));
 app.post('/api/tasks', (req, res) => {
