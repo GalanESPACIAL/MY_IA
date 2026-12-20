@@ -27,7 +27,7 @@ export const api = {
   conversations: () => json('/api/conversations'),
   renameConversation: (id: string, title: string) => json(`/api/conversations/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
   deleteConversation: (id: string) => json(`/api/conversations/${id}`, { method: 'DELETE' }),
-  tasks: () => json('/api/tasks'),
+  tasks: (qs = '') => json('/api/tasks' + qs),
   createTask: (t: any) => json('/api/tasks', { method: 'POST', body: JSON.stringify(t) }),
   projects: () => json('/api/projects'),
   createProject: (p: any) => json('/api/projects', { method: 'POST', body: JSON.stringify(p) }),

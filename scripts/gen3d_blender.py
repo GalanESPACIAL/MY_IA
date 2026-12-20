@@ -60,6 +60,11 @@ def mat(name, rgb, rough=0.85, metal=0.0):
     bsdf.inputs['Base Color'].default_value = (rgb[0], rgb[1], rgb[2], 1.0)
     bsdf.inputs['Roughness'].default_value = rough
     bsdf.inputs['Metallic'].default_value = metal
+    if name == 'Skin':
+        try:
+            bsdf.inputs['Subsurface Weight'].default_value = 0.35
+        except Exception:
+            pass
     if rough >= 0.6 and metal < 0.5:
         # Variación procedural (color ±13% + relieve) para piel/pelaje/ropa: superficie menos plana
         nodes = m.node_tree.nodes; links = m.node_tree.links
@@ -329,6 +334,41 @@ def build_humanoid(robot=False, fantasy=False):
                     o.scale = (0.2, 0.14, 0.13)
                 if o.type == 'MESH' and o.name == 'Torso' and o.data.materials:
                     o.data.materials[0] = skin
+    if 'perro' in low and 'rap' in low:
+        # Perro rapeo (referencia): hocico y nariz, orejas caídas, gorra hacia atrás, auriculares con micrófono,
+        # cadena dorada, sudadera oscura con capucha, pantalón y zapatillas blancas, cola.
+        tan = mat('DogTan', (0.78, 0.58, 0.38), 0.9)
+        darkfur = mat('DogDark', (0.3, 0.2, 0.12), 0.9)
+        hoodie = mat('Hoodie', (0.13, 0.13, 0.16), 0.95)
+        jeans = mat('Jeans', (0.11, 0.13, 0.2), 0.9)
+        white = mat('SneakerWhite', (0.93, 0.93, 0.95), 0.6)
+        gold = mat('Gold', (0.9, 0.65, 0.15), 0.35, 1.0)
+        pinkm = mat('TonguePink', (0.92, 0.45, 0.55), 0.6)
+        set_mat_color(shirt, (0.13, 0.13, 0.16), rough=0.95)
+        set_mat_color(pants, (0.11, 0.13, 0.2), rough=0.9)
+        set_mat_color(hairm, (0.3, 0.2, 0.12), rough=0.9)
+        for o in bpy.data.objects:
+            if o.type == 'MESH' and o.name.startswith('Foot') and o.data.materials:
+                o.data.materials[0] = white
+        P(sphere('Snout', (0, -0.21, 1.76), (0.11, 0.14, 0.09), tan), 'head')
+        P(sphere('DogNose', (0, -0.32, 1.8), (0.04, 0.035, 0.03), dark), 'head')
+        P(sphere('Tongue', (0, -0.27, 1.68), (0.05, 0.06, 0.018), pinkm), 'head')
+        for sx in (-1, 1):
+            P(sphere('FloppyEar', (sx * 0.17, 0.02, 1.88), (0.055, 0.09, 0.15), darkfur), 'head')
+        P(sphere('Cap', (0, 0.03, 2.0), (0.17, 0.17, 0.11), hoodie), 'head')
+        P(box('CapBrim', (0, 0.19, 1.97), (0.11, 0.1, 0.015), hoodie), 'head')
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.19, minor_radius=0.022, major_segments=24, minor_segments=8, location=(0, 0, 1.86))
+        hp = finish(bpy.context.active_object, dark); hp.name = 'HeadphoneBand'; hp.rotation_euler = (math.pi / 2, 0, 0)
+        P(hp, 'head')
+        for sx in (-1, 1):
+            P(sphere('EarCup', (sx * 0.195, 0, 1.84), (0.045, 0.07, 0.09), dark), 'head')
+        P(cyl_between('MicBoom', (0.2, -0.05, 1.76), (0.1, -0.24, 1.7), 0.011, dark), 'head')
+        P(sphere('MicTip', (0.09, -0.25, 1.7), (0.032, 0.032, 0.032), dark), 'head')
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.1, minor_radius=0.016, major_segments=24, minor_segments=8, location=(0, -0.12, 1.52))
+        chain = finish(bpy.context.active_object, gold); chain.name = 'GoldChain'; chain.rotation_euler = (0.5, 0, 0)
+        P(chain, 'chest')
+        P(cyl_between('Tail1', (0, 0.16, 0.95), (0, 0.3, 1.08), 0.035, tan), 'hips')
+        P(sphere('TailTip', (0, 0.31, 1.1), (0.04, 0.04, 0.045), tan), 'hips')
     add_rig(parts)
 
 def build_cat():
@@ -578,7 +618,7 @@ def make_animation(kind):
     arm = next((o for o in bpy.data.objects if o.type == 'ARMATURE'), None)
     if not arm:
         print('ANIM_NO_ARMATURE'); return False
-    action = bpy.data.actions.new(name='Walk' if kind == 'walk' else 'Wave')
+    action = bpy.data.actions.new(name='Rap_Beat_Loop' if kind == 'rap' else 'Walk' if kind == 'walk' else 'Wave')
     arm.animation_data_create()
     arm.animation_data.action = action
     def bone_rot(name, euler, frame):
@@ -588,6 +628,25 @@ def make_animation(kind):
         pb.rotation_mode = 'QUATERNION'
         pb.rotation_quaternion = Euler(euler).to_quaternion()
         pb.keyframe_insert(data_path='rotation_quaternion', frame=frame)
+    if kind == 'rap':
+        for f in range(1, 26, 2):
+            t = (f - 1) / 24 * 2 * math.pi
+            bounce = abs(math.sin(t * 2))
+            pb = arm.pose.bones.get('hips')
+            if pb:
+                pb.rotation_mode = 'QUATERNION'
+                pb.location = (0, 0, 0.05 * bounce)
+                pb.keyframe_insert(data_path='location', frame=f)
+            bone_rot('head', (0.32 * bounce, 0, 0.18 * math.sin(t * 2)), f)
+            bone_rot('chest', (0.12 * bounce, 0, 0.15 * math.sin(t * 2)), f)
+            bone_rot('upper_arm.L', (-0.7 + 0.45 * math.sin(t * 2), 0, 0.35), f)
+            bone_rot('upper_arm.R', (-0.7 - 0.45 * math.sin(t * 2), 0, -0.35), f)
+            bone_rot('forearm.L', (-0.8 + 0.4 * math.sin(t * 2 + 0.7), 0, 0), f)
+            bone_rot('forearm.R', (-0.8 - 0.4 * math.sin(t * 2 + 0.7), 0, 0), f)
+            bone_rot('thigh.L', (-0.18 * bounce, 0, 0.06), f)
+            bone_rot('thigh.R', (-0.18 * bounce, 0, -0.06), f)
+        print('ANIM_CREATED rap')
+        return True
     for f in range(1, 26, 4):
         t = (f - 1) / 24 * 2 * math.pi
         s = math.sin(t)
@@ -635,7 +694,9 @@ def save_and_export():
 if mode == 'edit':
     edit_changed = do_edit()
     animation_created = False
-    if any(w in low_normalized for w in ('camina', 'caminando', 'camine', 'caminar', 'corre', 'correr', 'corra', 'walking', 'running')):
+    if 'rap' in low_normalized:
+        animation_created = make_animation('rap')
+    elif any(w in low_normalized for w in ('camina', 'caminando', 'camine', 'caminar', 'corre', 'correr', 'corra', 'walking', 'running')):
         animation_created = make_animation('walk')
     elif any(w in low_normalized for w in ('mueve los brazos', 'mueva los brazos', 'mover los brazos', 'mueva el brazo', 'mueve el brazo', 'levanta el brazo', 'saluda', 'saludar', 'anima', 'animar', 'wave')):
         animation_created = make_animation('wave')
@@ -648,6 +709,9 @@ else:
         build_creature()
     elif any(w in low for w in ('castillo', 'edificio', 'estructura', 'torre', 'casa', 'fortaleza')):
         build_structure()
+    elif 'perro' in low and 'rap' in low:
+        build_humanoid(robot=False, fantasy=False)
+        make_animation('rap')
     elif any(w in low for w in ('humano', 'personaje', 'persona', 'cuerpo', 'hombre', 'mujer', 'chico', 'chica', 'robot', 'guerrero', 'mago', 'hada', 'elfo', 'héroe', 'heroe', 'picapiedra', 'flintstone', 'pedro')):
         build_humanoid(robot=('robot' in low), fantasy=any(w in low for w in ('mago', 'hada', 'elfo', 'guerrero', 'fantasía', 'fantasia')))
     else:

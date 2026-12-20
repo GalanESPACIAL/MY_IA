@@ -179,11 +179,20 @@ app.delete('/api/conversations/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/tasks', (_req, res) => res.json(store.tasks().slice(0, 100).map((task) => (
-  isProceduralBuildGeneration(task)
-    ? { ...task, status: 'failed', error: 'Resultado procedural antiguo invalidado: no es una reconstrucción IA.', result: null }
-    : task
-))));
+app.get('/api/tasks', (req, res) => {
+  // Primero se invalidan los procedurales antiguos (tu política MICRA intacta) y luego se filtra:
+  // así ?status=completed solo devuelve modelos IA/editados válidos, no invalidados renombrados.
+  let list = store.tasks().map((task) => (
+    isProceduralBuildGeneration(task)
+      ? { ...task, status: 'failed', error: 'Resultado procedural antiguo invalidado: no es una reconstrucción IA.', result: null }
+      : task
+  ));
+  if (req.query.type) list = list.filter((t) => t.type === req.query.type);
+  if (req.query.sessionKind) list = list.filter((t) => t.sessionKind === req.query.sessionKind);
+  if (req.query.status) list = list.filter((t) => t.status === req.query.status);
+  const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100));
+  res.json(list.slice(0, limit));
+});
 app.post('/api/tasks', (req, res) => {
   const { type = 'manual', prompt = '', sessionKind = 'build', params = {} } = req.body || {};
   const has = type === 'generate-image' ? imageCandidates().length : type === 'generate-video' ? videoCandidates().length : type === 'generate-3d' ? threeDCandidates().length : llmCandidates().length;
@@ -429,59 +438,41 @@ function latestBuildModel(baseTaskId = '', sessionKind = 'build') {
   return abs && fs.existsSync(abs) ? { task: t, abs, rel: t.result.abs } : null;
 }
 /* Hunyuan3D-2.1 remoto: Space oficial de Tencent en Hugging Face (ZeroGPU), endpoint /generation_all (fn_index 5 verificado con gradio_client).
-   Solo se invoca tras la selección explícita de Hunyuan en el coordinador; la imagen se envía al servicio remoto. */
+   Solo se invoca tras la selección explícita de Hunyuan en el coordinador; la imagen se envía al servicio remoto.
+   El cliente Gradio se carga con createRequire desde una copia transportable (dev: services/api/node_modules; paquete: recurso extra), sin code-splitting en el bundle CJS. */
+let gradioClientMod = null;
+async function loadGradioClient() {
+  if (gradioClientMod) return gradioClientMod;
+  const { createRequire } = await import('node:module');
+  const req = createRequire(path.join(ROOT, 'services', 'api', 'src', 'server.mjs'));
+  const candidates = [process.env.MYIA_GRADIO_CLIENT, path.join(ROOT, 'services', 'api', 'node_modules', '@gradio', 'client', 'dist', 'index.cjs')].filter(Boolean);
+  for (const c of candidates) { if (fs.existsSync(c)) { gradioClientMod = req(c); return gradioClientMod; } }
+  gradioClientMod = req('@gradio/client');
+  return gradioClientMod;
+}
 async function hunyuanRemoteGenerate({ imageAbs }) {
   const HOST = 'https://tencent-hunyuan3d-2-1.hf.space';
   if (!imageAbs || !fs.existsSync(imageAbs)) throw new Error('Hunyuan3D remoto necesita una imagen de referencia');
   if (fs.statSync(imageAbs).size > MAX_THREE_D_REFERENCE_BYTES) throw new Error('La imagen de referencia supera 9 MB para Hunyuan3D');
-  const fd = new FormData();
-  fd.append('files', new Blob([fs.readFileSync(imageAbs)]), path.basename(imageAbs));
-  const up = await fetch(HOST + '/upload', { method: 'POST', body: fd });
-  if (!up.ok) throw new Error(`Hunyuan Space upload HTTP ${up.status}`);
-  const upJson = await up.json().catch(() => null);
-  const uploaded = Array.isArray(upJson) ? upJson[0] : upJson?.[0]?.path || upJson?.path;
-  if (!uploaded) throw new Error('Hunyuan Space: respuesta de subida inesperada');
-  const session = 'myia' + Date.now();
-  const fileData = { path: String(uploaded), meta: { _type: 'gradio.FileData' } };
-  const join = await fetch(HOST + '/queue/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fn_index: 5, data: [null, fileData, null, null, null, null, 12, 5, 1234, 192, true, 4000, false], session_hash: session }) });
-  if (!join.ok) throw new Error(`Hunyuan Space queue HTTP ${join.status}: ${(await join.text()).slice(0, 200)}`);
-  const stream = await fetch(`${HOST}/queue/data?session_hash=${session}`, { headers: { Accept: 'text/event-stream' } });
-  if (!stream.ok || !stream.body) throw new Error(`Hunyuan Space stream HTTP ${stream.status}`);
-  const reader = stream.body.getReader();
-  const dec = new TextDecoder();
-  let buf = '';
-  const deadline = Date.now() + 12 * 60 * 1000;
-  while (Date.now() < deadline) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let idx;
-    while ((idx = buf.indexOf('\n\n')) >= 0) {
-      const block = buf.slice(0, idx); buf = buf.slice(idx + 2);
-      const line = block.split('\n').find((l) => l.startsWith('data: '));
-      if (!line) continue;
-      let msg; try { msg = JSON.parse(line.slice(6)); } catch { continue; }
-      if (msg.msg === 'error') throw new Error('Hunyuan Space: ' + JSON.stringify(msg.output?.error || msg.message || 'error').slice(0, 300));
-      if (msg.msg === 'completed' || msg.msg === 'process_completed') {
-        const data = Array.isArray(msg.output?.data) ? msg.output.data : [];
-        const files = data.map((entry) => typeof entry === 'string' ? { path: entry } : entry)
-          .filter((entry) => entry && typeof entry === 'object' && (entry.url || entry.path));
-        const glb = files.find((d) => String(d.path || d.url || '').toLowerCase().endsWith('.glb')) || files[0];
-        if (!glb) {
-          const outputShape = data.map((entry) => entry && typeof entry === 'object' ? Object.keys(entry).join(',') : typeof entry).join('; ') || 'vacío';
-          const detail = msg.output?.error || msg.error || msg.message || (msg.success === false ? 'la inferencia terminó con error' : `salida recibida sin archivos (${outputShape})`);
-          throw new Error(`Hunyuan Space no devolvió un archivo descargable: ${String(detail).slice(0, 300)}`);
-        }
-        const url = glb.url ? (String(glb.url).startsWith('http') ? glb.url : HOST + glb.url) : `${HOST}/file=${encodeURIComponent(glb.path)}`;
-        const dl = await fetch(url);
-        if (!dl.ok) throw new Error(`Descarga GLB Hunyuan HTTP ${dl.status}`);
-        return Buffer.from(await dl.arrayBuffer());
-      }
-    }
+  const { Client } = await loadGradioClient();
+  const client = await Client.connect(HOST);
+  const blob = new Blob([fs.readFileSync(imageAbs)], { type: imageMimeFromPath(imageAbs) || 'image/png' });
+  const base = { image: blob, mv_image_front: null, mv_image_back: null, mv_image_left: null, mv_image_right: null, guidance_scale: 5, seed: 1234, randomize_seed: false };
+  let result;
+  try {
+    result = await client.predict('/generation_all', { ...base, steps: 12, octree_resolution: 192, check_box_rembg: true, num_chunks: 4000 });
+  } catch (e) {
+    // Cupo ZeroGPU: reintentar solo la forma (shape_generation), más barato que forma+pintado
+    result = await client.predict('/shape_generation', { ...base, steps: 5, octree_resolution: 128, check_box_rembg: false, num_chunks: 1000 });
   }
-  throw new Error('Hunyuan Space: tiempo agotado esperando la cola');
+  const files = (result.data || []).filter((d) => d && typeof d === 'object' && (d.url || d.path));
+  const glb = files.find((d) => String(d.path || d.url || '').toLowerCase().endsWith('.glb')) || files[0];
+  if (!glb) throw new Error('Hunyuan Space no devolvió un archivo descargable');
+  const url = glb.url ? (String(glb.url).startsWith('http') ? glb.url : HOST + glb.url) : HOST + '/file=' + encodeURIComponent(glb.path);
+  const dl = await fetch(url);
+  if (!dl.ok) throw new Error('Descarga GLB Hunyuan HTTP ' + dl.status);
+  return Buffer.from(await dl.arrayBuffer());
 }
-
 async function build3dFromChat(text, imagePathRel, opts = {}) {
   const sessionKind = String(opts.sessionKind || 'build');
   const imagePathsIn = Array.isArray(opts.imagePaths) && opts.imagePaths.length ? opts.imagePaths.slice(0, 4).map(String) : (imagePathRel ? [String(imagePathRel)] : []);

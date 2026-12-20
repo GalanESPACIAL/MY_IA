@@ -9,6 +9,7 @@
     "dev": "node --watch src/server.mjs"
   },
   "dependencies": {
+    "@gradio/client": "^2.9.0",
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "jszip": "^3.10.1",

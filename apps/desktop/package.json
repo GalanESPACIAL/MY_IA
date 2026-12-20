@@ -6,7 +6,7 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "build:api": "esbuild ../../services/api/src/server.mjs --bundle --platform=node --format=cjs --outfile=build-resources/server.cjs --external:electron",
+    "build:api": "esbuild ../../services/api/src/server.mjs --bundle --platform=node --format=cjs --outfile=build-resources/server.cjs --external:electron --external:@gradio/client",
     "build:installer": "npm run build:api && npm exec --yes --package electron-builder@25.1.8 -- electron-builder --win nsis --x64"
   },
   "devDependencies": {
@@ -24,7 +24,9 @@
     "extraResources": [
       { "from": "../web/dist", "to": "web-dist", "filter": ["**/*"] },
       { "from": "build-resources/server.cjs", "to": "server.cjs" },
-      { "from": "../../scripts/gen3d_blender.py", "to": "gen3d_blender.py" }
+      { "from": "../../scripts/gen3d_blender.py", "to": "gen3d_blender.py" },
+      { "from": "../../services/api/node_modules/@gradio", "to": "gradio/node_modules/@gradio", "filter": ["**/*"] },
+      { "from": "../../services/api/node_modules/fetch-event-stream", "to": "gradio/node_modules/fetch-event-stream", "filter": ["**/*"] }
     ],
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "signAndEditExecutable": false },
     "nsis": {
