@@ -272,11 +272,22 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
         <span style="flex:1"></span>
       </div>
     </section>
+    <section class="card on" data-model="triposg">
+      <span class="tag">⬡ Generación 3D IA (imagen→forma)</span>
+      <h2>TripoSG</h2>
+      <p>Síntesis de forma 3D de alta fidelidad desde una sola imagen con rectified flow transformers.</p>
+      <div class="meta">Local: D:\My_AI\Modelos_AI\TripoSG · 7.4 GB · MIT · image-to-3D (transformador 5,49 GB + DINOv2 1,16 GB + VAE 0,93 GB verificados) · Estado: Detectado en disco · sin motor local compatible todavía · Ejecución: Externa (proveedor GPU)</div>
+      <div class="cardfoot">
+        <button type="button" role="switch" aria-checked="true" aria-label="Activar o desactivar TripoSG" class="switch on" data-toggle="triposg"><span class="knob"></span></button>
+        <span class="swlabel on">ACTIVADO</span>
+        <span style="flex:1"></span>
+      </div>
+    </section>
   </div>
 </main>
 <footer class="footer">
   <span>🕐 <span id="footSync">Sincronizado con Setup PC: —</span></span>
-  <span>▦ Total Modelos Activos: <span id="footActivos">13 / 13</span></span>
+  <span>▦ Total Modelos Activos: <span id="footActivos">14 / 14</span></span>
   <span>🖥️ GPU de tu Setup PC (detectada al conectar) · Los modelos grandes se ejecutan fuera; Kokoro corre en CPU local</span>
   <span>🖥️ Carga GPU: — (la inferencia grande va fuera de esta PC)</span>
   <button type="button" id="btnRecargar">↻ Recargar Estado</button>
@@ -327,7 +338,8 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     { id:'dva-lora', name:'D.Va SDXL (LoRA Overwatch)', enabled:true },
     { id:'chunli-lora', name:'Chun-Li SDXL (LoRA)', enabled:true },
     { id:'nemotron', name:'NVIDIA Nemotron 3.5 Decision 8B (NVFP4)', enabled:true },
-    { id:'zerogpu', name:'ZeroGPU', enabled:true }
+    { id:'zerogpu', name:'ZeroGPU', enabled:true },
+    { id:'triposg', name:'TripoSG', enabled:true }
   ];
   var gridEl = document.getElementById('grid');
   var footActivos = document.getElementById('footActivos');
@@ -335,7 +347,7 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   // Relay (Supabase Realtime): rellena url + clave publishable al activarlo en el Setup PC. Nunca la clave secreta/service role aquí.
   var SUPABASE_URL = 'https://uepuuytavvbcxmbqvvxq.supabase.co';
   var SUPABASE_ANON = ''; // ← clave publishable (pública, protegida por RLS) de tu proyecto MY-IA, al conectarlo
-  var DB_ID = { gemma:'gemma-4-e4b-it', llm:'qwen3-coder-next-gguf', image:'flux-1-schnell', video:'ltx-2-3-video', tts:'kokoro-82m', threeD:'trellis-2-4b', 'hunyuan3d':'hunyuan3d-2-1', 'anime-illustrious':'anime-desire-illustrious-v3', 'tifa-lora':'tifa-lockhart-xl-lora-pony', 'dva-lora':'dva-sdxl-lora-overwatch', 'chunli-lora':'chun-li-sdxl-lora', 'nemotron':'nvidia-nemotron-3-5-decision-8b-nvfp4', 'zerogpu':'zerogpu' };
+  var DB_ID = { gemma:'gemma-4-e4b-it', llm:'qwen3-coder-next-gguf', image:'flux-1-schnell', video:'ltx-2-3-video', tts:'kokoro-82m', threeD:'trellis-2-4b', 'hunyuan3d':'hunyuan3d-2-1', 'anime-illustrious':'anime-desire-illustrious-v3', 'tifa-lora':'tifa-lockhart-xl-lora-pony', 'dva-lora':'dva-sdxl-lora-overwatch', 'chunli-lora':'chun-li-sdxl-lora', 'nemotron':'nvidia-nemotron-3-5-decision-8b-nvfp4', 'zerogpu':'zerogpu', 'triposg':'triposg' };
   var relay = { client:null, channel:null, pollTimer:null, url:SUPABASE_URL, anon:SUPABASE_ANON };
   var editingId = null;
 
