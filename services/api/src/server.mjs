@@ -3,6 +3,7 @@ import cors from 'cors';
 import multer from 'multer';
 import JSZip from 'jszip';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { cfg, providers, store, nowISO, newId, SLUG, safeJoin, detectTools, modelInventory, PROJECTS_ROOT, ROOT, supabaseSync } from './lib.mjs';
 import { buildMinecraftAddon, buildSkeleton, electricalCalc, arduinoSketch } from './generators.mjs';
@@ -486,23 +487,119 @@ async function loadGradioClient() {
   gradioClientMod = req('@gradio/client');
   return gradioClientMod;
 }
+const PREP_PY = String.raw`
+import bpy, sys
+from collections import deque
+import numpy as np
+argv = sys.argv[sys.argv.index('--') + 1:]
+src, dst = argv[0], argv[1]
+img = bpy.data.images.load(src)
+w0, h0 = img.size
+px = np.empty(len(img.pixels), dtype=np.float32); img.pixels.foreach_get(px)
+arr = px.reshape(h0, w0, 4)[::-1].copy()
+scale = min(1.0, 640 / max(w0, h0))
+if scale < 1.0:
+    nw, nh = max(8, int(w0 * scale)), max(8, int(h0 * scale))
+    ys = (np.arange(nh) / scale).astype(int); xs = (np.arange(nw) / scale).astype(int)
+    arr = arr[np.ix_(ys, xs)]
+    h0, w0 = nh, nw
+rgb = arr[:, :, :3]
+mask = np.zeros((h0, w0), dtype=bool)
+q = deque()
+for x in range(w0):
+    for y in (0, h0 - 1):
+        if not mask[y, x]: mask[y, x] = True; q.append((y, x))
+for y in range(h0):
+    for x in (0, w0 - 1):
+        if not mask[y, x]: mask[y, x] = True; q.append((y, x))
+tol = 0.10
+while q:
+    y, x = q.popleft()
+    c = rgb[y, x]
+    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        ny, nx = y + dy, x + dx
+        if 0 <= ny < h0 and 0 <= nx < w0 and not mask[ny, nx] and float(np.abs(rgb[ny, nx] - c).max()) <= tol:
+            mask[ny, nx] = True; q.append((ny, nx))
+fg = ~mask
+ratio = float(fg.mean())
+if ratio > 0.65 or int(fg.sum()) < 50:
+    print('PREP_FALLBACK', round(ratio, 3))
+    sys.exit(0)
+ys, xs = np.nonzero(fg)
+y0, y1, x0, x1 = int(ys.min()), int(ys.max()), int(xs.min()), int(xs.max())
+pad = max(4, int(0.06 * max(y1 - y0, x1 - x0)))
+y0 = max(0, y0 - pad); y1 = min(h0 - 1, y1 + pad); x0 = max(0, x0 - pad); x1 = min(w0 - 1, x1 + pad)
+crop = arr[y0:y1 + 1, x0:x1 + 1]
+ch, cw = crop.shape[:2]
+S = max(ch, cw)
+canvas = np.ones((S, S, 4), dtype=np.float32)
+oy = (S - ch) // 2; ox = (S - cw) // 2
+canvas[oy:oy + ch, ox:ox + cw] = crop
+cmask = mask[y0:y1 + 1, x0:x1 + 1]
+sub = canvas[oy:oy + ch, ox:ox + cw]
+sub[cmask] = (1.0, 1.0, 1.0, 1.0)
+canvas[oy:oy + ch, ox:ox + cw] = sub
+out = bpy.data.images.new('prep', S, S, alpha=False)
+out.pixels = canvas[::-1].ravel().astype(np.float32)
+out.filepath_raw = dst; out.file_format = 'PNG'; out.save()
+print('PREP_OK', S)
+`;
+
+/* Recorte de fondo obligatorio antes de Hunyuan: región creciente desde los bordes
+   (tolera degradados) -> personaje centrado en lienzo cuadrado 1:1 blanco. Con Blender
+   headless (sin dependencias nuevas). Si falla, se usa la imagen original. */
+async function prepareHunyuanImage(imageAbs) {
+  const blender = findBlender();
+  if (!blender) { console.warn('[MY_IA prep imagen] Blender no disponible; imagen original'); return imageAbs; }
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'myia-prep-'));
+    const outPng = path.join(dir, 'prep.png');
+    const scriptPath = path.join(dir, 'prep.py');
+    fs.writeFileSync(scriptPath, PREP_PY, 'utf8');
+    let blenderOut = '';
+    await new Promise((resolve, reject) => {
+      const p = spawn(blender, ['-b', '--factory-startup', '--python', scriptPath, '--', imageAbs, outPng], { windowsHide: true });
+      p.stdout.on('data', (d) => { blenderOut += d; }); p.stderr.on('data', (d) => { blenderOut += d; });
+      const t = setTimeout(() => { try { p.kill(); } catch {} reject(new Error('prep timeout')); }, 120000);
+      p.on('error', reject);
+      p.on('close', (code) => { clearTimeout(t); if (code === 0) resolve(); else reject(new Error('prep Blender ' + code + ': ' + blenderOut.slice(-300))); });
+    });
+    // Recorte no fiable (fondo sin separar): mejor la imagen original que un lienzo mal enmascarado.
+    if (blenderOut.includes('PREP_FALLBACK')) { console.warn('[MY_IA prep imagen] recorte no fiable; imagen original'); return imageAbs; }
+    if (!fs.existsSync(outPng)) throw new Error('prep sin salida');
+    return outPng;
+  } catch (e) { console.warn('[MY_IA prep imagen] fallback a original:', e.message); return imageAbs; }
+}
+
+function glbHasTexture(buf) {
+  try {
+    const jlen = buf.readUInt32LE(12);
+    const j = JSON.parse(buf.subarray(20, 20 + jlen).toString('utf8'));
+    return (j.textures?.length || 0) > 0 || (j.materials?.length || 0) > 0;
+  } catch { return false; }
+}
+
 async function hunyuanRemoteGenerate({ imageAbs, hfToken = '' }) {
   const HOST = 'https://tencent-hunyuan3d-2-1.hf.space';
   if (!imageAbs || !fs.existsSync(imageAbs)) throw new Error('Hunyuan3D remoto necesita una imagen de referencia');
   if (fs.statSync(imageAbs).size > MAX_THREE_D_REFERENCE_BYTES) throw new Error('La imagen de referencia supera 9 MB para Hunyuan3D');
+  const prepared = await prepareHunyuanImage(imageAbs);
   const { Client } = await loadGradioClient();
-  const blob = new Blob([fs.readFileSync(imageAbs)], { type: imageMimeFromPath(imageAbs) || 'image/png' });
+  const blob = new Blob([fs.readFileSync(prepared)], { type: 'image/png' });
   const base = { image: blob, mv_image_front: null, mv_image_back: null, mv_image_left: null, mv_image_right: null, guidance_scale: 5, seed: 1234, randomize_seed: false };
-  const attempt = async (token) => {
+  const attempt = async (token, lightAll) => {
     const client = await Client.connect(HOST, token ? { token } : undefined);
-    let result;
+    let result; let kind = 'all'; let genAllError = '';
     try {
-      result = await client.predict('/generation_all', { ...base, steps: 12, octree_resolution: 192, check_box_rembg: true, num_chunks: 4000 });
+      result = await client.predict('/generation_all', lightAll
+        ? { ...base, steps: 5, octree_resolution: 128, check_box_rembg: true, num_chunks: 1000 }
+        : { ...base, steps: 12, octree_resolution: 192, check_box_rembg: true, num_chunks: 4000 });
     } catch (e) {
-      // Cupo ZeroGPU: reintentar solo la forma (shape_generation), más barato que forma+pintado
-      result = await client.predict('/shape_generation', { ...base, steps: 5, octree_resolution: 128, check_box_rembg: false, num_chunks: 1000 });
+      // Cupo ZeroGPU: solo forma, PERO con rembg activo para no reconstruir el fondo
+      kind = 'shape';
+      genAllError = String(e.message || e).slice(0, 160);
+      result = await client.predict('/shape_generation', { ...base, steps: 5, octree_resolution: 128, check_box_rembg: true, num_chunks: 1000 });
     }
-    // Gradio envuelve los outputs con componente como { value: { path, url, ... }, __type__: 'update' }
     const items = (result.data || []).map((d) => (d && typeof d === 'object' && d.value && typeof d.value === 'object') ? d.value : d);
     const files = items.filter((d) => d && typeof d === 'object' && (d.url || d.path));
     const glb = files.find((d) => String(d.path || d.url || '').toLowerCase().endsWith('.glb')) || files[0];
@@ -510,15 +607,25 @@ async function hunyuanRemoteGenerate({ imageAbs, hfToken = '' }) {
     const url = glb.url ? (String(glb.url).startsWith('http') ? glb.url : HOST + glb.url) : HOST + '/file=' + encodeURIComponent(glb.path);
     const dl = await fetch(url);
     if (!dl.ok) throw new Error('Descarga GLB Hunyuan HTTP ' + dl.status);
-    return Buffer.from(await dl.arrayBuffer());
+    return { buf: Buffer.from(await dl.arrayBuffer()), kind, genAllError };
+  };
+  const run = async (token) => {
+    let r = await attempt(token, false);
+    if (!glbHasTexture(r.buf) && r.kind !== 'all') {
+      // Salió white-mesh sin materiales: reintentar la salida completa texturizada (ligera)
+      let retryError = '';
+      try { const r2 = await attempt(token, true); if (glbHasTexture(r2.buf)) r = r2; else retryError = r2.genAllError || 'salida sin texturas'; } catch (e) { retryError = String(e.message || e).slice(0, 160); }
+      if (!glbHasTexture(r.buf)) r.buf.hunyuanNote = `solo malla blanca sin textura (generation_all rechazado: ${(retryError || r.genAllError || 'cupo ZeroGPU').slice(0, 140)})`;
+    }
+    return r.buf;
   };
   const token = String(hfToken || process.env.HF_TOKEN || '');
   try {
-    return await attempt(token || undefined);
+    return await run(token || undefined);
   } catch (firstError) {
     // Un token no válido no debe bloquear la ruta anónima gratuita del Space público.
     if (!token) throw firstError;
-    try { return await attempt(undefined); } catch { throw firstError; }
+    try { return await run(undefined); } catch { throw firstError; }
   }
 }
 async function build3dFromChat(text, imagePathRel, opts = {}) {
@@ -578,7 +685,7 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
           fs.writeFileSync(srcGlb, glbBuf);
           engine = 'Hunyuan3D-2.1 (GPU remota ZeroGPU vía Space oficial)';
           providerName = 'hunyuan3d';
-          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'autorig esqueleto humanoide' });
+          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'limpia el plano base del suelo y autorig esqueleto humanoide' });
           else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
         } catch (e) { fallbackReasons.push(`Hunyuan3D no respondió: ${e.message}`); engine = ''; }
       }
@@ -596,7 +703,7 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
           fs.writeFileSync(srcGlb, Buffer.from(await dl.arrayBuffer()));
           engine = `TRELLIS.2 vía ${out.providerLabel}`;
           providerName = out.provider;
-          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'autorig esqueleto humanoide' });
+          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'limpia el plano base del suelo y autorig esqueleto humanoide' });
           else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
         } catch (e) { fallbackReasons.push(`TRELLIS.2 no respondió: ${e.message}`); engine = ''; }
       }
@@ -631,9 +738,9 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
         if (glbBuf.toString('ascii', 0, 4) !== 'glTF') throw new Error('Hunyuan3D remoto no devolvió un GLB válido.');
         const srcGlb = path.join(genAbsDir, 'fuente.glb');
         fs.writeFileSync(srcGlb, glbBuf);
-        engine = 'Hunyuan3D-2.1 (Space externo de Tencent; imagen enviada al servicio)';
+        engine = 'Hunyuan3D-2.1 (Space externo de Tencent; imagen enviada al servicio)' + (glbBuf.hunyuanNote ? ` · ${glbBuf.hunyuanNote}` : '');
         providerName = 'hunyuan3d';
-        if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'autorig esqueleto humanoide' });
+        if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'limpia el plano base del suelo y autorig esqueleto humanoide' });
         else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
       } else if (route.kind === 'trellis-remote' || route.kind === 'self-hosted') {
         const references = (route.kind === 'self-hosted' ? imageAbsList : imageAbsList.slice(0, 1)).map((abs) => {
@@ -663,7 +770,7 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
           fs.writeFileSync(srcGlb, glbBuf);
           engine = `${route.kind === 'self-hosted' ? 'Motor 3D propio' : 'TRELLIS.2'} vía ${out.providerLabel}`;
           providerName = out.provider;
-          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'autorig esqueleto humanoide' });
+          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'limpia el plano base del suelo y autorig esqueleto humanoide' });
           else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
         } catch (trellisError) {
           // Caída honesta: con token HF del navegador y la imagen, se intenta Hunyuan ZeroGPU.
@@ -675,7 +782,7 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
           fs.writeFileSync(srcGlb, glbBuf);
           engine = `Hunyuan3D-2.1 (ZeroGPU vía Space oficial con token HF del navegador; TRELLIS no respondió: ${trellisError.message})`;
           providerName = 'hunyuan3d';
-          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'autorig esqueleto humanoide' });
+          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'limpia el plano base del suelo y autorig esqueleto humanoide' });
           else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
         }
       } else {

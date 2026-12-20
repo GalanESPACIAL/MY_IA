@@ -711,6 +711,42 @@ def do_edit():
     print('EDIT_CHANGED ' + ','.join(changed))
     return bool(changed)
 
+def cleanup_ground_plane():
+    """Quita planos-base/losas de suelo que algunos motores 3D añaden alrededor del personaje:
+    separa partes sueltas, elimina las de espesor casi nulo y gran huella, y une el resto."""
+    meshes = [o for o in bpy.data.objects if o.type == 'MESH']
+    if not meshes:
+        print('CLEANUP_SKIP sin mallas'); return False
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in meshes:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    try:
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.mesh.separate(type='LOOSE')
+        bpy.ops.object.mode_set(mode='OBJECT')
+    except Exception as e:
+        print(f'CLEANUP_SEPARATE_FAIL {e}')
+    parts = [o for o in bpy.data.objects if o.type == 'MESH']
+    overall = max((max(o.dimensions) for o in parts), default=1.0)
+    removed = 0
+    for o in list(parts):
+        d = sorted(o.dimensions)
+        if d[0] <= 0.03 * max(d[2], 1e-6) and d[2] >= 0.45 * overall:
+            bpy.data.objects.remove(o, do_unlink=True); removed += 1
+    kept = [o for o in bpy.data.objects if o.type == 'MESH']
+    if not kept:
+        print('CLEANUP_SKIP todo era plano'); return False
+    if len(kept) > 1 or removed:
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in kept:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = kept[0]
+        bpy.ops.object.join()
+    print(f'CLEANUP_OK removed={removed} kept={len(kept)}')
+    return removed > 0
+
 def auto_rig_humanoid():
     """Autorrig simple para GLBs externos SIN esqueleto y con proporciones humanas:
     armature de 13 huesos por fracciones del bbox + pesos duros al hueso más cercano.
@@ -889,6 +925,11 @@ if mode == 'edit':
         edit_changed = bool(do_edit())
     except RuntimeError as e:
         edit_error = e
+    if 'limpia' in low_normalized and ('suelo' in low_normalized or 'plano' in low_normalized):
+        try:
+            cleanup_ground_plane()
+        except Exception as e:
+            print(f'CLEANUP_FAIL {e}')
     if 'autorig' in low_normalized:
         try:
             if auto_rig_humanoid():

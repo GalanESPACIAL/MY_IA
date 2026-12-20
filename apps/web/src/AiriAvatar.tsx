@@ -103,14 +103,15 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         const w = el.clientWidth || 300, h = el.clientHeight || 380;
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power', preserveDrawingBuffer: true });
         renderer.setSize(w, h); renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
+        renderer.outputColorSpace = THREE.SRGBColorSpace; // texturas PBR del GLB con color correcto (no oscuras)
         el.appendChild(renderer.domElement);
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 100);
         const CAM0 = model3d?.includes('airi/model') ? new THREE.Vector3(3.4, 2.5, 4.0) : (model3d || cube) ? new THREE.Vector3(3.0, 2.35, 3.4) : new THREE.Vector3(0, 1.1, 4.2); // visor: vista elevada estilo Blender
         camera.position.copy(CAM0);
-        const amb = new THREE.AmbientLight(0xffffff, 1.6); scene.add(amb);
+        const amb = new THREE.AmbientLight(0xffffff, 1.15); scene.add(amb);
         apiRef.current.lights = { amb, key: null, rim: null };
-        const key = new THREE.DirectionalLight(0x8affd1, 2.2); key.position.set(2, 3, 4); scene.add(key);
+        const key = new THREE.DirectionalLight(0xffffff, 2.0); key.position.set(2, 3, 4); scene.add(key); // luz de estudio neutra: los colores del GLB se ven nítidos
         const rim = new THREE.DirectionalLight(0x19e3c2, 1.1); rim.position.set(-3, 1.5, -2); scene.add(rim);
         apiRef.current.lights = { amb, key, rim };
         apiRef.current.setEngine = (m: string) => { const L = apiRef.current.lights; if (!L) return; if (m === 'cycles') { L.amb.intensity = 1.15; L.key.intensity = 1.4; L.rim.intensity = 2.0; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; } else { L.amb.intensity = 0.75; L.key.intensity = 2.4; L.rim.intensity = 1.2; renderer.toneMapping = THREE.NoToneMapping; } };
@@ -210,7 +211,14 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         const scale = fitH / Math.max(size.y || 1, 0.001); // encuadre automático al tamaño del modelo
         apiRef.current.lookY = fitH * 0.48;
         model.scale.setScalar(scale);
-        model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+        model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale); // centrado en X/Z y base en Y=0
+        if (model3d && !model3d.includes('airi/model')) {
+          // Encuadre frontal automático al cargar un modelo generado: de frente (+Z), entero de pies a cabeza.
+          const dist = Math.max(2.6, fitH * 1.7);
+          CAM0.set(0, fitH * 0.5, dist);
+          camera.up.set(0, 1, 0);
+          camera.position.copy(CAM0);
+        }
         if (cube && !model3d) { model.scale.setScalar(1.5); model.position.set(0, 0.72, 0); model.rotation.y = -0.55; }
         const group = new THREE.Group(); group.add(model); scene.add(group);
         try {
@@ -233,6 +241,8 @@ export default function AiriAvatar({ speaking = false, listening = false, mood =
         const modelMats: any[] = [];
         model.traverse((o: any) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => { if (m && !modelMats.includes(m)) modelMats.push(m); }); });
         apiRef.current.modelMats = modelMats;
+        // Texturas del GLB: sRGB explícito + vertexColors si el modelo trae atributo de color.
+        model.traverse((o: any) => { if (o.isMesh) { const geo: any = o.geometry; const mats = Array.isArray(o.material) ? o.material : [o.material]; mats.forEach((m: any) => { if (!m) return; if (m.map) m.map.colorSpace = THREE.SRGBColorSpace; if (geo?.getAttribute?.('color')) m.vertexColors = true; m.needsUpdate = true; }); } });
         apiRef.current.applyShade = (m: string) => { modelMats.forEach((mt: any) => { if (mt.userData._c === undefined && mt.color) mt.userData._c = [mt.color.r, mt.color.g, mt.color.b]; mt.wireframe = m === 'wireframe'; if ('flatShading' in mt) mt.flatShading = m === 'solid'; if (mt.color && mt.userData._c) { if (m === 'solid') mt.color.setRGB(0.62, 0.66, 0.7); else mt.color.setRGB(mt.userData._c[0], mt.userData._c[1], mt.userData._c[2]); } mt.needsUpdate = true; }); };
         apiRef.current.resetView = () => { camera.position.copy(CAM0); camera.up.set(0, 1, 0); group.position.set(0, baseY, 0); apiRef.current.moveOffset = { x: 0, y: 0 }; apiRef.current.orbit = { x: 0, y: 0 }; };
         apiRef.current.setView = (v: string) => {
