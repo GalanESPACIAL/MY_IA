@@ -283,11 +283,44 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
         <span style="flex:1"></span>
       </div>
     </section>
+    <section class="card on" data-model="flux3-klein">
+      <span class="tag">🎨 Generación de Imágenes</span>
+      <h2>FLUX.3 Klein</h2>
+      <p>Modelo de imagen FLUX.3 (variante Klein) con pesos en variantes fp8 y nvfp4.</p>
+      <div class="meta">Local: D:\My_AI\Modelos_AI\flux-3-image-klein · 40.34 GB · Licencia FLUX Kommunity · model.safetensors 10,58 GB + transformer por shards + variantes fp8r/nvfp4 (verificados) · Estado: Detectado en disco · sin motor local compatible todavía · Ejecución: Externa (proveedor GPU)</div>
+      <div class="cardfoot">
+        <button type="button" role="switch" aria-checked="true" aria-label="Activar o desactivar FLUX.3 Klein" class="switch on" data-toggle="flux3-klein"><span class="knob"></span></button>
+        <span class="swlabel on">ACTIVADO</span>
+        <span style="flex:1"></span>
+      </div>
+    </section>
+    <section class="card on" data-model="qwen-image">
+      <span class="tag">🎨 Generación de Imágenes</span>
+      <h2>Qwen-Image-2.1</h2>
+      <p>Generación y edición de imágenes (RGBA) con pipeline diffusers completo.</p>
+      <div class="meta">Local: D:\My_AI\Modelos_AI\Qwen-Image-2.1 · 30.86 GB · Licencia Qwen research · text-to-image (transformer + text_encoder + VAE + scheduler verificados) · Estado: Detectado en disco · sin motor local compatible todavía · Ejecución: Externa (proveedor GPU)</div>
+      <div class="cardfoot">
+        <button type="button" role="switch" aria-checked="true" aria-label="Activar o desactivar Qwen-Image-2.1" class="switch on" data-toggle="qwen-image"><span class="knob"></span></button>
+        <span class="swlabel on">ACTIVADO</span>
+        <span style="flex:1"></span>
+      </div>
+    </section>
+    <section class="card on" data-model="step1x3d">
+      <span class="tag">⬡ Generación 3D IA (imagen→malla)</span>
+      <h2>Step1X-3D</h2>
+      <p>Reconstrucción imagen→malla con geometría y textura (app Gradio del proyecto).</p>
+      <div class="meta">Local: D:\My_AI\Modelos_AI\Step1X-3D · 0.01 GB · Apache-2.0 · Código de la app (app.py + requirements + rasterizer Linux cp310) y ejemplos; sin pesos del modelo verificados · Estado: Detectado en disco · Ejecución: Externa (proveedor GPU)</div>
+      <div class="cardfoot">
+        <button type="button" role="switch" aria-checked="true" aria-label="Activar o desactivar Step1X-3D" class="switch on" data-toggle="step1x3d"><span class="knob"></span></button>
+        <span class="swlabel on">ACTIVADO</span>
+        <span style="flex:1"></span>
+      </div>
+    </section>
   </div>
 </main>
 <footer class="footer">
   <span>🕐 <span id="footSync">Sincronizado con Setup PC: —</span></span>
-  <span>▦ Total Modelos Activos: <span id="footActivos">14 / 14</span></span>
+  <span>▦ Total Modelos Activos: <span id="footActivos">17 / 17</span></span>
   <span>🖥️ GPU de tu Setup PC (detectada al conectar) · Los modelos grandes se ejecutan fuera; Kokoro corre en CPU local</span>
   <span>🖥️ Carga GPU: — (la inferencia grande va fuera de esta PC)</span>
   <button type="button" id="btnRecargar">↻ Recargar Estado</button>
@@ -339,7 +372,10 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     { id:'chunli-lora', name:'Chun-Li SDXL (LoRA)', enabled:true },
     { id:'nemotron', name:'NVIDIA Nemotron 3.5 Decision 8B (NVFP4)', enabled:true },
     { id:'zerogpu', name:'ZeroGPU', enabled:true },
-    { id:'triposg', name:'TripoSG', enabled:true }
+    { id:'triposg', name:'TripoSG', enabled:true },
+    { id:'flux3-klein', name:'FLUX.3 Klein', enabled:true },
+    { id:'qwen-image', name:'Qwen-Image-2.1', enabled:true },
+    { id:'step1x3d', name:'Step1X-3D', enabled:true }
   ];
   var gridEl = document.getElementById('grid');
   var footActivos = document.getElementById('footActivos');
@@ -347,7 +383,7 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   // Relay (Supabase Realtime): rellena url + clave publishable al activarlo en el Setup PC. Nunca la clave secreta/service role aquí.
   var SUPABASE_URL = 'https://uepuuytavvbcxmbqvvxq.supabase.co';
   var SUPABASE_ANON = ''; // ← clave publishable (pública, protegida por RLS) de tu proyecto MY-IA, al conectarlo
-  var DB_ID = { gemma:'gemma-4-e4b-it', llm:'qwen3-coder-next-gguf', image:'flux-1-schnell', video:'ltx-2-3-video', tts:'kokoro-82m', threeD:'trellis-2-4b', 'hunyuan3d':'hunyuan3d-2-1', 'anime-illustrious':'anime-desire-illustrious-v3', 'tifa-lora':'tifa-lockhart-xl-lora-pony', 'dva-lora':'dva-sdxl-lora-overwatch', 'chunli-lora':'chun-li-sdxl-lora', 'nemotron':'nvidia-nemotron-3-5-decision-8b-nvfp4', 'zerogpu':'zerogpu', 'triposg':'triposg' };
+  var DB_ID = { gemma:'gemma-4-e4b-it', llm:'qwen3-coder-next-gguf', image:'flux-1-schnell', video:'ltx-2-3-video', tts:'kokoro-82m', threeD:'trellis-2-4b', 'hunyuan3d':'hunyuan3d-2-1', 'anime-illustrious':'anime-desire-illustrious-v3', 'tifa-lora':'tifa-lockhart-xl-lora-pony', 'dva-lora':'dva-sdxl-lora-overwatch', 'chunli-lora':'chun-li-sdxl-lora', 'nemotron':'nvidia-nemotron-3-5-decision-8b-nvfp4', 'zerogpu':'zerogpu', 'triposg':'triposg', 'flux3-klein':'flux-3-image-klein', 'qwen-image':'qwen-image-2-1', 'step1x3d':'step1x-3d' };
   var relay = { client:null, channel:null, pollTimer:null, url:SUPABASE_URL, anon:SUPABASE_ANON };
   var editingId = null;
 
