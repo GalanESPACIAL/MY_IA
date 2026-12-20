@@ -250,11 +250,33 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
         <span style="flex:1"></span>
       </div>
     </section>
+    <section class="card on" data-model="nemotron">
+      <span class="tag">🧠 LLM · Decisiones NVFP4</span>
+      <h2>NVIDIA Nemotron 3.5 Decision 8B (NVFP4)</h2>
+      <p>Modelo de lenguaje de decisión y razonamiento cuantizado NVFP4 (vLLM).</p>
+      <div class="meta">Local: D:\My_AI\Modelos_AI\NVIDIA-Nemotron-3.5-Decision-8B-NVFP4 · 6.62 GB · model.safetensors (verificado) · Licencia OpenMDW-1.1 · Estado: Detectado en disco · sin motor local compatible en esta GPU/RAM todavía · Ejecución: Externa (proveedor GPU)</div>
+      <div class="cardfoot">
+        <button type="button" role="switch" aria-checked="true" aria-label="Activar o desactivar NVIDIA Nemotron 3.5 Decision 8B (NVFP4)" class="switch on" data-toggle="nemotron"><span class="knob"></span></button>
+        <span class="swlabel on">ACTIVADO</span>
+        <span style="flex:1"></span>
+      </div>
+    </section>
+    <section class="card on" data-model="zerogpu">
+      <span class="tag">☁️ GPU Remota ZeroGPU</span>
+      <h2>ZeroGPU</h2>
+      <p>Espacio de GPU remota compartida para inferencia cuando la GPU local no basta.</p>
+      <div class="meta">Local: D:\My_AI\Modelos_AI\ZeroGPU · 0 GB · Carpeta detectada (README + .gitattributes, sin pesos de modelo) · Estado: Detectado en disco · Ejecución: Remota pendiente (GPU)</div>
+      <div class="cardfoot">
+        <button type="button" role="switch" aria-checked="true" aria-label="Activar o desactivar ZeroGPU" class="switch on" data-toggle="zerogpu"><span class="knob"></span></button>
+        <span class="swlabel on">ACTIVADO</span>
+        <span style="flex:1"></span>
+      </div>
+    </section>
   </div>
 </main>
 <footer class="footer">
   <span>🕐 <span id="footSync">Sincronizado con Setup PC: —</span></span>
-  <span>▦ Total Modelos Activos: <span id="footActivos">11 / 11</span></span>
+  <span>▦ Total Modelos Activos: <span id="footActivos">13 / 13</span></span>
   <span>🖥️ GPU de tu Setup PC (detectada al conectar) · Los modelos grandes se ejecutan fuera; Kokoro corre en CPU local</span>
   <span>🖥️ Carga GPU: — (la inferencia grande va fuera de esta PC)</span>
   <button type="button" id="btnRecargar">↻ Recargar Estado</button>
@@ -303,7 +325,9 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     { id:'anime-illustrious', name:'Anime Desire Illustrious v3', enabled:true },
     { id:'tifa-lora', name:'Tifa Lockhart XL (LoRA Pony)', enabled:true },
     { id:'dva-lora', name:'D.Va SDXL (LoRA Overwatch)', enabled:true },
-    { id:'chunli-lora', name:'Chun-Li SDXL (LoRA)', enabled:true }
+    { id:'chunli-lora', name:'Chun-Li SDXL (LoRA)', enabled:true },
+    { id:'nemotron', name:'NVIDIA Nemotron 3.5 Decision 8B (NVFP4)', enabled:true },
+    { id:'zerogpu', name:'ZeroGPU', enabled:true }
   ];
   var gridEl = document.getElementById('grid');
   var footActivos = document.getElementById('footActivos');
@@ -311,7 +335,7 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
   // Relay (Supabase Realtime): rellena url + clave publishable al activarlo en el Setup PC. Nunca la clave secreta/service role aquí.
   var SUPABASE_URL = 'https://uepuuytavvbcxmbqvvxq.supabase.co';
   var SUPABASE_ANON = ''; // ← clave publishable (pública, protegida por RLS) de tu proyecto MY-IA, al conectarlo
-  var DB_ID = { gemma:'gemma-4-e4b-it', llm:'qwen3-coder-next-gguf', image:'flux-1-schnell', video:'ltx-2-3-video', tts:'kokoro-82m', threeD:'trellis-2-4b', 'hunyuan3d':'hunyuan3d-2-1', 'anime-illustrious':'anime-desire-illustrious-v3', 'tifa-lora':'tifa-lockhart-xl-lora-pony', 'dva-lora':'dva-sdxl-lora-overwatch', 'chunli-lora':'chun-li-sdxl-lora' };
+  var DB_ID = { gemma:'gemma-4-e4b-it', llm:'qwen3-coder-next-gguf', image:'flux-1-schnell', video:'ltx-2-3-video', tts:'kokoro-82m', threeD:'trellis-2-4b', 'hunyuan3d':'hunyuan3d-2-1', 'anime-illustrious':'anime-desire-illustrious-v3', 'tifa-lora':'tifa-lockhart-xl-lora-pony', 'dva-lora':'dva-sdxl-lora-overwatch', 'chunli-lora':'chun-li-sdxl-lora', 'nemotron':'nvidia-nemotron-3-5-decision-8b-nvfp4', 'zerogpu':'zerogpu' };
   var relay = { client:null, channel:null, pollTimer:null, url:SUPABASE_URL, anon:SUPABASE_ANON };
   var editingId = null;
 
