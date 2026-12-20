@@ -16,6 +16,7 @@ const DEFAULT_NAMES = {
   'anime-illustrious': 'Anime Desire Illustrious v3', 'tifa-lora': 'Tifa Lockhart XL (LoRA Pony)',
   'dva-lora': 'D.Va SDXL (LoRA Overwatch)', 'chunli-lora': 'Chun-Li SDXL (LoRA)',
   nemotron: 'NVIDIA Nemotron 3.5 Decision 8B (NVFP4)',
+  triposg: 'TripoSG', step1x3d: 'Step1X-3D', 'flux3-klein': 'FLUX.3 Klein', 'qwen-image': 'Qwen-Image-2.1',
 };
 
 const PENDING_REASON = {
@@ -29,7 +30,39 @@ const PENDING_REASON = {
   'tifa-lora': 'pendiente de motor SDXL/Pony (checkpoint + motor)',
   'dva-lora': 'pendiente de motor SDXL local (ComfyUI/diffusers)',
   'chunli-lora': 'pendiente de motor SDXL local (ComfyUI/diffusers)',
+  triposg: 'requiere runtime/proveedor conectado (Space ZeroGPU con tu HF_TOKEN)',
+  step1x3d: 'requiere runtime/proveedor conectado (Space ZeroGPU con tu HF_TOKEN)',
+  'flux3-klein': 'sin clave de imagen (FAL_KEY/RUNWARE_API_KEY/IMAGE_API_URL en .env)',
+  'qwen-image': 'sin clave de imagen (FAL_KEY/RUNWARE_API_KEY/IMAGE_API_URL en .env)',
 };
+
+/* Selección MANUAL desde el chat: omite al coordinador y va directa a ese modelo. */
+const MANUAL_KIND = {
+  threeD: '3d', hunyuan3d: '3d', triposg: '3d', step1x3d: '3d',
+  image: 'image', 'flux3-klein': 'image', 'qwen-image': 'image', 'anime-illustrious': 'image',
+  'tifa-lora': 'image', 'dva-lora': 'image', 'chunli-lora': 'image',
+  video: 'video', llm: 'code', gemma: 'chat', nemotron: 'chat', tts: 'tts',
+};
+const MANUAL_GEOMETRY = { threeD: 'trellis', hunyuan3d: 'hunyuan3d', triposg: 'triposg', step1x3d: 'step1x3d' };
+
+export function routeManual(modelId, states = []) {
+  const st = (states || []).find((s) => s.id === modelId);
+  if (!st) return null;
+  const kind = MANUAL_KIND[modelId] || 'chat';
+  const enabled = st.enabled !== false;
+  const available = enabled && Boolean(st.configured);
+  const reason = !enabled ? 'desactivado en el panel (no ACTIVADO)' : available ? 'proveedor externo configurado' : (PENDING_REASON[modelId] || 'sin proveedor configurado');
+  return {
+    kind, manual: true, via: 'manual', routerName: 'Manual',
+    chain: [{ id: modelId, name: st.name, status: available ? 'available' : !enabled ? 'disabled' : 'pending', reason }],
+    selectedId: modelId, selectedName: st.name, available,
+    pendingReason: available ? null : reason,
+    loraId: null, loraName: null,
+    geometryHint: kind === '3d' ? MANUAL_GEOMETRY[modelId] || null : null,
+    zerogpuNote: kind === '3d' ? 'Motores 3D remotos: ZeroGPU con tu HF_TOKEN cuando el Space responda.' : null,
+    label: `🎯 Manual → ${st.name}${available ? '' : ` (${reason})`}`,
+  };
+}
 
 export function detectLora(text) {
   const t = normalize(text);
@@ -57,10 +90,10 @@ export function classifyIntent(text, hasImage = false) {
 }
 
 const CHAINS = {
-  '3d-image': ['threeD', 'hunyuan3d'],
-  '3d-text': ['hunyuan3d', 'threeD'],
-  'image-anime': ['anime-illustrious', 'image'],
-  image: ['image'],
+  '3d-image': ['threeD', 'hunyuan3d', 'triposg', 'step1x3d'],
+  '3d-text': ['hunyuan3d', 'triposg', 'step1x3d', 'threeD'],
+  'image-anime': ['anime-illustrious', 'image', 'flux3-klein', 'qwen-image'],
+  image: ['image', 'flux3-klein', 'qwen-image'],
   code: ['llm'],
   video: ['video'],
   chat: ['gemma', 'llm'],

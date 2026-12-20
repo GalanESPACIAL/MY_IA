@@ -12,7 +12,7 @@ import { llmCandidates, chatWithFallback, generateImage, generateVideo, generate
 import crypto from 'node:crypto';
 import { createRelay } from './relay.mjs';
 import { planCollaboration } from './orchestrator.mjs';
-import { routeChatTask } from './coordinator-route.mjs';
+import { routeChatTask, routeManual } from './coordinator-route.mjs';
 import { isProceduralBuildGeneration, resolveBuild3DRoute } from './build3d-policy.mjs';
 import { parseGlbStats } from './glb-stats.mjs';
 import { createThreeDInferenceInput, imageMimeFromPath, MAX_THREE_D_REFERENCE_BYTES } from './build3d-request.mjs';
@@ -148,7 +148,22 @@ app.post('/api/chat', async (req, res) => {
   if (!text) return res.status(400).json({ error: 'Mensaje vacío' });
   const kind = String(sessionKind || 'build').slice(0, 40);
   const imagePaths = Array.isArray(req.body?.imagePaths) ? req.body.imagePaths.slice(0, 4).map(String) : [];
-  const imagePath = String(req.body?.imagePath || '');
+  let imagePath = String(req.body?.imagePath || '');
+  // Imagen 2D generada en el chat -> reconstrucción 3D: se descarga a _uploads para tratarla como referencia local.
+  const imageUrlIn = String(req.body?.imageUrl || '');
+  if (!imagePath && !imagePaths.length && /^https?:\/\//i.test(imageUrlIn)) {
+    try {
+      const dl = await fetch(imageUrlIn);
+      if (dl.ok) {
+        const ext = imageMimeFromPath(imageUrlIn) === 'image/jpeg' ? '.jpg' : '.png';
+        const rel = `_uploads/chat-downloads/${Date.now()}-reconstruir${ext}`;
+        const abs = safeJoin(PROJECTS_ROOT, rel);
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        fs.writeFileSync(abs, Buffer.from(await dl.arrayBuffer()));
+        imagePath = rel;
+      }
+    } catch { /* sin referencia: el flujo seguirá y lo dirá */ }
+  }
   const statesNow = modelStates();
   const collaboration = planCollaboration({
     sessionKind: kind,
@@ -160,7 +175,10 @@ app.post('/api/chat', async (req, res) => {
   // Coordinador Nemotron: clasifica y reparte (API externa solo si está configurada
   // en .env; si no, reglas instantáneas). Nunca ejecuta modelos pendientes en local.
   const hasImagesNow = Boolean(imagePath || imagePaths.length);
-  const routing = await routeChatTask({ text, hasImage: hasImagesNow, states: statesNow }).catch(() => null);
+  const manualModel = String(req.body?.manualModel || '').trim();
+  // Manual: el selector del chat omite al coordinador y va directo al modelo elegido.
+  const routing = (manualModel && routeManual(manualModel, statesNow))
+    || await routeChatTask({ text, hasImage: hasImagesNow, states: statesNow }).catch(() => null);
   const reqPriority = req.body?.priority && typeof req.body.priority === 'object' ? req.body.priority : null;
   // Puente de claves del navegador: token HF (ZeroGPU/Hunyuan) o clave TRELLIS (fal/runware)
   // guardadas en el navegador por el usuario. Con imagen adjunta se fuerza la ruta 3D real:
@@ -168,9 +186,11 @@ app.post('/api/chat', async (req, res) => {
   const bkeys = parseBrowserKeys(req);
   const hfToken = bkeys.hfToken || [bkeys.zerogpu, bkeys.hunyuan3d, bkeys.threeD].find((v) => v && v.startsWith('hf_')) || process.env.HF_TOKEN || '';
   const browser3dKey = bkeys.threeD && !bkeys.threeD.startsWith('hf_') ? bkeys.threeD : '';
-  if (routing && (hfToken || browser3dKey)) { routing.label += ' · clave del navegador'; routing.browserKey = true; }
-  const forcedGeometry = hasImagesNow ? (browser3dKey ? 'trellis' : hfToken ? 'hunyuan3d' : routing?.geometryHint) : routing?.geometryHint;
-  const effectivePriority = forcedGeometry && (!reqPriority?.geometry || reqPriority.geometry === 'auto')
+  if (routing && !routing.manual && (hfToken || browser3dKey)) { routing.label += ' · clave del navegador'; routing.browserKey = true; }
+  const forcedGeometry = routing?.manual
+    ? routing.geometryHint
+    : hasImagesNow ? (browser3dKey ? 'trellis' : hfToken ? 'hunyuan3d' : routing?.geometryHint) : routing?.geometryHint;
+  const effectivePriority = forcedGeometry && (routing?.manual || !reqPriority?.geometry || reqPriority.geometry === 'auto')
     ? { ...(reqPriority || {}), geometry: forcedGeometry }
     : reqPriority;
   const convs = store.conversations();
@@ -179,8 +199,48 @@ app.post('/api/chat', async (req, res) => {
   conv.messages.push({ role: 'user', content: text, at: nowISO() });
   let out;
   const asksFor3d = /\b(3d|tridimensional|malla)\b/i.test(text) || (kind === 'build' && Boolean(imagePath || imagePaths.length));
-  if (kind === 'build' || (asksFor3d && ['minecraft', 'micra', 'app3d'].includes(kind))) {
-    try { out = await build3dFromChat(text, imagePath, { sessionKind: kind, imagePaths, baseTaskId: String(req.body?.baseTaskId || ''), priority: effectivePriority, hfToken, browser3dKey }); }
+  // Manual 2D (FLUX, Qwen-Image, Anime+LoRA…): intenta generar la imagen de verdad; sin proveedor lo dice.
+  if (!out && routing?.manual && routing.kind === 'image') {
+    try {
+      const loraHint = routing.loraName ? `, estilo ${routing.loraName}` : '';
+      const img = await generateImage({ prompt: text + loraHint, params: {} });
+      out = { source: 'image-provider', imageUrl: img.url, reply: `🎯 Manual → ${routing.selectedName}: imagen generada (${img.providerLabel || img.provider}).`, task: addTask({ type: 'generate-image', sessionKind: kind, prompt: text, status: 'completed', result: img.url, provider: img.provider }) };
+    } catch (e) {
+      out = { source: 'airi-local', reply: `🎯 Manual → ${routing.selectedName}: no pude generar la imagen (${e.message}). No se inventó una imagen de reemplazo; configura su proveedor o elige un modelo 3D para reconstrucción.`, task: addTask({ type: 'generate-image', sessionKind: kind, prompt: text, status: 'failed', error: String(e.message) }) };
+    }
+  }
+  // Minecraft: mod/criatura/arma/paquete de texturas -> empaquetado REAL .mcaddon/.mcpack (BP+RP, geo.json, manifest v4)
+  const lowText = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (!out && kind === 'minecraft' && /(mod|criatura|mob|arma|espada|textura|paquete|addon|mcpack|mcaddon|entidad|guardian|villano|perro|gato|dragon|jefe|boss)/.test(lowText)) {
+    try {
+      const mcReq = parseMinecraftRequest(text);
+      const mcTask = addTask({ type: 'generate-minecraft', sessionKind: kind, prompt: text, status: 'running', agent: 'minecraft-packer', result: `Empaquetando ${mcReq.creatureName} (BP+RP)…` });
+      const addon = await buildMinecraftAddon(mcReq);
+      const genRel = `_generados_mc/${mcTask.id}`;
+      const dirAbs = safeJoin(PROJECTS_ROOT, genRel);
+      fs.mkdirSync(dirAbs, { recursive: true });
+      fs.writeFileSync(path.join(dirAbs, `${mcReq.identifier}.mcaddon`), addon.mcaddon);
+      fs.writeFileSync(path.join(dirAbs, `${mcReq.identifier}_rp.mcpack`), addon.mcpack);
+      fs.writeFileSync(path.join(dirAbs, 'project.json'), JSON.stringify({ ...mcReq, createdAt: nowISO() }, null, 2));
+      const downloads = [
+        { label: `⬇ ${mcReq.identifier}.mcaddon (BP+RP)`, url: relDownload(`${genRel}/${mcReq.identifier}.mcaddon`) },
+        { label: `⬇ ${mcReq.identifier}_rp.mcpack (RP)`, url: relDownload(`${genRel}/${mcReq.identifier}_rp.mcpack`) },
+      ];
+      patchTask(mcTask.id, { status: 'completed', result: { downloads, identifier: mcReq.identifier, creatureName: mcReq.creatureName, textureSize: mcReq.textureSize } });
+      const texNote = imagePaths.length
+        ? ' La imagen de referencia quedó guardada, pero la textura es pixel-art procedural: los modelos de imagen IA aún no tienen motor configurado.'
+        : '';
+      out = {
+        source: 'minecraft-generator', downloads,
+        reply: `⛏ Empaqueté «${mcReq.creatureName}» para Minecraft Bedrock: .mcaddon (BP+RP) y .mcpack (RP), con manifests v2 de UUIDs v4 únicos, entidad, geometry .geo.json, textura pixel-art ${mcReq.textureSize}x${mcReq.textureSize} y animación. Impórtalo en Bedrock o súbelo a Aternos.${texNote}`,
+        task: store.tasks().find((x) => x.id === mcTask.id),
+      };
+    } catch (e) {
+      out = { source: 'error', reply: `No pude empaquetar el addon Minecraft: ${e.message}` };
+    }
+  }
+  if (!out && (kind === 'build' || (asksFor3d && ['minecraft', 'micra', 'app3d'].includes(kind)))) {
+    try { out = await build3dFromChat(text, imagePath, { sessionKind: kind, imagePaths, baseTaskId: String(req.body?.baseTaskId || ''), priority: effectivePriority, hfToken, browser3dKey, force3d: Boolean(routing?.manual && routing.kind === '3d') }); }
     catch (e) { console.error('[MY_IA coordinador 3D]', e); out = { source: 'error', reply: `No pude completar la tarea 3D: ${e.message}` }; }
   }
   if (!out && collaboration.coordinator.id !== 'airi-local' && llmCandidates().length) {
@@ -196,7 +256,7 @@ app.post('/api/chat', async (req, res) => {
     }
   } else if (!out) out = replyLocal(text, kind, collaboration);
   if (routing) out.routing = routing;
-  conv.messages.push({ role: 'airi', content: out.reply, source: out.source, coordination: collaboration, routing: routing || undefined, at: nowISO() });
+  conv.messages.push({ role: 'airi', content: out.reply, source: out.source, coordination: collaboration, routing: routing || undefined, imageUrl: out.imageUrl || undefined, downloads: out.downloads || undefined, at: nowISO() });
   conv.updatedAt = nowISO(); store.saveConversations(convs.slice(0, 100));
   res.json({ conversationId: conv.id, ...out, coordination: collaboration, routing });
 });
@@ -628,6 +688,29 @@ async function hunyuanRemoteGenerate({ imageAbs, hfToken = '' }) {
     try { return await run(undefined); } catch { throw firstError; }
   }
 }
+/* Petición de chat Minecraft -> parámetros del empaquetador Bedrock (nombre, id, colores, tamaño de textura). */
+function parseMinecraftRequest(text) {
+  const t = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const quoted = text.match(/["“”'«»]([^"“”'«»]{2,40})["“”'«»]/);
+  const called = text.match(/(?:llamad[oa]|nombre|se llama)\s+([A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 _-]{2,40})/i);
+  const rawName = (quoted?.[1] || called?.[1] || 'Criatura MY_IA').trim();
+  // Corta la frase al primer conector: "Sombra Neon con textura 32x32" -> "Sombra Neon"
+  const creatureName = (rawName.split(/\s+(?:con|que|de|y|para|en|del)\s+/i)[0].trim().split(/\s+/).slice(0, 4).join(' ') || 'Criatura MY_IA');
+  const identifier = creatureName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) || 'criatura_myia';
+  const hex = text.match(/#([0-9a-f]{6})/i)?.[0];
+  const colorWords = { rojo: '#ef4444', azul: '#3b82f6', verde: '#22c55e', morado: '#a855f7', purpura: '#a855f7', violeta: '#8b5cf6', dorado: '#eab308', amarillo: '#facc15', blanco: '#e5e7eb', negro: '#111827', rosa: '#ec4899', naranja: '#f97316', cian: '#06b6d4', turquesa: '#14b8a6' };
+  let color = hex || '';
+  if (!color) for (const [w, c] of Object.entries(colorWords)) if (t.includes(w)) { color = c; break; }
+  color = color || '#4080ff';
+  const color2 = t.includes('morado') || t.includes('violeta') ? '#22c55e' : '#a855f7';
+  const hostile = !/(mascota|amigo|pacific|pasiv|oveja|vaca|aldeano)/.test(t);
+  const sizeM = t.match(/\b(16|32|64)\s*x\s*(16|32|64)\b/) || t.match(/(?:textura|texturas|pixel art)[^0-9]{0,12}(16|32|64)/);
+  const textureSize = Math.max(16, Math.min(64, Number(sizeM?.[1]) || 64));
+  const health = Number(text.match(/(\d{1,3})\s*(?:hp|de vida|salud)/i)?.[1] || (hostile ? 40 : 20));
+  const damage = Number(text.match(/(?:dano|daño|ataque)\D{0,6}(\d{1,2})/i)?.[1] || 5);
+  return { name: `${creatureName} MY_IA`, creatureName, identifier, health: Math.max(1, Math.min(500, health)), damage: Math.max(0, Math.min(100, damage)), color, color2, hostile, textureSize };
+}
+
 async function build3dFromChat(text, imagePathRel, opts = {}) {
   const sessionKind = String(opts.sessionKind || 'build');
   const imagePathsIn = Array.isArray(opts.imagePaths) && opts.imagePaths.length ? opts.imagePaths.slice(0, 4).map(String) : (imagePathRel ? [String(imagePathRel)] : []);
@@ -644,6 +727,7 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
   if (editRequest && !latest) return { source: 'build3d', reply: 'No hay un modelo base disponible para editar en esta sesión. Genera un personaje primero o selecciona una versión válida; no he creado ni sustituido ningún modelo.' };
   if (editRequest) mode = 'edit';
   else if ((createIntent && subject) || has('3d', 'tridimensional') || (imagePathsIn.length > 0 && !imageOnlyAnalysis)) mode = 'generate';
+  if (!mode && opts.force3d) mode = 'generate'; // selección manual de un motor 3D en el chat
   if (!mode) return null;
   const isFusion = imagePathsIn.length > 1;
   const inheritedImagePaths = mode === 'edit'

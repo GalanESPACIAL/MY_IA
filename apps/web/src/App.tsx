@@ -22,6 +22,14 @@ function SessionIcon({ id }: { id: SessionId }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="m8.5 6-6 6 6 6M15.5 6l6 6-6 6M14 4l-4 16" /></svg>;
 }
 const WELCOME_DEFAULT = '¡Oh, mi gran señor todopoderoso, creador de toda la programación de la Dark Web! Espero su mensaje, mi sabio señor';
+// Grupos del selector del chat (Cuerpo 3D y Minecraft): modelos reales registrados en el backend.
+const PICKER_GROUPS: { label: string; ids: string[] }[] = [
+  { label: 'Modelos 3D', ids: ['threeD', 'hunyuan3d', 'triposg', 'step1x3d', 'zerogpu'] },
+  { label: 'Imágenes 2D / LoRAs', ids: ['image', 'flux3-klein', 'qwen-image', 'anime-illustrious', 'tifa-lora', 'dva-lora', 'chunli-lora'] },
+  { label: 'Vídeo', ids: ['video'] },
+  { label: 'Texto / Código', ids: ['gemma', 'llm', 'nemotron', 'tts'] },
+];
+const INFO_ITEMS: Record<string, string> = { zerogpu: 'ZeroGPU · GPU remota (infraestructura)', tts: 'Kokoro-82M · voz local (TTS)' };
 const APP_VERSION = 'v1.4.0';
 
 export default function App() {
@@ -34,6 +42,8 @@ export default function App() {
   const [chatOpen, setChatOpen] = useState(true); // botón ☰ (tres líneas): abre/esconde el chat; al esconderlo el visor se ensancha a todo el ancho
   const [tasks, setTasks] = useState<any[]>([]);
   const [models, setModels] = useState<any[]>([]);
+  const [modelStates, setModelStates] = useState<any[]>([]); // estados reales (ACTIVADO/config) para el selector del chat
+  const [pickedModel, setPickedModel] = useState<Record<string, string>>({}); // por sesión: '' = Auto · Nemotron
   const [welcomeDraft, setWelcomeDraft] = useState(settings.welcome);
   const [voiceDraft, setVoiceDraft] = useState(settings.voice);
   const [email, setEmail] = useState(''); const [pass, setPass] = useState(''); const [loginMsg, setLoginMsg] = useState('');
@@ -46,6 +56,7 @@ export default function App() {
       try { setHealth(await api.health()); } catch { setHealth({ ok: false }); }
       try { const c = await api.config(); setCfg(c); if (c.settings) { setSettings(c.settings); setWelcomeDraft(c.settings.welcome || WELCOME_DEFAULT); setVoiceDraft(c.settings.voice || 'ef_dora'); } } catch { /* offline */ }
       try { setModels(await api.models()); } catch { setModels([]); }
+      try { setModelStates(await api.modelsStates()); } catch { setModelStates([]); }
     })();
   }, []);
   useEffect(() => {
@@ -154,6 +165,11 @@ export default function App() {
               onOpenEditor={() => setSession('inject')}
               onHideChat={() => setChatOpen(false)}
               resetOnMount={session === 'build'}
+              modelPicker={['build', 'minecraft'].includes(session) && modelStates.length ? {
+                groups: PICKER_GROUPS.map((g) => ({ label: g.label, items: g.ids.map((id) => INFO_ITEMS[id] ? { id, name: INFO_ITEMS[id], enabled: true, info: true } : modelStates.find((s) => s.id === id)).filter(Boolean).map((s: any) => ({ id: s.id, name: s.name, enabled: Boolean(s.enabled), info: Boolean(s.info) })) })),
+                value: pickedModel[session] || '',
+                onChange: (v: string) => setPickedModel((p) => ({ ...p, [session]: v })),
+              } : undefined}
             />
           </div>) : null}
         </div>

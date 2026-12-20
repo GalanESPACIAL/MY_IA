@@ -17,12 +17,42 @@ export function solidPng(size, rgb) {
   for (let y = 0; y < size; y++) { const row = y * (size * 3 + 1); raw[row] = 0; for (let x = 0; x < size; x++) { const o = row + 1 + x * 3; raw[o] = rgb[0]; raw[o + 1] = rgb[1]; raw[o + 2] = rgb[2]; } }
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
+// Pixel-art procedural determinista (piel/pelaje/armadura): base + variantes de sombra y brillo + moteado.
+export function pixelArtPng(size = 64, palette = [[64, 160, 255]], seed = 7) {
+  const px = (x, y) => {
+    let s = (seed * 73856093 ^ x * 19349663 ^ y * 83492791) >>> 0;
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const raw = Buffer.alloc(size * (size * 3 + 1));
+  const shade = (c, f) => c.map((v) => Math.max(0, Math.min(255, Math.round(v * f))));
+  for (let y = 0; y < size; y++) {
+    const row = y * (size * 3 + 1); raw[row] = 0;
+    for (let x = 0; x < size; x++) {
+      const base = palette[Math.floor(px(x >> 3, y >> 3) * palette.length) % palette.length];
+      const v = px(x, y);
+      const grad = 0.72 + 0.5 * (1 - y / size);
+      let c = shade(base, grad * (0.88 + 0.24 * v));
+      if (v > 0.955) c = shade(base, 1.55); // brillos
+      else if (v < 0.06) c = shade(base, 0.45); // sombras profundas
+      const o = row + 1 + x * 3;
+      raw[o] = c[0]; raw[o + 1] = c[1]; raw[o + 2] = c[2];
+    }
+  }
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
 const HEX = /^#?([0-9a-f]{6})$/i;
 export const hexRgb = (hex, fallback = [64, 160, 255]) => { const m = String(hex || '').match(HEX); return m ? [parseInt(m[1].slice(0, 2), 16), parseInt(m[1].slice(2, 4), 16), parseInt(m[1].slice(4, 6), 16)] : fallback; };
 const uuid = () => globalThis.crypto.randomUUID();
 
-export async function buildMinecraftAddon({ name, creatureName, identifier, health = 20, damage = 3, color = '#4080ff', hostile = true }) {
+export async function buildMinecraftAddon({ name, creatureName, identifier, health = 20, damage = 3, color = '#4080ff', hostile = true, color2 = '', textureSize = 64, geometry = 'creature' }) {
   const bpId = uuid(), rpId = uuid(), modId = uuid();
+  const texSize = Math.max(16, Math.min(64, Number(textureSize) || 64));
+  const palette = [hexRgb(color), hexRgb(color2 || '#22c55e'), hexRgb('#1b1f2a')];
+  const geoId = `geometry.myia.${identifier}`;
   const bp = new JSZip(), rp = new JSZip();
   const bpManifest = { format_version: 2, header: { name: `${name} BP`, description: `Behaviour pack generado por MY_IA: ${creatureName}`, uuid: bpId, version: [1, 0, 0], min_engine_version: [1, 20, 0] }, modules: [{ type: 'data', uuid: modId, version: [1, 0, 0] }], dependencies: [{ uuid: rpId, version: [1, 0, 0] }] };
   const rpManifest = { format_version: 2, header: { name: `${name} RP`, description: `Resource pack generado por MY_IA: ${creatureName}`, uuid: rpId, version: [1, 0, 0], min_engine_version: [1, 20, 0] }, modules: [{ type: 'resources', uuid: uuid(), version: [1, 0, 0] }] };
@@ -48,17 +78,38 @@ export async function buildMinecraftAddon({ name, creatureName, identifier, heal
   // Huevo de aparición (item) + receta
   bp.file(`items/${identifier}_spawn_egg.json`, JSON.stringify({ format_version: '1.21.0', 'minecraft:item': { description: { identifier: `myia:${identifier}_spawn_egg`, menu_category: 'spawn_eggs' }, components: { 'minecraft:spawn_egg': { entity: entityId, base_color: color, overlay_color: '#ffffff' } } } }, null, 2));
   bp.file(`recipes/${identifier}_spawn_egg.json`, JSON.stringify({ format_version: '1.20.80', 'minecraft:recipe_shaped': { description: { identifier: `myia:${identifier}_spawn_egg_recipe` }, tags: ['crafting_table'], pattern: [' X ', 'XYX', ' X '], key: { X: { item: 'minecraft:bone' }, Y: { item: 'minecraft:egg' } }, result: { item: `myia:${identifier}_spawn_egg`, count: 1 } } }, null, 2));
-  rp.file(`textures/entity/${identifier}.png`, solidPng(16, hexRgb(color)));
+  rp.file(`textures/entity/${identifier}.png`, pixelArtPng(texSize, palette, identifier.length + texSize));
+  // Geometría Bedrock real (.geo.json) referenciada por la entidad cliente
+  const cube = (origin, size, uv) => ({ origin, size, uv });
+  rp.file(`models/entity/${identifier}.geo.json`, JSON.stringify({
+    format_version: '1.12.0',
+    'minecraft:geometry': [{
+      description: { identifier: geoId, texture_width: texSize, texture_height: texSize, visible_bounds_width: 3, visible_bounds_height: 3.5, visible_bounds_offset: [0, 1.5, 0] },
+      bones: [
+        { name: 'body', pivot: [0, 12, 0], cubes: [cube([-4, 6, -2], [8, 6, 4], [0, 16])] },
+        { name: 'head', parent: 'body', pivot: [0, 12, 0], cubes: [cube([-3, 12, -3], [6, 6, 6], [0, 0])] },
+        { name: 'arm_right', parent: 'body', pivot: [4, 11, 0], cubes: [cube([4, 5, -1.5], [2, 6, 3], [32, 16])] },
+        { name: 'arm_left', parent: 'body', pivot: [-4, 11, 0], cubes: [cube([-6, 5, -1.5], [2, 6, 3], [40, 16])] },
+        { name: 'leg_right', parent: 'body', pivot: [2, 6, 0], cubes: [cube([0.5, 0, -1.5], [3, 6, 3], [0, 32])] },
+        { name: 'leg_left', parent: 'body', pivot: [-2, 6, 0], cubes: [cube([-3.5, 0, -1.5], [3, 6, 3], [12, 32])] },
+      ],
+    }],
+  }, null, 2));
   rp.file(`animations/${identifier}.animation.json`, JSON.stringify({
     format_version: '1.10.0',
     animations: {
       [`animation.myia.${identifier}_idle`]: {
         loop: true, animation_length: 4,
-        bones: { body: { rotation: { '0.0': [0, 0, 0], '2.0': [0, 25, 0], '4.0': [0, 0, 0] } } },
+        bones: {
+          body: { rotation: { '0.0': [0, 0, 0], '2.0': [0, 8, 0], '4.0': [0, 0, 0] } },
+          head: { rotation: { '0.0': [0, 0, 0], '1.0': [-12, 18, 0], '2.0': [0, 0, 0], '3.0': [10, -18, 0], '4.0': [0, 0, 0] } },
+          arm_right: { rotation: { '0.0': [0, 0, 0], '2.0': [0, 0, -22], '4.0': [0, 0, 0] } },
+          arm_left: { rotation: { '0.0': [0, 0, 0], '2.0': [0, 0, 22], '4.0': [0, 0, 0] } },
+        },
       },
     },
   }, null, 2));
-  rp.file(`entity/${identifier}.entity.json`, JSON.stringify({ format_version: '1.10.0', 'minecraft:client_entity': { description: { identifier: entityId, geometry: { default: 'geometry.zombie_v2' }, materials: { default: 'entity_alphatest' }, textures: { default: `textures/entity/${identifier}` }, render_controllers: ['controller.render.default'], animations: { idle: `animation.myia.${identifier}_idle` }, scripts: { animate: ['idle'] } } } }, null, 2));
+  rp.file(`entity/${identifier}.entity.json`, JSON.stringify({ format_version: '1.10.0', 'minecraft:client_entity': { description: { identifier: entityId, geometry: { default: geoId }, materials: { default: 'entity_alphatest' }, textures: { default: `textures/entity/${identifier}` }, render_controllers: ['controller.render.default'], animations: { idle: `animation.myia.${identifier}_idle` }, scripts: { animate: ['idle'] } } } }, null, 2));
   rp.file('pack_icon.png', solidPng(64, hexRgb(color)));
   bp.file('pack_icon.png', solidPng(64, hexRgb(color)));
   bp.file('README_MYIA.txt', `Complemento Bedrock generado por MY_IA.\nCriatura: ${creatureName} (${entityId})\nSalud: ${health} · Daño: ${damage} · Hostil: ${hostile}\nValidación: manifiestos format_version 2, dependencias BP->RP presentes.\nInstala el .mcaddon en Minecraft Bedrock (toca/abre el archivo con el juego instalado).`);

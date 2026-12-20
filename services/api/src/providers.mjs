@@ -218,9 +218,14 @@ export const MODEL_DEFS = [
   { id: 'chunli-lora', name: 'Chun-Li SDXL (LoRA)', icon: '👊', fn: 'LoRA de personaje SDXL para imágenes', folderMatch: 'chun-li-lora-for-sdxl', execution_mode: 'lora_addon' },
   /* Coordinador del Chat My_IA: enruta vía API externa (NEMOTRON_API_* en .env) o por reglas; nunca corre en local */
   { id: 'nemotron', name: 'NVIDIA Nemotron 3.5 Decision 8B (NVFP4)', icon: '🧭', fn: 'Coordinador/enrutador automático del Chat My_IA (externo; respaldo por reglas)', folderMatch: 'Nemotron', execution_mode: 'external_engine' },
+  /* Motores 3D/2D añadidos (detectados en Modelos_AI); ejecución remota ZeroGPU/Space solo si hay proveedor real conectado */
+  { id: 'triposg', name: 'TripoSG', icon: '⬡', fn: 'Generación 3D imagen→forma (VAST-AI/TripoSG)', folderMatch: 'TripoSG', execution_mode: 'external_engine' },
+  { id: 'step1x3d', name: 'Step1X-3D', icon: '⬡', fn: 'Reconstrucción 3D imagen→malla con textura (stepfun-ai/Step1X-3D)', folderMatch: 'Step1X-3D', execution_mode: 'external_engine' },
+  { id: 'flux3-klein', name: 'FLUX.3 Klein', icon: '🎨', fn: 'Generación de imágenes FLUX.3 Klein', folderMatch: 'flux-3-image-klein', execution_mode: 'external_engine' },
+  { id: 'qwen-image', name: 'Qwen-Image-2.1', icon: '🎨', fn: 'Generación/edición de imágenes RGBA y pixel art (Qwen-Image-2.1)', folderMatch: 'Qwen-Image', execution_mode: 'external_engine' },
 ];
 function candidatesFor(id, includeDisabled = false) {
-  if (id === 'gemma' || ['anime-illustrious', 'tifa-lora', 'dva-lora', 'chunli-lora', 'hunyuan3d', 'nemotron'].includes(id)) return []; // sin proveedor/motor asignado: honestamente pendiente (detectados en disco, verificados); Nemotron solo enruta si hay API externa configurada
+  if (id === 'gemma' || ['anime-illustrious', 'tifa-lora', 'dva-lora', 'chunli-lora', 'hunyuan3d', 'nemotron', 'triposg', 'step1x3d', 'flux3-klein', 'qwen-image'].includes(id)) return []; // sin proveedor/motor asignado: honestamente pendiente (detectados en disco, verificados); Nemotron solo enruta si hay API externa configurada
   return id === 'llm' ? llmCandidates(includeDisabled) : id === 'image' ? imageCandidates(includeDisabled) : id === 'video' ? videoCandidates(includeDisabled) : threeDCandidates(includeDisabled);
 }
 export function modelStates() {
