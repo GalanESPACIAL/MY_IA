@@ -215,9 +215,11 @@ export const MODEL_DEFS = [
   { id: 'tifa-lora', name: 'Tifa Lockhart XL (LoRA Pony)', icon: '🥊', fn: 'LoRA de personaje SDXL/Pony para imágenes', folderMatch: 'tifa-lockhart-pony', execution_mode: 'lora_addon' },
   { id: 'dva-lora', name: 'D.Va SDXL (LoRA Overwatch)', icon: '🤖', fn: 'LoRA de personaje SDXL para imágenes', folderMatch: 'dva-from-overwatch-sdxl', execution_mode: 'lora_addon' },
   { id: 'chunli-lora', name: 'Chun-Li SDXL (LoRA)', icon: '👊', fn: 'LoRA de personaje SDXL para imágenes', folderMatch: 'chun-li-lora-for-sdxl', execution_mode: 'lora_addon' },
+  /* Coordinador del Chat My_IA: enruta vía API externa (NEMOTRON_API_* en .env) o por reglas; nunca corre en local */
+  { id: 'nemotron', name: 'NVIDIA Nemotron 3.5 Decision 8B (NVFP4)', icon: '🧭', fn: 'Coordinador/enrutador automático del Chat My_IA (externo; respaldo por reglas)', folderMatch: 'Nemotron', execution_mode: 'external_engine' },
 ];
 function candidatesFor(id, includeDisabled = false) {
-  if (id === 'gemma' || ['anime-illustrious', 'tifa-lora', 'dva-lora', 'chunli-lora', 'hunyuan3d'].includes(id)) return []; // sin proveedor/motor asignado: honestamente pendiente (detectados en disco, verificados)
+  if (id === 'gemma' || ['anime-illustrious', 'tifa-lora', 'dva-lora', 'chunli-lora', 'hunyuan3d', 'nemotron'].includes(id)) return []; // sin proveedor/motor asignado: honestamente pendiente (detectados en disco, verificados); Nemotron solo enruta si hay API externa configurada
   return id === 'llm' ? llmCandidates(includeDisabled) : id === 'image' ? imageCandidates(includeDisabled) : id === 'video' ? videoCandidates(includeDisabled) : threeDCandidates(includeDisabled);
 }
 export function modelStates() {

@@ -48,7 +48,10 @@ export function planCollaboration({ sessionKind = 'chat', prompt = '', hasImages
   const specialists = [];
   const isGreeting = /^(hola|buenas|gracias|ok|hey)[.! ]*$/.test(text);
 
-  const coordinator = !isGreeting && byId.get('gemma')?.configured && byId.get('gemma')?.enabled
+  const nemotron = byId.get('nemotron');
+  const coordinator = !isGreeting && nemotron?.enabled
+    ? { id: 'nemotron', name: nemotron.name, status: 'available', via: nemotron.configured ? 'api-externa' : 'reglas' }
+    : !isGreeting && byId.get('gemma')?.configured && byId.get('gemma')?.enabled
     ? { id: 'gemma', name: byId.get('gemma').name, status: 'available' }
     : !isGreeting && byId.get('llm')?.configured && byId.get('llm')?.enabled
       ? { id: 'llm', name: byId.get('llm').name, status: 'available' }

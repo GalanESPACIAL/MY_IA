@@ -11,6 +11,7 @@ import { llmCandidates, chatWithFallback, generateImage, generateVideo, generate
 import crypto from 'node:crypto';
 import { createRelay } from './relay.mjs';
 import { planCollaboration } from './orchestrator.mjs';
+import { routeChatTask } from './coordinator-route.mjs';
 import { isProceduralBuildGeneration, resolveBuild3DRoute } from './build3d-policy.mjs';
 import { parseGlbStats } from './glb-stats.mjs';
 import { createThreeDInferenceInput, imageMimeFromPath, MAX_THREE_D_REFERENCE_BYTES } from './build3d-request.mjs';
@@ -130,13 +131,22 @@ app.post('/api/chat', async (req, res) => {
   const kind = String(sessionKind || 'build').slice(0, 40);
   const imagePaths = Array.isArray(req.body?.imagePaths) ? req.body.imagePaths.slice(0, 4).map(String) : [];
   const imagePath = String(req.body?.imagePath || '');
+  const statesNow = modelStates();
   const collaboration = planCollaboration({
     sessionKind: kind,
     prompt: text,
     hasImages: Boolean(imagePath || imagePaths.length),
-    modelStates: modelStates(),
+    modelStates: statesNow,
     tools: { blender: Boolean(findBlender()) },
   });
+  // Coordinador Nemotron: clasifica y reparte (API externa solo si está configurada
+  // en .env; si no, reglas instantáneas). Nunca ejecuta modelos pendientes en local.
+  const hasImagesNow = Boolean(imagePath || imagePaths.length);
+  const routing = await routeChatTask({ text, hasImage: hasImagesNow, states: statesNow }).catch(() => null);
+  const reqPriority = req.body?.priority && typeof req.body.priority === 'object' ? req.body.priority : null;
+  const effectivePriority = routing?.geometryHint && (!reqPriority?.geometry || reqPriority.geometry === 'auto')
+    ? { ...(reqPriority || {}), geometry: routing.geometryHint }
+    : reqPriority;
   const convs = store.conversations();
   let conv = convs.find((c) => c.id === conversationId);
   if (!conv) { conv = { id: newId(), sessionKind: kind, title: text.slice(0, 60), messages: [], createdAt: nowISO() }; convs.unshift(conv); }
@@ -144,13 +154,13 @@ app.post('/api/chat', async (req, res) => {
   let out;
   const asksFor3d = /\b(3d|tridimensional|malla)\b/i.test(text) || (kind === 'build' && Boolean(imagePath || imagePaths.length));
   if (kind === 'build' || (asksFor3d && ['minecraft', 'micra', 'app3d'].includes(kind))) {
-    try { out = await build3dFromChat(text, imagePath, { sessionKind: kind, imagePaths, baseTaskId: String(req.body?.baseTaskId || ''), priority: req.body?.priority && typeof req.body.priority === 'object' ? req.body.priority : null }); }
+    try { out = await build3dFromChat(text, imagePath, { sessionKind: kind, imagePaths, baseTaskId: String(req.body?.baseTaskId || ''), priority: effectivePriority }); }
     catch (e) { console.error('[MY_IA coordinador 3D]', e); out = { source: 'error', reply: `No pude completar la tarea 3D: ${e.message}` }; }
   }
   if (!out && collaboration.coordinator.id !== 'airi-local' && llmCandidates().length) {
     try {
       const messages = [
-        { role: 'system', content: `Eres Airi, asistente principal de MY_IA. Sirves a tu señor con respeto y precisión. Nunca inventes valores eléctricos ni afirmes haber validado físicamente un diseño. Habla en español salvo petición contraria.\nPlan de capacidades detectadas para esta solicitud:\n${describeCollaboration(collaboration)}\nNo afirmes que un especialista ejecutó trabajo si su estado indica que requiere proveedor/runtime. La referencia visual se recibe, pero no afirmes haberla analizado si no hubo un proveedor de visión conectado.` },
+        { role: 'system', content: `Eres Airi, asistente principal de MY_IA. Sirves a tu señor con respeto y precisión. Nunca inventes valores eléctricos ni afirmes haber validado físicamente un diseño. Habla en español salvo petición contraria.\nPlan de capacidades detectadas para esta solicitud:\n${describeCollaboration(collaboration)}\nRuta elegida por el coordinador Nemotron: ${routing?.label || 'sin ruta'}\nNo afirmes que un especialista ejecutó trabajo si su estado indica que requiere proveedor/runtime. La referencia visual se recibe, pero no afirmes haberla analizado si no hubo un proveedor de visión conectado.` },
         ...conv.messages.slice(-12).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content })),
       ];
       const r = await chatWithFallback(messages);
@@ -159,9 +169,10 @@ app.post('/api/chat', async (req, res) => {
       out = { source: 'airi-local', reply: `Mi señor, ningún proveedor LLM respondió (${e.message}). Sigo con mis herramientas locales: ${replyLocal(text, kind, collaboration).reply}`, task: addTask({ type: 'chat-llm-failed', sessionKind: kind, prompt: text, status: 'failed', error: String(e.message) }) };
     }
   } else if (!out) out = replyLocal(text, kind, collaboration);
-  conv.messages.push({ role: 'airi', content: out.reply, source: out.source, coordination: collaboration, at: nowISO() });
+  if (routing) out.routing = routing;
+  conv.messages.push({ role: 'airi', content: out.reply, source: out.source, coordination: collaboration, routing: routing || undefined, at: nowISO() });
   conv.updatedAt = nowISO(); store.saveConversations(convs.slice(0, 100));
-  res.json({ conversationId: conv.id, ...out, coordination: collaboration });
+  res.json({ conversationId: conv.id, ...out, coordination: collaboration, routing });
 });
 app.get('/api/conversations', (_req, res) => res.json(store.conversations().map(({ messages, ...c }) => ({ ...c, count: messages.length }))));
 app.get('/api/conversations/:id', (req, res) => { const c = store.conversations().find((x) => x.id === req.params.id); c ? res.json(c) : res.status(404).json({ error: 'Conversación no encontrada' }); });

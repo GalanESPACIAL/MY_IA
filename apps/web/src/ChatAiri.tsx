@@ -3,7 +3,7 @@ import { api } from './api';
 import { speak, stopSpeaking } from './voice';
 import AiriAvatar from './AiriAvatar';
 
-type Msg = { role: string; content: string; source?: string; images?: string[]; coordination?: any };
+type Msg = { role: string; content: string; source?: string; images?: string[]; coordination?: any; routing?: any };
 
 /** Chat My_IA a la derecha (como en las capturas): Airi vertical + mensajes + mic/importar/editor. */
 export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetail, llmCandidates, onSelectProvider, onOpenEditor, onHideChat, resetOnMount = false }: {
@@ -84,7 +84,7 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
     try {
       const full = await api.conversation(c.id);
       setConvId(c.id); localStorage.setItem(`myia-conv-${sessionKind}`, c.id);
-      setMsgs((full.messages || []).map((m: any) => ({ role: m.role, content: m.content, source: m.source, coordination: m.coordination })));
+      setMsgs((full.messages || []).map((m: any) => ({ role: m.role, content: m.content, source: m.source, coordination: m.coordination, routing: m.routing })));
       setShowConvs(false);
     } catch { /* noop */ }
   };
@@ -123,7 +123,7 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
         localStorage.setItem('myia-base3d', r.task.id);
         window.dispatchEvent(new CustomEvent('myia-build-model-ready', { detail: { taskId: r.task.id, task: r.task } }));
       }
-      setMsgs((m) => [...m, { role: 'airi', content: r.reply, source: r.source, coordination: r.coordination }]);
+      setMsgs((m) => [...m, { role: 'airi', content: r.reply, source: r.source, coordination: r.coordination, routing: r.routing }]);
       onTask?.();
     } catch (e: any) {
       setMsgs((m) => [...m, { role: 'airi', content: `Mi señor, el backend no responde (${e.message}). Inicie la API o el escritorio de MY_IA y reintento.`, source: 'error' }]);
@@ -202,6 +202,7 @@ export default function ChatAiri({ sessionKind, welcome, voice, onTask, llmDetai
               {m.images?.length ? <div className="msg-imgs">{m.images.map((src, j) => <img key={j} src={src} alt="Imagen de referencia adjunta" />)}</div> : null}
               {m.content}
               {m.source ? <span className="src">{m.source === 'llm-provider' ? 'modelo conectado (.env)' : m.source === 'bienvenida' ? 'mensaje editable en Ajustes' : m.source}</span> : null}
+              {m.routing?.label ? <span className="src">🧭 {m.routing.label}</span> : null}
               {m.coordination ? <div className="chat-coordination" aria-label="Plan de colaboración">
                 <b>Coordinación de esta sesión</b>
                 <span>Coordinador: {m.coordination.coordinator?.name || 'Airi local'}</span>
