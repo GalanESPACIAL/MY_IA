@@ -55,6 +55,11 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
       setMsgs((full.messages || []).map((m: any) => ({ role: m.role, content: m.content, source: m.source, routing: m.routing, coordination: m.coordination, imageUrl: m.imageUrl, downloads: m.downloads })));
     } catch { /* noop */ }
   };
+  const deleteCurrent = async () => {
+    if (!convId) { newChat(); return; }
+    if (!window.confirm('¿Eliminar esta conversación? No se recuperará.')) return;
+    try { await api.deleteConversation(convId); newChat(); void loadConvs(); } catch (e: any) { window.alert('No se pudo eliminar: ' + e.message); }
+  };
   const renameConv = async (c: any) => {
     const t = window.prompt('Nuevo nombre para esta conversación', c.title || '');
     if (!t || !t.trim()) return;
@@ -177,6 +182,13 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
       </aside>
 
       <main className="qwen-main">
+        {msgs.length > 0 || convId ? (
+          <div className="qwen-chatbar">
+            <span className="qwen-chat-title" title="Conversación abierta">{convs.find((c) => c.id === convId)?.title || 'Chat actual'}</span>
+            <button type="button" className="qwen-mini" onClick={() => void deleteCurrent()} title="Eliminar esta conversación" aria-label="Eliminar esta conversación">🗑 Eliminar chat</button>
+            <button type="button" className="qwen-mini" onClick={newChat} title="Empezar un chat nuevo" aria-label="Nuevo chat">＋ Nuevo</button>
+          </div>
+        ) : null}
         {msgs.length === 0 ? (
           <div className="qwen-hero">
             <h1>¿En qué puedo ayudarte?</h1>

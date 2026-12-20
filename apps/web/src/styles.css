@@ -851,3 +851,7 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { bord
 .qwen-chip { font-size: 11px; padding: 5px 10px; border-radius: 999px; background: transparent; border: 1px solid var(--line); color: var(--muted); box-shadow: none; font-weight: 400; }
 .qwen-chip:hover { color: var(--neon); border-color: var(--neon); filter: none; }
 @media (max-width: 900px) { .qwen-shell { grid-template-columns: 1fr; height: auto; } .qwen-side { border-right: 0; border-bottom: 1px solid var(--line); max-height: 280px; } .qwen-main { min-height: 420px; } }
+.qwen-chatbar { width: 100%; max-width: 800px; display: flex; align-items: center; gap: 8px; padding: 0 2px; }
+.qwen-chat-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--muted); }
+.qwen-chatbar .qwen-mini { border: 1px solid var(--line); padding: 4px 9px; font-size: 11.5px; }
+.qwen-chatbar .qwen-mini:hover { border-color: var(--neon); }
