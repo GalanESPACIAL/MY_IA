@@ -175,6 +175,8 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { bord
 .studio-grid { display: grid; grid-template-columns: minmax(0,1fr) 210px; gap: 12px; align-items: start; }
 .studio-center { min-width: 0; }
 .viewer-frame { position: relative; }
+.gen-overlay { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: rgba(2, 24, 22, .62); border-radius: 14px; color: #34f5c5; font-weight: 700; font-size: 15px; text-align: center; pointer-events: none; }
+.gen-overlay span { font-size: 11px; font-weight: 400; color: #9fd8cb; }
 .vignette { position: absolute; inset: 0; pointer-events: none; z-index: 2; background: radial-gradient(ellipse at center, transparent 52%, rgba(0,0,0,.6) 100%); border-radius: 14px; }
 .timeline { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .studio-rail { display: flex; flex-direction: column; gap: 10px; min-width: 0; }

@@ -121,6 +121,31 @@ def cone(name, loc, r1, r2, depth, material, rot=(0, 0, 0)):
     o = bpy.context.active_object; o.name = name; o.rotation_euler = rot
     return finish(o, material)
 
+def mat_glow(name, rgb, emission, strength=2.4, rough=0.4, metal=0.0):
+    """Material con emisión (circuitos neón, ojos cibernéticos, líquidos brillantes)."""
+    if name in _mats:
+        return _mats[name]
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    bsdf = m.node_tree.nodes.get('Principled BSDF')
+    bsdf.inputs['Base Color'].default_value = (rgb[0], rgb[1], rgb[2], 1.0)
+    bsdf.inputs['Roughness'].default_value = rough
+    bsdf.inputs['Metallic'].default_value = metal
+    try:
+        bsdf.inputs['Emission Color'].default_value = (emission[0], emission[1], emission[2], 1.0)
+        bsdf.inputs['Emission Strength'].default_value = strength
+    except Exception:
+        pass
+    _mats[name] = m
+    return m
+
+def mat_glass(name, rgb, alpha=0.35):
+    m = mat(name, rgb, 0.15, 0.0)
+    try:
+        m.node_tree.nodes.get('Principled BSDF').inputs['Alpha'].default_value = alpha
+    except Exception:
+        pass
+    return m
+
 def ref_dominant_color(path):
     try:
         img = bpy.data.images.load(path)
@@ -369,6 +394,78 @@ def build_humanoid(robot=False, fantasy=False):
         P(chain, 'chest')
         P(cyl_between('Tail1', (0, 0.16, 0.95), (0, 0.3, 1.08), 0.035, tan), 'hips')
         P(sphere('TailTip', (0, 0.31, 1.1), (0.04, 0.04, 0.045), tan), 'hips')
+    if any(w in low for w in ('cyberpunk', 'alquimista', 'gabardina')) or ('villano' in low and ('frasco' in low or 'vial' in low or 'neon' in low or 'neón' in low)):
+        # Villano Cyberpunk (Alquimista): gabardina negra larga, armadura gris oscuro con circuitos
+        # neón verde #22c55e y morado #a855f7, ojo cibernético morado, brazo izquierdo mecánico
+        # plateado y frasco con líquido brillante verde/morado en la mano derecha.
+        coat = mat('CoatBlack', (0.045, 0.045, 0.06), 0.55, 0.25)
+        armor = mat('ArmorDark', (0.16, 0.17, 0.2), 0.35, 0.85)
+        silver = mat('CyberSilver', (0.62, 0.66, 0.72), 0.28, 1.0)
+        neonG = mat_glow('NeonGreen', (0.05, 0.35, 0.16), (0.13, 0.77, 0.37), 2.6)
+        neonP = mat_glow('NeonPurple', (0.3, 0.12, 0.45), (0.66, 0.33, 0.97), 2.6)
+        set_mat_color(shirt, (0.16, 0.17, 0.2), rough=0.35)
+        set_mat_color(pants, (0.1, 0.11, 0.14), rough=0.5)
+        set_mat_color(hairm, (0.1, 0.1, 0.12), rough=0.45)
+        for o in bpy.data.objects:
+            if o.type != 'MESH' or not o.data.materials:
+                continue
+            if o.name.startswith('UpperArmL') or o.name.startswith('ForearmL') or o.name == 'HandL':
+                o.data.materials[0] = silver
+            if o.name == 'HandR':
+                o.data.materials[0] = coat
+            if o.name == 'EyeL':
+                o.data.materials[0] = neonP
+            if o.name.startswith('Foot'):
+                o.data.materials[0] = coat
+        # Armadura de pecho segmentada + núcleo y circuitos neón
+        P(sphere('ChestArmor', (0, -0.1, 1.4), (0.2, 0.11, 0.25), armor), 'chest')
+        for i, z in enumerate((1.08, 1.19, 1.3)):
+            P(box(f'AbsPlate{i}', (0, -0.165, z), (0.15, 0.03, 0.045), armor), 'chest')
+        P(cyl_between('ChestCore', (0, -0.22, 1.44), (0, -0.16, 1.44), 0.042, neonP), 'chest')
+        P(box('CircuitV', (0, -0.21, 1.22), (0.014, 0.008, 0.34), neonP), 'chest')
+        P(box('CircuitG1', (-0.12, -0.19, 1.34), (0.1, 0.008, 0.014), neonG, rot=(0, 0, 0.5)), 'chest')
+        P(box('CircuitG2', (0.12, -0.19, 1.34), (0.1, 0.008, 0.014), neonG, rot=(0, 0, -0.5)), 'chest')
+        # Hombreras (izquierda robótica, mayor, con disco morado)
+        P(sphere('PauldronR', (0.25, 0, 1.57), (0.115, 0.115, 0.105), armor), 'chest')
+        P(sphere('PauldronL', (-0.26, 0, 1.58), (0.135, 0.135, 0.12), silver), 'chest')
+        P(cyl_between('PauldronDiscL', (-0.34, -0.02, 1.6), (-0.29, -0.02, 1.6), 0.038, neonP), 'chest')
+        P(cyl_between('PauldronDiscR', (0.31, -0.02, 1.58), (0.26, -0.02, 1.58), 0.028, neonG), 'chest')
+        # Brazo izquierdo mecánico: anillo en el codo y garras
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.062, minor_radius=0.014, major_segments=18, minor_segments=8, location=(-0.44, 0, 1.3))
+        elbow = finish(bpy.context.active_object, neonP); elbow.name = 'ElbowRing'
+        P(elbow, 'forearm.L')
+        for i, dx in enumerate((-1, 0, 1)):
+            P(cone(f'Claw{i}', (-0.56 + dx * 0.035, -0.02, 0.93), 0.013, 0.002, 0.1, silver, rot=(0.35, 0, dx * 0.3)), 'forearm.L')
+        # Circuitos en brazos y piernas
+        P(cyl_between('ArmCircuitL', (-0.3, -0.055, 1.46), (-0.48, -0.05, 1.24), 0.009, neonP), 'upper_arm.L')
+        P(cyl_between('ArmCircuitR', (0.3, -0.055, 1.46), (0.48, -0.05, 1.24), 0.009, neonG), 'upper_arm.R')
+        for sfx, sx in (('L', -1), ('R', 1)):
+            P(box('ThighCircuit', (sx * 0.12, -0.075, 0.72), (0.016, 0.01, 0.3), neonP if sx < 0 else neonG), f'thigh.{sfx}')
+            P(box('ShinArmor', (sx * 0.135, -0.065, 0.3), (0.055, 0.025, 0.3), armor), f'shin.{sfx}')
+            P(box('BootSole', (sx * 0.14, -0.06, 0.015), (0.13, 0.26, 0.03), dark), f'shin.{sfx}')
+        # Cinturón con hebilla y luz verde
+        P(cone('VillainBelt', (0, 0, 1.06), 0.235, 0.225, 0.13, dark), 'hips')
+        P(box('BeltBuckle', (0, -0.225, 1.06), (0.09, 0.02, 0.055), silver), 'hips')
+        P(box('BeltGlow', (0, -0.24, 1.06), (0.045, 0.01, 0.02), neonG), 'hips')
+        # Ojo cibernético morado, placa metálica lateral y mechón gris
+        P(sphere('CyberEye', (-0.06, -0.155, 1.86), (0.032, 0.02, 0.032), neonP), 'head')
+        P(box('EyePlate', (-0.1, -0.12, 1.89), (0.085, 0.028, 0.1), silver, rot=(0, 0, 0.35)), 'head')
+        P(box('HairStreak', (0.05, -0.1, 2.02), (0.07, 0.1, 0.05), mat('HairGrey', (0.55, 0.56, 0.6), 0.5)), 'head')
+        # Gabardina negra larga: panel trasero, laterales, solapas delanteras abiertas, cuello alto
+        P(box('CoatBack', (0, 0.17, 0.98), (0.38, 0.035, 1.1), coat, rot=(0.06, 0, 0)), 'hips')
+        for sx in (-1, 1):
+            P(box('CoatSide', (sx * 0.2, 0.06, 0.9), (0.05, 0.3, 1.0), coat, rot=(0, 0, math.radians(sx * 4))), 'hips')
+            P(box('CoatFlap', (sx * 0.15, -0.13, 1.08), (0.26, 0.03, 0.85), coat, rot=(0, 0, math.radians(sx * -5))), 'hips')
+            P(box('CoatTrim', (sx * 0.21, -0.05, 0.9), (0.015, 0.02, 0.9), neonP if sx < 0 else neonG), 'hips')
+        P(box('CoatMantle', (0, 0.15, 1.52), (0.4, 0.04, 0.34), coat, rot=(0.1, 0, 0)), 'chest')
+        P(cone('CoatCollar', (0, 0.03, 1.66), 0.165, 0.115, 0.2, coat, rot=(0.22, 0, 0)), 'neck')
+        # Frasco brillante en la mano derecha: vidrio, líquido verde, capa morada y tapa metálica
+        glass = mat_glass('VialGlass', (0.75, 0.9, 0.85), 0.3)
+        P(cyl_between('VialGlass', (0.56, -0.08, 1.1), (0.56, -0.08, 1.27), 0.046, glass), 'forearm.R')
+        P(cyl_between('VialLiquid', (0.56, -0.08, 1.11), (0.56, -0.08, 1.21), 0.039, neonG), 'forearm.R')
+        P(cyl_between('VialLayer', (0.56, -0.08, 1.11), (0.56, -0.08, 1.15), 0.04, neonP), 'forearm.R')
+        P(cyl_between('VialLid', (0.56, -0.08, 1.27), (0.56, -0.08, 1.305), 0.05, silver), 'forearm.R')
+        P(sphere('VialGlow', (0.56, -0.08, 1.24), (0.02, 0.02, 0.02), neonP), 'forearm.R')
     add_rig(parts)
 
 def build_cat():
@@ -614,11 +711,85 @@ def do_edit():
     print('EDIT_CHANGED ' + ','.join(changed))
     return bool(changed)
 
+def auto_rig_humanoid():
+    """Autorrig simple para GLBs externos SIN esqueleto y con proporciones humanas:
+    armature de 13 huesos por fracciones del bbox + pesos duros al hueso más cercano.
+    Si ya hay armature o la malla no es humanoide, no toca nada (conversión intacta)."""
+    if any(o.type == 'ARMATURE' for o in bpy.data.objects):
+        print('AUTORIG_SKIP ya hay armature'); return False
+    meshes = [o for o in bpy.data.objects if o.type == 'MESH']
+    if not meshes:
+        print('AUTORIG_SKIP sin mallas'); return False
+    pts = []
+    for o in meshes:
+        mw = o.matrix_world
+        for v in o.data.vertices:
+            pts.append(mw @ v.co)
+    if not pts:
+        print('AUTORIG_SKIP sin vertices'); return False
+    x0 = min(p.x for p in pts); x1 = max(p.x for p in pts)
+    y0 = min(p.y for p in pts); y1 = max(p.y for p in pts)
+    z0 = min(p.z for p in pts); z1 = max(p.z for p in pts)
+    w = x1 - x0; d = y1 - y0; h = z1 - z0
+    if h < 1.15 * max(w, d) or h < 0.5:
+        print(f'AUTORIG_SKIP no humanoide w={w:.2f} h={h:.2f} d={d:.2f}'); return False
+    cx = (x0 + x1) / 2; cy = (y0 + y1) / 2
+    def Z(f): return z0 + f * h
+    def X(f): return x0 + f * w
+    bones = [
+        ('hips', None, (cx, cy, Z(0.47)), (cx, cy, Z(0.58))),
+        ('spine', 'hips', (cx, cy, Z(0.58)), (cx, cy, Z(0.70))),
+        ('chest', 'spine', (cx, cy, Z(0.70)), (cx, cy, Z(0.80))),
+        ('neck', 'chest', (cx, cy, Z(0.80)), (cx, cy, Z(0.86))),
+        ('head', 'neck', (cx, cy, Z(0.86)), (cx, cy, Z(0.99))),
+        ('upper_arm.L', 'chest', (X(0.30), cy, Z(0.79)), (X(0.06), cy, Z(0.65))),
+        ('forearm.L', 'upper_arm.L', (X(0.06), cy, Z(0.65)), (X(0.015), cy, Z(0.52))),
+        ('upper_arm.R', 'chest', (X(0.70), cy, Z(0.79)), (X(0.94), cy, Z(0.65))),
+        ('forearm.R', 'upper_arm.R', (X(0.94), cy, Z(0.65)), (X(0.985), cy, Z(0.52))),
+        ('thigh.L', 'hips', (X(0.40), cy, Z(0.47)), (X(0.38), cy, Z(0.25))),
+        ('shin.L', 'thigh.L', (X(0.38), cy, Z(0.25)), (X(0.39), cy, Z(0.03))),
+        ('thigh.R', 'hips', (X(0.60), cy, Z(0.47)), (X(0.62), cy, Z(0.25))),
+        ('shin.R', 'thigh.R', (X(0.62), cy, Z(0.25)), (X(0.61), cy, Z(0.03))),
+    ]
+    arm_data = bpy.data.armatures.new('Armature')
+    arm = bpy.data.objects.new('Armature', arm_data)
+    bpy.context.collection.objects.link(arm)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode='EDIT')
+    eb = arm_data.edit_bones
+    for name, parent, head, tail in bones:
+        b = eb.new(name); b.head = head; b.tail = tail
+        if parent:
+            b.parent = eb[parent]
+    bpy.ops.object.mode_set(mode='OBJECT')
+    segments = [(name, Vector(head), Vector(tail)) for name, _p, head, tail in bones]
+    def seg_dist(p, a, b):
+        ab = b - a
+        t = 0.0 if ab.length_squared == 0 else max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
+        return (p - (a + ab * t)).length
+    for o in meshes:
+        groups = {name: o.vertex_groups.new(name=name) for name, _a, _b in segments}
+        buckets = {name: [] for name in groups}
+        mw = o.matrix_world
+        for i, v in enumerate(o.data.vertices):
+            wp = mw @ v.co
+            best = min(segments, key=lambda s: seg_dist(wp, s[1], s[2]))
+            buckets[best[0]].append(i)
+        for name, idxs in buckets.items():
+            if idxs:
+                groups[name].add(idxs, 1.0, 'REPLACE')
+        mod = o.modifiers.new('Armature', 'ARMATURE')
+        mod.object = arm
+        o.parent = arm
+        o.matrix_parent_inverse = arm.matrix_world.inverted()
+    print('AUTORIG_OK huesos=13')
+    return True
+
 def make_animation(kind):
     arm = next((o for o in bpy.data.objects if o.type == 'ARMATURE'), None)
     if not arm:
         print('ANIM_NO_ARMATURE'); return False
-    action = bpy.data.actions.new(name='Rap_Beat_Loop' if kind == 'rap' else 'Walk' if kind == 'walk' else 'Wave')
+    action = bpy.data.actions.new(name='Rap_Beat_Loop' if kind == 'rap' else 'Villain_Presentation' if kind == 'villain' else 'Walk' if kind == 'walk' else 'Wave')
     arm.animation_data_create()
     arm.animation_data.action = action
     def bone_rot(name, euler, frame):
@@ -628,6 +799,25 @@ def make_animation(kind):
         pb.rotation_mode = 'QUATERNION'
         pb.rotation_quaternion = Euler(euler).to_quaternion()
         pb.keyframe_insert(data_path='rotation_quaternion', frame=frame)
+    if kind == 'villain':
+        # Presentación del frasco: antebrazo derecho alzado con el vial, brazo robótico
+        # izquierdo en tensión, cabeza inclinada con mirada hacia el frasco y respiración.
+        for f in range(1, 26, 2):
+            t = (f - 1) / 24 * 2 * math.pi
+            s = math.sin(t)
+            pb = arm.pose.bones.get('hips')
+            if pb:
+                pb.rotation_mode = 'QUATERNION'
+                pb.location = (0, 0, 0.012 * (0.5 + 0.5 * s))
+                pb.keyframe_insert(data_path='location', frame=f)
+            bone_rot('forearm.R', (-0.95 + 0.08 * s, 0, -0.15), f)
+            bone_rot('upper_arm.R', (-0.4, 0, -0.25), f)
+            bone_rot('forearm.L', (-0.35 + 0.12 * s, 0, 0.3), f)
+            bone_rot('upper_arm.L', (-0.12, 0, 0.32), f)
+            bone_rot('head', (0.1 + 0.05 * s, -0.12, 0.08), f)
+            bone_rot('chest', (0.04 * s, 0, 0.05 * s), f)
+        print('ANIM_CREATED villain')
+        return True
     if kind == 'rap':
         for f in range(1, 26, 2):
             t = (f - 1) / 24 * 2 * math.pi
@@ -692,15 +882,35 @@ def save_and_export():
     print('GEN3D_OK ' + out_glb)
 
 if mode == 'edit':
-    edit_changed = do_edit()
+    # do_edit importa el GLB origen primero; el autorrig va después, sobre la escena ya importada.
+    edit_changed = False
+    edit_error = None
+    try:
+        edit_changed = bool(do_edit())
+    except RuntimeError as e:
+        edit_error = e
+    if 'autorig' in low_normalized:
+        try:
+            if auto_rig_humanoid():
+                edit_changed = True
+        except Exception as e:
+            print(f'AUTORIG_FAIL {e}')
+        # La conversión con autorig es válida aunque se omita (no humanoide / ya rigueado)
+        edit_changed = True
+        edit_error = None
+        print('AUTORIG_CHANGED True')
     animation_created = False
-    if 'rap' in low_normalized:
+    if any(w in low_normalized for w in ('cyberpunk', 'alquimista', 'gabardina')):
+        animation_created = make_animation('villain')
+    elif 'rap' in low_normalized:
         animation_created = make_animation('rap')
     elif any(w in low_normalized for w in ('camina', 'caminando', 'camine', 'caminar', 'corre', 'correr', 'corra', 'walking', 'running')):
         animation_created = make_animation('walk')
     elif any(w in low_normalized for w in ('mueve los brazos', 'mueva los brazos', 'mover los brazos', 'mueva el brazo', 'mueve el brazo', 'levanta el brazo', 'saluda', 'saludar', 'anima', 'animar', 'wave')):
         animation_created = make_animation('wave')
     if not edit_changed and not animation_created:
+        if edit_error:
+            raise edit_error
         raise RuntimeError('La instrucción no coincide con una edición disponible para las partes estructuradas de este modelo; no se exportó una versión sin cambios.')
 else:
     if any(w in low for w in ('gato', 'gatito', 'minino')):
@@ -712,6 +922,9 @@ else:
     elif 'perro' in low and 'rap' in low:
         build_humanoid(robot=False, fantasy=False)
         make_animation('rap')
+    elif any(w in low for w in ('cyberpunk', 'alquimista', 'gabardina')):
+        build_humanoid(robot=False, fantasy=False)
+        make_animation('villain')
     elif any(w in low for w in ('humano', 'personaje', 'persona', 'cuerpo', 'hombre', 'mujer', 'chico', 'chica', 'robot', 'guerrero', 'mago', 'hada', 'elfo', 'héroe', 'heroe', 'picapiedra', 'flintstone', 'pedro')):
         build_humanoid(robot=('robot' in low), fantasy=any(w in low for w in ('mago', 'hada', 'elfo', 'guerrero', 'fantasía', 'fantasia')))
     else:

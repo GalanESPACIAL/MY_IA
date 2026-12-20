@@ -489,7 +489,7 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
   const imagePathsIn = Array.isArray(opts.imagePaths) && opts.imagePaths.length ? opts.imagePaths.slice(0, 4).map(String) : (imagePathRel ? [String(imagePathRel)] : []);
   const low = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const has = (...ws) => ws.some((w) => low.includes(w));
-  const subject = has('3d', 'tridimensional', 'modelo', 'personaje', 'gato', 'criatura', 'dragón', 'dragon', 'monstruo', 'mascota', 'humano', 'robot', 'guerrero', 'mago', 'héroe', 'heroe', 'animal', 'perro', 'caballo', 'estructura', 'edificio', 'castillo', 'torre', 'personajes', 'hombre', 'mujer', 'cuerpo', 'atletico', 'atlético', 'musculoso', 'figura humana', 'deportista');
+  const subject = has('3d', 'tridimensional', 'modelo', 'personaje', 'gato', 'criatura', 'dragón', 'dragon', 'monstruo', 'mascota', 'humano', 'robot', 'guerrero', 'mago', 'héroe', 'heroe', 'animal', 'perro', 'caballo', 'estructura', 'edificio', 'castillo', 'torre', 'personajes', 'hombre', 'mujer', 'cuerpo', 'atletico', 'atlético', 'musculoso', 'figura humana', 'deportista', 'villano', 'cyberpunk', 'alquimista', 'gabardina', 'frasco');
   const createIntent = has('crea', 'crear', 'genera', 'generar', 'inventa', 'inventar', 'imagina', 'imaginar', 'hazme', 'haz ', 'diseña', 'disena', 'convierte', 'modela', 'construye', 'prepara un modelo');
   const editIntent = has('cambia', 'modifica', 'mejora', 'completa', 'agranda', 'achica', 'anade', 'agrega', 'anadele', 'agregale', 'quita', 'pinta', 'colorea', 'viste', 'postura', 'anima', 'agrandar', 'agranda los ojos', 'mueva', 'mueve', 'camina', 'camine', 'corre', 'levanta', 'saluda', 'animar');
   const latest = latestBuildModel(String(opts.baseTaskId || ''), sessionKind);
@@ -541,7 +541,7 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
           fs.writeFileSync(srcGlb, glbBuf);
           engine = 'Hunyuan3D-2.1 (GPU remota ZeroGPU vía Space oficial)';
           providerName = 'hunyuan3d';
-          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: '' });
+          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'autorig esqueleto humanoide' });
           else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
         } catch (e) { fallbackReasons.push(`Hunyuan3D no respondió: ${e.message}`); engine = ''; }
       }
@@ -559,7 +559,7 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
           fs.writeFileSync(srcGlb, Buffer.from(await dl.arrayBuffer()));
           engine = `TRELLIS.2 vía ${out.providerLabel}`;
           providerName = out.provider;
-          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: '' });
+          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'autorig esqueleto humanoide' });
           else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
         } catch (e) { fallbackReasons.push(`TRELLIS.2 no respondió: ${e.message}`); engine = ''; }
       }
@@ -596,7 +596,7 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
         fs.writeFileSync(srcGlb, glbBuf);
         engine = 'Hunyuan3D-2.1 (Space externo de Tencent; imagen enviada al servicio)';
         providerName = 'hunyuan3d';
-        if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: '' });
+        if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'autorig esqueleto humanoide' });
         else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
       } else if (route.kind === 'trellis-remote' || route.kind === 'self-hosted') {
         const provider = route.kind === 'self-hosted'
@@ -621,7 +621,7 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
         fs.writeFileSync(srcGlb, glbBuf);
         engine = `${route.kind === 'self-hosted' ? 'Motor 3D propio' : 'TRELLIS.2'} vía ${out.providerLabel}`;
         providerName = out.provider;
-        if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: '' });
+        if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'autorig esqueleto humanoide' });
         else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
       } else {
         await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: latest.abs, imageAbs: imageJoined, prompt: text });

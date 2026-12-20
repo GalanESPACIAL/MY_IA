@@ -33,6 +33,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
   const [refName, setRefName] = useState('');
   const [exampleOn, setExampleOn] = useState(false); // ★ Ejemplo Airi (Cuerpo_Del_Chat_Airi/model_ligero.glb): referencia de calidad objetivo en el visor
   const [dogOn, setDogOn] = useState(false); // 🐶 Perro rapeo: ejemplo local Blender (Proyectos/_generados3d/perro-rap-3d) con rig + Rap_Beat_Loop; NO es reconstrucción IA
+  const [villainOn, setVillainOn] = useState(false); // 🦹 Villano Cyberpunk (Alquimista): preset respaldo local Blender (villano-cyberpunk); NO es reconstrucción IA
   const [showCurrentModel, setShowCurrentModel] = useState(false);
   const [versions, setVersions] = useState<any[]>([]); // historial de versiones del modelo (recuperables)
   const [selectedId, setSelectedId] = useState('');
@@ -59,13 +60,13 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
     return () => { alive = false; clearInterval(iv); };
   }, [clearedBefore, selectedId]);
   const limpiarModelo = () => {
-    setCurrentModel(null); setSelectedId(''); setExampleOn(false); setDogOn(false); setShowCurrentModel(false); setClearedBefore(new Date().toISOString()); setRefName('');
+    setCurrentModel(null); setSelectedId(''); setExampleOn(false); setDogOn(false); setVillainOn(false); setShowCurrentModel(false); setClearedBefore(new Date().toISOString()); setRefName('');
     try { localStorage.removeItem('myia-ref3d'); localStorage.removeItem('myia-base3d'); } catch { /* noop */ }
   };
   const selectVersion = (id: string) => {
     setSelectedId(id);
     setShowCurrentModel(true);
-    setExampleOn(false); setDogOn(false);
+    setExampleOn(false); setDogOn(false); setVillainOn(false);
     try { if (id) localStorage.setItem('myia-base3d', id); else localStorage.removeItem('myia-base3d'); } catch { /* noop */ }
     const t = versions.find((v) => v.id === id);
     if (t) setCurrentModel(mapTaskModel(t));
@@ -105,7 +106,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
       setSelectedId(taskId);
       if (detail.task?.result?.url) setCurrentModel(mapTaskModel(detail.task));
       setShowCurrentModel(true);
-      setExampleOn(false); setDogOn(false);
+      setExampleOn(false); setDogOn(false); setVillainOn(false);
       setAnimInfo(null);
       setScrub(null);
     };
@@ -138,6 +139,50 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
     }
     catch (e: any) { setStudioMsg('Error: ' + e.message); }
   };
+  // Heurística de píxeles: neón verde/morado sobre ropa oscura (villano de referencia).
+  // Solo decide el RESPALDO local si el motor externo no tiene clave; nunca finge reconstrucción IA.
+  const villainPixelHint = async (file: File): Promise<boolean> => {
+    try {
+      const url = URL.createObjectURL(file);
+      const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      const cv = document.createElement('canvas'); const W = 120;
+      cv.width = W; cv.height = Math.max(1, Math.round(W * img.height / Math.max(1, img.width)));
+      const ctx = cv.getContext('2d'); if (!ctx) return false;
+      ctx.drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+      const data = ctx.getImageData(0, 0, cv.width, cv.height).data;
+      let neon = 0, dark = 0, n = 0;
+      for (let i = 0; i < data.length; i += 16) { const r = data[i], g = data[i + 1], b = data[i + 2]; n++; if ((g > 140 && g > r + 40 && g > b) || (r > 100 && b > 140 && b > g + 20)) neon++; if (r + g + b < 210) dark++; }
+      return n > 0 && neon / n > 0.004 && dark / n > 0.25;
+    } catch { return false; }
+  };
+  // Al importar: la imagen va DIRECTA al motor 3D activo (TRELLIS/Hunyuan según coordinador
+  // Nemotron y prioridad del panel); el progreso se ve sobre el cubo vía generating3d.
+  // Si el motor marca sin clave y la imagen es el villano neón, se activa el respaldo procedural.
+  const autoSendImageTo3D = async (stored: string, file: File) => {
+    setStudioMsg('⏳ Imagen enviada al motor 3D activo (TRELLIS.2-4B / Hunyuan3D-2.1 vía coordinador)…');
+    const fallbackVillain = async (why: string) => {
+      if (await villainPixelHint(file)) {
+        setVillainOn(true); setExampleOn(false); setDogOn(false); setShowCurrentModel(false); setPlaying(true);
+        setStudioMsg(`⚠ ${why} Respaldo inmediato: Villano Cyberpunk (Alquimista) en el visor (procedural local, no reconstrucción IA). Con clave TRELLIS o Hunyuan+ZeroGPU se reconstruirá desde tu imagen.`);
+      } else {
+        setStudioMsg(`⚠ ${why} Revisa Coordenador · Prioridad (TRELLIS/Hunyuan) o usa un preset del estudio.`);
+      }
+    };
+    try {
+      let priority: any = null; try { priority = JSON.parse(localStorage.getItem('myia-3d-priority') || 'null'); } catch { /* noop */ }
+      const r = await api.chat('Convierte esta imagen en un modelo 3D de cuerpo completo centrado, con materiales PBR y esqueleto automático', 'build', undefined, { imagePaths: [stored], priority });
+      if (r.task?.type === 'generate-3d' && r.task.status === 'completed' && r.task.result?.url) {
+        localStorage.setItem('myia-base3d', r.task.id);
+        window.dispatchEvent(new CustomEvent('myia-build-model-ready', { detail: { taskId: r.task.id, task: r.task } }));
+        setStudioMsg('✅ Modelo 3D cargado y centrado en el visor (botón Huesos para el esqueleto).');
+      } else {
+        await fallbackVillain('El motor 3D externo no completó la reconstrucción (sin clave/proveedor o pendiente).');
+      }
+    } catch (e: any) {
+      await fallbackVillain('El motor 3D externo no respondió (' + e.message + ').');
+    }
+    onTask();
+  };
   const syncScene = async () => {
     if (!currentModel?.taskId) return;
     setStudioMsg('☁ Sincronizando con Supabase…');
@@ -153,6 +198,8 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
   const downloadPy = () => { const b = new Blob([scriptCode], { type: 'text/x-python' }); saveBlob(b, 'MY_IA_script_blender.py'); };
 
   const downloadViewerZip = async () => {
+    if (villainOn) { try { saveBlob(await api.zipFiles(['_generados3d/villano-cyberpunk/modelo.glb', '_generados3d/villano-cyberpunk/proyecto.blend', '_generados3d/villano-cyberpunk/modelo.obj', '_generados3d/villano-cyberpunk/modelo.fbx', '_generados3d/villano-cyberpunk/instrucciones.txt']), 'Villano_Cyberpunk_Alquimista.zip'); return; } catch { /* sigue con el ZIP de tarea/local */ } }
+    if (dogOn) { try { saveBlob(await api.zipFiles(['_generados3d/perro-rap-3d/modelo.glb', '_generados3d/perro-rap-3d/proyecto.blend', '_generados3d/perro-rap-3d/modelo.obj', '_generados3d/perro-rap-3d/modelo.fbx']), 'Perro_Rap_3D.zip'); return; } catch { /* sigue con el ZIP de tarea/local */ } }
     if (currentModel?.taskId) { try { saveBlob(await api.threeDZip(currentModel.taskId), 'MYIA_modelo3d.zip'); return; } catch { /* sigue con el ZIP local */ } }
     const zip = new JSZip();
     zip.file('README_VISOR.txt', 'MY_IA · Visor Cuerpo 3D\n\nEscena 3D del visor con rejilla y ejes. La imagen importada se incluye en este ZIP si la has elegido.');
@@ -170,7 +217,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
     ...(stats?.materialNames || []).map((n: string) => ({ icon: '●', label: n })),
     { icon: '📷', label: 'Cámara de escena' },
     { icon: '💡', label: 'Luz de estudio' },
-    ...(showCurrentModel || exampleOn || dogOn ? [] : [{ icon: '🧊', label: 'Cubo inicial' }]),
+    ...(showCurrentModel || exampleOn || dogOn || villainOn ? [] : [{ icon: '🧊', label: 'Cubo inicial' }]),
   ];
 
   return (
@@ -197,8 +244,9 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
         <div className="studio-grid">
           <div className="studio-center">
             <div className="viewer-frame">
-              <div className="viewer-tall"><AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} initial3d cube model3d={exampleOn ? 'airi/model.glb' : dogOn ? '/api/files/download?path=_generados3d%2Fperro-rap-3d%2Fmodelo.glb' : showCurrentModel ? (currentModel?.url || '') : ''} animPlaying={playing} scrub={scrub} onAnimInfo={(n, d) => setAnimInfo({ name: n, dur: d })} matProps={appliedMat} engineMode={engineMode} fxStyle={fxStyle} ctlRef={vizRef} /></div>
+              <div className="viewer-tall"><AiriAvatar speaking={false} listening mood="idle" backdropImage={backdrop} initial3d cube model3d={exampleOn ? 'airi/model.glb' : villainOn ? '/api/files/download?path=_generados3d%2Fvillano-cyberpunk%2Fmodelo.glb' : dogOn ? '/api/files/download?path=_generados3d%2Fperro-rap-3d%2Fmodelo.glb' : showCurrentModel ? (currentModel?.url || '') : ''} animPlaying={playing} scrub={scrub} onAnimInfo={(n, d) => setAnimInfo({ name: n, dur: d })} matProps={appliedMat} engineMode={engineMode} fxStyle={fxStyle} ctlRef={vizRef} /></div>
               {fx.vignette ? <div className="vignette" aria-hidden="true" /> : null}
+              {generating3d ? <div className="gen-overlay" role="status">⏳ Generando en el motor 3D…<span>el modelo aparecerá centrado sobre el Cubo inicial</span></div> : null}
             </div>
             <div className="timeline" aria-label="Línea de tiempo de animación">
               <button type="button" className="mini" onClick={() => { if (!playing) setScrub(null); setPlaying((p) => !p); }} title={playing ? 'Pausar' : 'Reproducir'} aria-label="Reproducir o pausar animación">{playing ? '⏸' : '▶'}</button>
@@ -207,11 +255,12 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
             </div>
             <div className="viewer-actions">
               <label className="import-btn">Importar Imagen
-                <input className="hidden-file" type="file" accept="image/*" aria-label="Importar imagen de fondo y referencia para el chat 3D" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; setBackdropFile(f); setBackdrop(URL.createObjectURL(f)); void (async () => { try { const up = await api.upload([f], 'build3d'); const stored = up.files?.[0]?.stored; if (stored) { localStorage.setItem('myia-ref3d', JSON.stringify({ path: stored, name: f.name })); setRefName(f.name); } } catch { /* la vista previa local sigue funcionando */ } })(); }} /></label>
+                <input className="hidden-file" type="file" accept="image/*" aria-label="Importar imagen de fondo y referencia para el chat 3D" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; setBackdropFile(f); setBackdrop(URL.createObjectURL(f)); void (async () => { try { const up = await api.upload([f], 'build3d'); const stored = up.files?.[0]?.stored; if (stored) { localStorage.setItem('myia-ref3d', JSON.stringify({ path: stored, name: f.name })); setRefName(f.name); void autoSendImageTo3D(stored, f); } } catch { /* la vista previa local sigue funcionando; el respaldo se activa al describirla en el chat */ } })(); }} /></label>
               <button type="button" className="ghost" onClick={limpiarModelo} title="Quita el modelo del visor y vuelve al cubo inicial (no borra archivos ni claves)">🧹 LIMPIAR</button>
-              <button type="button" className={showCurrentModel && !exampleOn ? '' : 'ghost'} disabled={!currentModel} onClick={() => { const next = !showCurrentModel; setExampleOn(false); setDogOn(false); setShowCurrentModel(next); setAnimInfo(null); setScrub(null); if (next && currentModel?.taskId) { setSelectedId(currentModel.taskId); localStorage.setItem('myia-base3d', currentModel.taskId); } else { setSelectedId(''); localStorage.removeItem('myia-base3d'); } }} title={showCurrentModel ? 'Volver al cubo inicial' : 'Mostrar en el visor el modelo generado actualmente'}>{showCurrentModel && !exampleOn ? '🧊 Ver cubo' : '⬡ Modelo actual'}</button>
-              <button type="button" className={exampleOn ? '' : 'ghost'} onClick={() => { setExampleOn((v) => !v); setDogOn(false); setShowCurrentModel(false); setAnimInfo(null); setScrub(null); }} title="Mostrar el ejemplo de personaje Airi">★ Ejemplo Airi</button>
-              <button type="button" className={dogOn ? '' : 'ghost'} onClick={() => { setDogOn((v) => !v); setExampleOn(false); setShowCurrentModel(false); setAnimInfo(null); setScrub(null); setPlaying(true); }} title="Mostrar el perro rapeo de ejemplo local (Blender): rig Armature + animación Rap_Beat_Loop en la timeline">🐶 Perro rapeo</button>
+              <button type="button" className={showCurrentModel && !exampleOn ? '' : 'ghost'} disabled={!currentModel} onClick={() => { const next = !showCurrentModel; setExampleOn(false); setDogOn(false); setVillainOn(false); setShowCurrentModel(next); setAnimInfo(null); setScrub(null); if (next && currentModel?.taskId) { setSelectedId(currentModel.taskId); localStorage.setItem('myia-base3d', currentModel.taskId); } else { setSelectedId(''); localStorage.removeItem('myia-base3d'); } }} title={showCurrentModel ? 'Volver al cubo inicial' : 'Mostrar en el visor el modelo generado actualmente'}>{showCurrentModel && !exampleOn ? '🧊 Ver cubo' : '⬡ Modelo actual'}</button>
+              <button type="button" className={exampleOn ? '' : 'ghost'} onClick={() => { setExampleOn((v) => !v); setDogOn(false); setVillainOn(false); setShowCurrentModel(false); setAnimInfo(null); setScrub(null); }} title="Mostrar el ejemplo de personaje Airi">★ Ejemplo Airi</button>
+              <button type="button" className={dogOn ? '' : 'ghost'} onClick={() => { setDogOn((v) => !v); setVillainOn(false); setExampleOn(false); setShowCurrentModel(false); setAnimInfo(null); setScrub(null); setPlaying(true); }} title="Mostrar el perro rapeo de ejemplo local (Blender): rig Armature + animación Rap_Beat_Loop en la timeline">🐶 Perro rapeo</button>
+              <button type="button" className={villainOn ? '' : 'ghost'} onClick={() => { setVillainOn((v) => !v); setDogOn(false); setExampleOn(false); setShowCurrentModel(false); setAnimInfo(null); setScrub(null); setPlaying(true); }} title="Mostrar el Villano Cyberpunk (Alquimista) de respaldo local (Blender): gabardina, armadura neón, ojo cibernético, brazo mecánico y frasco; rig + Villain_Presentation">🦹 Villano Cyberpunk</button>
               <button type="button" className="ghost" onClick={() => void syncScene()} title="Guardar registro del modelo y subir el GLB a Supabase (myia-files) si hay service key">☁ Supabase</button>
           <button type="button" className="ghost" disabled={!currentModel} onClick={() => void downloadBedrock()} title="Paquete Minecraft Bedrock (.mcaddon) con entidad/textura desde los colores de este personaje (geometría Bedrock simplificada)">⛏ Bedrock</button>
               <button type="button" className="download-btn" onClick={() => void downloadViewerZip()}>⬇ Descargar .ZIP</button>
@@ -220,6 +269,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
             {generating3d ? <p className="hint" style={{ marginTop: 8 }}>⏳ Generando modelo 3D… el motor está construyendo la geometría (sin avance parcial disponible)</p> : null}
             {exampleOn ? <p className="hint" style={{ marginTop: 8 }}>★ Ejemplo de calidad objetivo: <b>Airi</b> (`Cuerpo_Del_Chat_Airi/model_ligero.glb`) — malla GLB completa con textura realista, cuerpo entero y proporciones correctas. Así deben verse los personajes generados; al volver a pulsar ★ o LIMPIAR regresa tu modelo/cubo.</p> : null}
             {dogOn ? <p className="hint" style={{ marginTop: 8 }}>🐶 <b>Perro rapeo</b> (ejemplo local Blender, carpeta <b>Perro_Rap_3D</b>): hocico, orejas caídas, gorra hacia atrás, auriculares con micrófono, cadena dorada y cola sobre el rig <b>Armature_Rig</b> (13 huesos). La timeline reproduce <b>Rap_Beat_Loop</b>: cabeceo intenso, rebote de caderas y bombeo de brazos. Es geometría procedural local verificada (37 mallas · 12 materiales), no una reconstrucción IA; para IA con imagen usa prioridad Hunyuan3D/TRELLIS en el coordinador.</p> : null}
+            {villainOn ? <p className="hint" style={{ marginTop: 8 }}>🦹 <b>Villano Cyberpunk (Alquimista)</b> (respaldo procedural local Blender, carpeta <b>villano-cyberpunk</b>): gabardina negra larga con cuello alto, armadura gris oscuro con circuitos neón verde <b>#22c55e</b> y morado <b>#a855f7</b>, ojo cibernético morado con placa metálica, brazo izquierdo mecánico plateado con garras y frasco brillante verde/morado en la mano derecha, sobre el rig <b>Armature</b> (13 huesos; botón Huesos). La timeline reproduce <b>Villain_Presentation</b>: alza el frasco hacia ti con el brazo robótico en tensión. Geometría procedural verificada (66 mallas · materiales emisivos neón), no una reconstrucción IA — con clave TRELLIS o Hunyuan+ZeroGPU, importar la imagen lo reconstruye directamente y el autorrig añade el esqueleto.</p> : null}
             {currentModel && showCurrentModel ? <p className="hint" style={{ marginTop: 8 }}>Modelo actual: <b>{currentModel.name}</b> · {currentModel.engine}{currentModel.formats?.length ? ` · ZIP: ${currentModel.formats.map((f: string) => `.${f.toLowerCase()}`).join(', ')}` : ' · descarga del proyecto en ZIP'}{stats ? ` · ${stats.meshes} mallas${Number.isFinite(stats.vertices) ? ` · ${stats.vertices} vértices` : ''}${Number.isFinite(stats.triangles) ? ` · ${stats.triangles} triángulos` : ''}${Number.isFinite(stats.materials) ? ` · ${stats.materials} materiales` : ''}${Number.isFinite(stats.textures) ? ` · ${stats.textures} texturas` : ''}${stats.skins ? ` · rig ${stats.joints} huesos` : ' · sin rig'}${stats.animations ? ` · ${stats.animations} animación(es)` : ''}` : ''}</p> : null}
             {versions.length > 1 && currentModel && showCurrentModel ? (
               <p className="hint">Versión: <select value={currentModel.taskId} onChange={(e) => selectVersion(e.target.value)} aria-label="Versión anterior del modelo" style={{ width: 'auto', display: 'inline-block', maxWidth: 330 }}>{versions.map((t) => <option key={t.id} value={t.id}>{String(t.result?.name || t.prompt || '').slice(0, 46)}</option>)}</select> (las ediciones del chat continúan desde la versión elegida)</p>
@@ -283,7 +333,7 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
                   <input type="range" min={0} max={1} step={0.05} value={matState.metal} onChange={(e) => setMatState((m) => ({ ...m, metal: Number(e.target.value) }))} aria-label="Metalicidad" />
                   <label>Emisión neón: {matState.emission.toFixed(1)}</label>
                   <input type="range" min={0} max={2} step={0.1} value={matState.emission} onChange={(e) => setMatState((m) => ({ ...m, emission: Number(e.target.value) }))} aria-label="Emisión neón" />
-                  <button type="button" onClick={() => setAppliedMat({ ...matState })} disabled={!currentModel && !exampleOn && !dogOn}>Aplicar material</button>
+                  <button type="button" onClick={() => setAppliedMat({ ...matState })} disabled={!currentModel && !exampleOn && !dogOn && !villainOn}>Aplicar material</button>
                   <p className="hint">Dispersión/iridiscencia de Cycles y mapas PBR externos: en el visor web se aproximan con emisión/roughness; el cálculo completo va en Blender.</p>
                 </>) : null}
                 {propTab === 'rigging' ? (<>
