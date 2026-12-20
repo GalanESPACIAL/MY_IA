@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import ChatAiri from './ChatAiri';
+import ChatHome from './ChatHome';
 import { SessionBuild, SessionApp3d, SessionMinecraft, SessionModels, SessionElectrical, SessionInject, loadTasks } from './sessions';
 
 type SessionId = 'chat' | 'build' | 'minecraft' | 'app3d' | 'models' | 'electrical' | 'inject';
@@ -136,16 +137,18 @@ export default function App() {
 
         <div className={`shellgrid${session === 'chat' ? ' chat-full' : chatOpen ? '' : ' chat-hidden'}`}>
           <div style={{ minWidth: 0 }}>
-            {session === 'chat' ? (<>
-              <div className="panel" style={{ marginBottom: 14 }}>
-                <h2>💬 Chat Cetub · Airi</h2>
-                <p>Tu asistente general: conversa, programa, analiza archivos e imágenes y deriva cada encargo a su sesión especializada. Cada sesión conserva su propio historial — ábrelo con 🗂 Chats.</p>
-                <div className="grid2">
-                  {TABS.filter((s) => s.id !== 'chat').map((s) => (<button key={s.id} type="button" className="ghost" style={{ textAlign: 'left' }} onClick={() => setSession(s.id)}><b><span className="session-icon"><SessionIcon id={s.id} /></span> {s.label}</b><br /><span className="meta">{s.desc}</span></button>))}
-                </div>
-              </div>
-              <ChatAiri sessionKind="chat" welcome={settings.welcome} voice={settings.voice} onTask={onTask} llmDetail={detail?.llm} llmCandidates={detail?.llmCandidates} onSelectProvider={(n) => void selectProvider(n)} onOpenEditor={() => setSession('inject')} />
-            </>) : null}
+            {session === 'chat' ? (
+              <ChatHome
+                welcome={settings.welcome}
+                voice={settings.voice}
+                onTask={onTask}
+                onOpenSession={(id) => setSession(id as SessionId)}
+                onOpenSettings={() => setShowSettings(true)}
+                llmDetail={detail?.llm}
+                llmCandidates={detail?.llmCandidates}
+                onSelectProvider={(n) => void selectProvider(n)}
+              />
+            ) : null}
             {session === 'build' && <SessionBuild onTask={onTask} />}
             {session === 'minecraft' && <SessionMinecraft onTask={onTask} />}
             {session === 'app3d' && <SessionApp3d onTask={onTask} />}

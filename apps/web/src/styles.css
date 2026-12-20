@@ -794,3 +794,60 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { bord
     min-height: 280px;
   }
 }
+
+/* ---------------- Sesión Chat estilo Qwen (identidad verde neón MY_IA) ---------------- */
+.qwen-shell { display: grid; grid-template-columns: 250px minmax(0,1fr); height: calc(100vh - 132px); min-height: 480px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: rgba(4,18,26,.6); }
+.qwen-side { display: flex; flex-direction: column; gap: 6px; padding: 12px 9px; border-right: 1px solid var(--line); background: rgba(5,24,28,.55); min-height: 0; }
+.qwen-new { text-align: left; background: transparent; border: 1px dashed var(--line); color: var(--text); box-shadow: none; font-weight: 500; }
+.qwen-new:hover { border-color: var(--neon); color: var(--neon); filter: none; }
+.qwen-search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 0 9px; margin: 0; text-transform: none; letter-spacing: 0; color: var(--muted); background: rgba(6,26,34,.6); }
+.qwen-search input { border: 0; background: transparent; padding: 8px 0; width: 100%; }
+.qwen-search input:focus { outline: none; }
+.qwen-label { font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); margin: 9px 5px 2px; }
+.qwen-sub { font-size: 10px; color: var(--muted); margin: 8px 8px 2px; }
+.qwen-thumbs { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+.qwen-thumb { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 9px; padding: 6px 3px; background: rgba(0,230,138,.07); border: 1px solid var(--line); color: var(--text); border-radius: 9px; box-shadow: none; overflow: hidden; }
+.qwen-thumb span:last-child { max-width: 60px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qwen-thumb-icon { font-size: 17px; color: var(--neon); }
+.qwen-links { display: flex; flex-direction: column; }
+.qwen-link { display: block; width: 100%; text-align: left; background: transparent; border: 0; box-shadow: none; color: var(--text); font-weight: 500; padding: 6px 8px; border-radius: 8px; font-size: 13px; }
+.qwen-link:hover { background: rgba(0,230,138,.1); filter: none; color: var(--neon); }
+.qwen-link.grow { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qwen-link small { color: var(--muted); }
+.qwen-proj summary { cursor: pointer; font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); margin: 9px 5px 2px; }
+.qwen-convs { flex: 1; min-height: 0; overflow-y: auto; }
+.qwen-conv { display: flex; align-items: center; gap: 1px; border-radius: 8px; }
+.qwen-conv.on { background: rgba(0,230,138,.12); }
+.qwen-mini { background: transparent; border: 0; box-shadow: none; color: var(--muted); padding: 2px 5px; font-size: 11px; border-radius: 6px; }
+.qwen-mini:hover { color: var(--neon); filter: none; background: rgba(0,230,138,.1); }
+.qwen-empty { color: var(--muted); font-size: 11px; margin: 4px 8px; }
+.qwen-user { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-top: 9px; }
+.qwen-user small { display: block; color: var(--muted); font-size: 10.5px; }
+.qwen-avatar { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #2ef2b3, #0a6b52); color: #02261a; font-weight: 800; }
+.qwen-main { display: flex; flex-direction: column; align-items: center; padding: 18px 22px; gap: 10px; min-height: 0; min-width: 0; }
+.qwen-hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.qwen-hero h1 { font-size: clamp(24px, 3.4vw, 38px); font-weight: 700; margin: 0; background: linear-gradient(90deg, #e8fff8, var(--neon)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.qwen-msgs { flex: 1; width: 100%; max-width: 800px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+.qwen-msg { border: 1px solid transparent; border-radius: 12px; padding: 10px 12px; max-width: 94%; }
+.qwen-msg.user { align-self: flex-end; background: rgba(0,230,138,.13); border-color: rgba(0,230,138,.35); }
+.qwen-msg.airi { align-self: flex-start; background: rgba(7,32,43,.85); border-color: var(--line); }
+.qwen-msg-head { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 3px; flex-wrap: wrap; }
+.qwen-src { color: var(--muted); font-size: 10.5px; }
+.qwen-text { white-space: pre-wrap; font-size: 13.5px; line-height: 1.45; }
+.qwen-coord { margin-top: 6px; font-size: 11px; color: var(--muted); }
+.qwen-coord summary { cursor: pointer; color: var(--cyan); }
+.qwen-coord span { display: block; }
+.qwen-dots { font-style: normal; color: var(--neon); }
+.qwen-composer { width: 100%; max-width: 800px; display: flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 16px; padding: 7px 9px; background: rgba(6,26,34,.92); box-shadow: 0 0 0 1px rgba(0,230,138,.08), 0 8px 30px rgba(0,0,0,.35); }
+.qwen-composer:focus-within { border-color: var(--neon); box-shadow: 0 0 0 1px rgba(0,230,138,.3), 0 8px 30px rgba(0,0,0,.35); }
+.qwen-input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 9px 5px; font-size: 14px; }
+.qwen-input:focus { outline: none; }
+.qwen-auto { width: auto; max-width: 150px; border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 4px; white-space: nowrap; }
+.qwen-round { width: 33px; height: 33px; flex: none; border-radius: 50%; padding: 0; display: grid; place-items: center; background: transparent; border: 1px solid var(--line); color: var(--muted); box-shadow: none; }
+.qwen-round:hover { color: var(--neon); border-color: var(--neon); filter: none; }
+.qwen-round.on { color: var(--neon); border-color: var(--neon); }
+.qwen-send { width: 35px; height: 35px; flex: none; border-radius: 50%; padding: 0; display: grid; place-items: center; }
+.qwen-suggests { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 800px; }
+.qwen-chip { font-size: 11px; padding: 5px 10px; border-radius: 999px; background: transparent; border: 1px solid var(--line); color: var(--muted); box-shadow: none; font-weight: 400; }
+.qwen-chip:hover { color: var(--neon); border-color: var(--neon); filter: none; }
+@media (max-width: 900px) { .qwen-shell { grid-template-columns: 1fr; height: auto; } .qwen-side { border-right: 0; border-bottom: 1px solid var(--line); max-height: 280px; } .qwen-main { min-height: 420px; } }
