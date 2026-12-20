@@ -25,6 +25,7 @@ const K = {
   fal: () => process.env.FAL_KEY || '',
   replicate: () => process.env.REPLICATE_API_TOKEN || '',
   runware: () => process.env.RUNWARE_API_KEY || '',
+  hf: () => process.env.HF_TOKEN || '',
 };
 function reorder(list, envName) {
   const want = (process.env[envName] || 'auto').toLowerCase();
@@ -157,12 +158,12 @@ async function threeDVia(c, { prompt, imageUrl, referenceImages, params }) {
   if (c.name === 'custom') return customMedia(cfg.threeDUrl, { prompt, imageUrl, referenceImages, params }, 600000);
   if (!imageUrl) throw new Error('TRELLIS.2 es imagen→3D: falta imageUrl (URL pública de una imagen, p. ej. una generada en la Sesión 2)');
   if (c.name === 'fal') {
-    const j = await falRun('fal-ai/trellis-2', K.fal(), { image_url: imageUrl, resolution: String(params?.resolution || '1024'), remesh: true }, 600000);
+    const j = await falRun('fal-ai/trellis-2', c.key || K.fal(), { image_url: imageUrl, resolution: String(params?.resolution || '1024'), remesh: true }, 600000);
     const u = j?.model_glb?.url; if (!u) throw new Error('fal no devolvió GLB'); return { url: u };
   }
   const taskUUID = globalThis.crypto.randomUUID();
   const { j } = await fetchJson('https://api.runware.ai/v1', {
-    method: 'POST', headers: { Authorization: `Bearer ${K.runware()}`, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { Authorization: `Bearer ${c.key || K.runware()}`, 'Content-Type': 'application/json' },
     body: JSON.stringify([{ taskType: '3dInference', taskUUID, model: 'microsoft:trellis-2@4b', settings: { resolution: Number(params?.resolution || 1024), textureSize: 2048, remesh: true }, inputs: { image: imageUrl }, outputType: 'URL', outputFormat: 'GLB' }]),
   }, 600000);
   const u = j?.data?.[0]?.outputs?.files?.[0]?.url || j?.[0]?.outputs?.files?.[0]?.url;

@@ -1,13 +1,31 @@
 const BASE = (import.meta as any).env?.VITE_API_URL || '';
 
+/* Puente navegador -> API (puerto 8000): adjunta las claves guardadas en este navegador
+   (myia.key.<tarjeta>, p. ej. token HF de ZeroGPU/Hunyuan/TRELLIS) en cada petición al
+   backend, para que el servidor las use sin depender solo del .env. Se ignoran las
+   claves autogeneradas myia_<id>_<48 hex> de la preview (no son credenciales reales). */
+function browserKeysHeader(): Record<string, string> {
+  try {
+    const fake = /^myia_[a-z0-9-]+_[0-9a-f]{48}$/i;
+    const out: Record<string, string> = {};
+    for (const id of ['zerogpu', 'hunyuan3d', 'threeD', 'image', 'video', 'llm', 'gemma', 'nemotron']) {
+      const v = (localStorage.getItem('myia.key.' + id) || '').trim();
+      if (v.length >= 8 && !fake.test(v)) out[id] = v;
+    }
+    const hf = (localStorage.getItem('myia.hf.token') || localStorage.getItem('hf_token') || '').trim();
+    if (hf.length >= 8 && !fake.test(hf)) out.hfToken = hf;
+    return Object.keys(out).length ? { 'x-myia-keys': JSON.stringify(out) } : {};
+  } catch { return {}; }
+}
+
 async function json<T = any>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(`${BASE}${path}`, { headers: { 'Content-Type': 'application/json' }, ...init });
+  const r = await fetch(`${BASE}${path}`, { headers: { 'Content-Type': 'application/json', ...browserKeysHeader() }, ...init });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((data as any)?.error || `HTTP ${r.status}`);
   return data as T;
 }
 async function blob(path: string, body: any): Promise<Blob> {
-  const r = await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...browserKeysHeader() }, body: JSON.stringify(body) });
   if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || `HTTP ${r.status}`); }
   return r.blob();
 }
@@ -69,7 +87,7 @@ export const api = {
     const fd = new FormData(); fd.append('projectId', projectId);
     const list: File[] = Array.isArray(files) ? (files as File[]) : Array.from(files as FileList);
     list.forEach((f) => fd.append('files', f));
-    const r = await fetch(`${BASE}/api/files/upload`, { method: 'POST', body: fd });
+    const r = await fetch(`${BASE}/api/files/upload`, { method: 'POST', headers: browserKeysHeader(), body: fd });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
     return d;

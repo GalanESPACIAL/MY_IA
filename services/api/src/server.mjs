@@ -84,7 +84,24 @@ app.post('/api/models/:id/enable', (req, res) => {
     res.json({ state, running });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
-const KEYMAP = { openrouter: 'OPENROUTER_API_KEY', fal: 'FAL_KEY', deepinfra: 'DEEPINFRA_API_KEY', replicate: 'REPLICATE_API_TOKEN', runware: 'RUNWARE_API_KEY', together: 'TOGETHER_API_KEY' };
+const KEYMAP = { openrouter: 'OPENROUTER_API_KEY', fal: 'FAL_KEY', deepinfra: 'DEEPINFRA_API_KEY', replicate: 'REPLICATE_API_TOKEN', runware: 'RUNWARE_API_KEY', together: 'TOGETHER_API_KEY', hf: 'HF_TOKEN' };
+/* Puente navegador -> API: el frontend adjunta en cabecera x-myia-keys las claves que el
+   usuario guardó en su navegador (myia.key.*). Se aceptan solo valores plausibles
+   (8-512 chars, sin espacios/comillas) y se ignoran las claves autogeneradas myia_*.
+   Nunca se registran en logs ni se devuelven en respuestas. */
+function parseBrowserKeys(req) {
+  try {
+    const raw = req.headers['x-myia-keys'];
+    if (!raw || String(raw).length > 4096) return {};
+    const j = JSON.parse(String(raw));
+    const out = {};
+    for (const [k, v] of Object.entries(j || {})) {
+      const s = String(v || '').trim();
+      if (s.length >= 8 && s.length <= 512 && !/[\s'";]/.test(s) && !/^myia_[a-z0-9-]+_[0-9a-f]{48}$/i.test(s)) out[k] = s;
+    }
+    return out;
+  } catch { return {}; }
+}
 const ENV_FILE = path.join(ROOT, '.env');
 function writeEnvVar(name, value) {
   let cur = fs.existsSync(ENV_FILE) ? fs.readFileSync(ENV_FILE, 'utf8') : '';
@@ -144,8 +161,16 @@ app.post('/api/chat', async (req, res) => {
   const hasImagesNow = Boolean(imagePath || imagePaths.length);
   const routing = await routeChatTask({ text, hasImage: hasImagesNow, states: statesNow }).catch(() => null);
   const reqPriority = req.body?.priority && typeof req.body.priority === 'object' ? req.body.priority : null;
-  const effectivePriority = routing?.geometryHint && (!reqPriority?.geometry || reqPriority.geometry === 'auto')
-    ? { ...(reqPriority || {}), geometry: routing.geometryHint }
+  // Puente de claves del navegador: token HF (ZeroGPU/Hunyuan) o clave TRELLIS (fal/runware)
+  // guardadas en el navegador por el usuario. Con imagen adjunta se fuerza la ruta 3D real:
+  // clave TRELLIS del navegador -> trellis; si no, token HF -> Hunyuan ZeroGPU.
+  const bkeys = parseBrowserKeys(req);
+  const hfToken = bkeys.hfToken || [bkeys.zerogpu, bkeys.hunyuan3d, bkeys.threeD].find((v) => v && v.startsWith('hf_')) || process.env.HF_TOKEN || '';
+  const browser3dKey = bkeys.threeD && !bkeys.threeD.startsWith('hf_') ? bkeys.threeD : '';
+  if (routing && (hfToken || browser3dKey)) { routing.label += ' · clave del navegador'; routing.browserKey = true; }
+  const forcedGeometry = hasImagesNow ? (browser3dKey ? 'trellis' : hfToken ? 'hunyuan3d' : routing?.geometryHint) : routing?.geometryHint;
+  const effectivePriority = forcedGeometry && (!reqPriority?.geometry || reqPriority.geometry === 'auto')
+    ? { ...(reqPriority || {}), geometry: forcedGeometry }
     : reqPriority;
   const convs = store.conversations();
   let conv = convs.find((c) => c.id === conversationId);
@@ -154,7 +179,7 @@ app.post('/api/chat', async (req, res) => {
   let out;
   const asksFor3d = /\b(3d|tridimensional|malla)\b/i.test(text) || (kind === 'build' && Boolean(imagePath || imagePaths.length));
   if (kind === 'build' || (asksFor3d && ['minecraft', 'micra', 'app3d'].includes(kind))) {
-    try { out = await build3dFromChat(text, imagePath, { sessionKind: kind, imagePaths, baseTaskId: String(req.body?.baseTaskId || ''), priority: effectivePriority }); }
+    try { out = await build3dFromChat(text, imagePath, { sessionKind: kind, imagePaths, baseTaskId: String(req.body?.baseTaskId || ''), priority: effectivePriority, hfToken, browser3dKey }); }
     catch (e) { console.error('[MY_IA coordinador 3D]', e); out = { source: 'error', reply: `No pude completar la tarea 3D: ${e.message}` }; }
   }
   if (!out && collaboration.coordinator.id !== 'airi-local' && llmCandidates().length) {
@@ -461,28 +486,40 @@ async function loadGradioClient() {
   gradioClientMod = req('@gradio/client');
   return gradioClientMod;
 }
-async function hunyuanRemoteGenerate({ imageAbs }) {
+async function hunyuanRemoteGenerate({ imageAbs, hfToken = '' }) {
   const HOST = 'https://tencent-hunyuan3d-2-1.hf.space';
   if (!imageAbs || !fs.existsSync(imageAbs)) throw new Error('Hunyuan3D remoto necesita una imagen de referencia');
   if (fs.statSync(imageAbs).size > MAX_THREE_D_REFERENCE_BYTES) throw new Error('La imagen de referencia supera 9 MB para Hunyuan3D');
   const { Client } = await loadGradioClient();
-  const client = await Client.connect(HOST);
   const blob = new Blob([fs.readFileSync(imageAbs)], { type: imageMimeFromPath(imageAbs) || 'image/png' });
   const base = { image: blob, mv_image_front: null, mv_image_back: null, mv_image_left: null, mv_image_right: null, guidance_scale: 5, seed: 1234, randomize_seed: false };
-  let result;
+  const attempt = async (token) => {
+    const client = await Client.connect(HOST, token ? { token } : undefined);
+    let result;
+    try {
+      result = await client.predict('/generation_all', { ...base, steps: 12, octree_resolution: 192, check_box_rembg: true, num_chunks: 4000 });
+    } catch (e) {
+      // Cupo ZeroGPU: reintentar solo la forma (shape_generation), más barato que forma+pintado
+      result = await client.predict('/shape_generation', { ...base, steps: 5, octree_resolution: 128, check_box_rembg: false, num_chunks: 1000 });
+    }
+    // Gradio envuelve los outputs con componente como { value: { path, url, ... }, __type__: 'update' }
+    const items = (result.data || []).map((d) => (d && typeof d === 'object' && d.value && typeof d.value === 'object') ? d.value : d);
+    const files = items.filter((d) => d && typeof d === 'object' && (d.url || d.path));
+    const glb = files.find((d) => String(d.path || d.url || '').toLowerCase().endsWith('.glb')) || files[0];
+    if (!glb) throw new Error('Hunyuan Space no devolvió un archivo descargable');
+    const url = glb.url ? (String(glb.url).startsWith('http') ? glb.url : HOST + glb.url) : HOST + '/file=' + encodeURIComponent(glb.path);
+    const dl = await fetch(url);
+    if (!dl.ok) throw new Error('Descarga GLB Hunyuan HTTP ' + dl.status);
+    return Buffer.from(await dl.arrayBuffer());
+  };
+  const token = String(hfToken || process.env.HF_TOKEN || '');
   try {
-    result = await client.predict('/generation_all', { ...base, steps: 12, octree_resolution: 192, check_box_rembg: true, num_chunks: 4000 });
-  } catch (e) {
-    // Cupo ZeroGPU: reintentar solo la forma (shape_generation), más barato que forma+pintado
-    result = await client.predict('/shape_generation', { ...base, steps: 5, octree_resolution: 128, check_box_rembg: false, num_chunks: 1000 });
+    return await attempt(token || undefined);
+  } catch (firstError) {
+    // Un token no válido no debe bloquear la ruta anónima gratuita del Space público.
+    if (!token) throw firstError;
+    try { return await attempt(undefined); } catch { throw firstError; }
   }
-  const files = (result.data || []).filter((d) => d && typeof d === 'object' && (d.url || d.path));
-  const glb = files.find((d) => String(d.path || d.url || '').toLowerCase().endsWith('.glb')) || files[0];
-  if (!glb) throw new Error('Hunyuan Space no devolvió un archivo descargable');
-  const url = glb.url ? (String(glb.url).startsWith('http') ? glb.url : HOST + glb.url) : HOST + '/file=' + encodeURIComponent(glb.path);
-  const dl = await fetch(url);
-  if (!dl.ok) throw new Error('Descarga GLB Hunyuan HTTP ' + dl.status);
-  return Buffer.from(await dl.arrayBuffer());
 }
 async function build3dFromChat(text, imagePathRel, opts = {}) {
   const sessionKind = String(opts.sessionKind || 'build');
@@ -536,7 +573,7 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
       const wantHunyuan = prefGeo === 'hunyuan3d';
       if (mode === 'generate' && wantHunyuan && imageUsable && prefGeo !== 'blender' && prefTex !== 'blender') {
         try {
-          const glbBuf = await hunyuanRemoteGenerate({ imageAbs: imageUsable });
+          const glbBuf = await hunyuanRemoteGenerate({ imageAbs: imageUsable, hfToken: String(opts.hfToken || process.env.HF_TOKEN || '') });
           const srcGlb = path.join(genAbsDir, 'fuente.glb');
           fs.writeFileSync(srcGlb, glbBuf);
           engine = 'Hunyuan3D-2.1 (GPU remota ZeroGPU vía Space oficial)';
@@ -582,7 +619,7 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
         geometry: prefGeo,
         hasImage: Boolean(imageUsable),
         selfHostedRuntimeAvailable: configuredProviders.some((candidate) => candidate.name === 'custom'),
-        trellisProviderAvailable: configuredProviders.length > 0,
+        trellisProviderAvailable: configuredProviders.length > 0 || Boolean(opts.browser3dKey),
         blenderAvailable: Boolean(findBlender()),
       });
       if (route.kind === 'unavailable') throw new Error(route.reason);
@@ -590,7 +627,7 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
         if (!modelStates().some((model) => model.id === 'hunyuan3d' && model.enabled)) {
           throw new Error('Hunyuan3D está desactivado en el coordinador de modelos.');
         }
-        const glbBuf = await hunyuanRemoteGenerate({ imageAbs: imageUsable });
+        const glbBuf = await hunyuanRemoteGenerate({ imageAbs: imageUsable, hfToken: String(opts.hfToken || process.env.HF_TOKEN || '') });
         if (glbBuf.toString('ascii', 0, 4) !== 'glTF') throw new Error('Hunyuan3D remoto no devolvió un GLB válido.');
         const srcGlb = path.join(genAbsDir, 'fuente.glb');
         fs.writeFileSync(srcGlb, glbBuf);
@@ -599,30 +636,48 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
         if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'autorig esqueleto humanoide' });
         else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
       } else if (route.kind === 'trellis-remote' || route.kind === 'self-hosted') {
-        const provider = route.kind === 'self-hosted'
-          ? configuredProviders.find((candidate) => candidate.name === 'custom')
-          : configuredProviders[0];
-        if (!provider) throw new Error('No hay proveedor 3D disponible para la selección solicitada.');
         const references = (route.kind === 'self-hosted' ? imageAbsList : imageAbsList.slice(0, 1)).map((abs) => {
           if (fs.statSync(abs).size > MAX_THREE_D_REFERENCE_BYTES) throw new Error('Cada imagen de referencia debe pesar 9 MB o menos.');
           return { name: path.basename(abs), mimeType: imageMimeFromPath(abs), buffer: fs.readFileSync(abs) };
         });
         const inferenceInput = createThreeDInferenceInput({ prompt: text, references });
-        const out = await generateThreeD(inferenceInput, [provider]);
-        let glbBuf;
-        if (out.buffer) glbBuf = out.buffer;
-        else {
-          const dl = await fetch(out.url);
-          if (!dl.ok) throw new Error(`Descarga del GLB de ${out.providerLabel}: HTTP ${dl.status}`);
-          glbBuf = Buffer.from(await dl.arrayBuffer());
+        let providerList;
+        if (route.kind === 'self-hosted') providerList = [configuredProviders.find((candidate) => candidate.name === 'custom')].filter(Boolean);
+        else if (configuredProviders[0]) providerList = [configuredProviders[0]];
+        else if (opts.browser3dKey) providerList = [
+          { name: 'fal', label: 'fal.ai · TRELLIS.2 (clave del navegador)', key: String(opts.browser3dKey) },
+          { name: 'runware', label: 'Runware · TRELLIS.2 (clave del navegador)', key: String(opts.browser3dKey) },
+        ];
+        if (!providerList?.length) throw new Error('No hay proveedor 3D disponible para la selección solicitada.');
+        try {
+          const out = await generateThreeD(inferenceInput, providerList);
+          let glbBuf;
+          if (out.buffer) glbBuf = out.buffer;
+          else {
+            const dl = await fetch(out.url);
+            if (!dl.ok) throw new Error(`Descarga del GLB de ${out.providerLabel}: HTTP ${dl.status}`);
+            glbBuf = Buffer.from(await dl.arrayBuffer());
+          }
+          if (glbBuf.toString('ascii', 0, 4) !== 'glTF') throw new Error(`${out.providerLabel} no devolvió un GLB válido.`);
+          const srcGlb = path.join(genAbsDir, 'fuente.glb');
+          fs.writeFileSync(srcGlb, glbBuf);
+          engine = `${route.kind === 'self-hosted' ? 'Motor 3D propio' : 'TRELLIS.2'} vía ${out.providerLabel}`;
+          providerName = out.provider;
+          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'autorig esqueleto humanoide' });
+          else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
+        } catch (trellisError) {
+          // Caída honesta: con token HF del navegador y la imagen, se intenta Hunyuan ZeroGPU.
+          const hfTok = String(opts.hfToken || process.env.HF_TOKEN || '');
+          if (!(hfTok && imageUsable)) throw trellisError;
+          const glbBuf = await hunyuanRemoteGenerate({ imageAbs: imageUsable, hfToken: hfTok });
+          if (glbBuf.toString('ascii', 0, 4) !== 'glTF') throw trellisError;
+          const srcGlb = path.join(genAbsDir, 'fuente.glb');
+          fs.writeFileSync(srcGlb, glbBuf);
+          engine = `Hunyuan3D-2.1 (ZeroGPU vía Space oficial con token HF del navegador; TRELLIS no respondió: ${trellisError.message})`;
+          providerName = 'hunyuan3d';
+          if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'autorig esqueleto humanoide' });
+          else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
         }
-        if (glbBuf.toString('ascii', 0, 4) !== 'glTF') throw new Error(`${out.providerLabel} no devolvió un GLB válido.`);
-        const srcGlb = path.join(genAbsDir, 'fuente.glb');
-        fs.writeFileSync(srcGlb, glbBuf);
-        engine = `${route.kind === 'self-hosted' ? 'Motor 3D propio' : 'TRELLIS.2'} vía ${out.providerLabel}`;
-        providerName = out.provider;
-        if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: srcGlb, imageAbs: '', prompt: 'autorig esqueleto humanoide' });
-        else fs.copyFileSync(srcGlb, path.join(genAbsDir, 'modelo.glb'));
       } else {
         await runBlenderOnce({ mode: 'edit', genAbsDir, sourceAbs: latest.abs, imageAbs: imageJoined, prompt: text });
         engine = 'Blender local (edición estructural/exportación; sin generación IA)';

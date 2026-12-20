@@ -354,6 +354,19 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     return 'myia_' + id + '_' + hex;
   }
   function ensureKeys(){ MODELS.forEach(function(m){ if(!getKey(m.id)) lsSet('myia.key.' + m.id, genKey(m.id)); }); }
+  /* Puente navegador -> API local (puerto 8000), aditivo y sin tocar el guardado de claves
+     ni el relay de Supabase: si guardaste un token HF real (hf_...) en ZeroGPU/Hunyuan/TRELLIS,
+     se registra en el .env de tu Setup con el mismo endpoint del panel de claves.
+     Las claves autogeneradas myia_* se ignoran; si la API local no responde, no pasa nada. */
+  var localKeySyncDone = {};
+  function syncLocalApiKeys(){
+    ['zerogpu','hunyuan3d','threeD'].forEach(function(id){
+      var v = (getKey(id) || '').trim();
+      if(!v || v.indexOf('hf_') !== 0 || localKeySyncDone[id] === v) return;
+      localKeySyncDone[id] = v;
+      try { fetch('http://127.0.0.1:8000/api/providers/keys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider: 'hf', key: v }) }).catch(function(){}); } catch(e){}
+    });
+  }
   function updateKeyStatus(id){
     var el = document.querySelector('[data-model="' + id + '"] [data-key-status]');
     if(!el) return;
@@ -550,6 +563,7 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
     var v = modalInput.value.trim();
     if(v.length < 8){ modalState.textContent = 'La clave necesita al menos 8 caracteres.'; return; }
     lsSet('myia.key.' + editingId, v);
+    syncLocalApiKeys();
     updateKeyStatus(editingId);
     var hash = null; try { hash = await hashKey(v); } catch(e){}
     if(hash){ rpcInvoke('set_myia_model_key', { p_model_id: DB_ID[editingId], p_sha256: hash }); broadcast('register-key', { modelId:editingId, keyHash:hash }); }
@@ -583,6 +597,7 @@ h1{font-size:34px;margin:26px 0 18px;text-shadow:0 0 22px rgba(25,227,194,.35)}
 
   hydrate();
   ensureKeys();
+  syncLocalApiKeys();
   render();
   loadSupabaseState();
 })();
