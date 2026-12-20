@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import ChatAiri from './ChatAiri';
-import { SessionBuild, SessionApp3d, SessionMinecraft, SessionMedia, SessionModels, SessionElectrical, SessionInject, loadTasks } from './sessions';
+import { SessionBuild, SessionApp3d, SessionMinecraft, SessionModels, SessionElectrical, SessionInject, loadTasks } from './sessions';
 
-type SessionId = 'chat' | 'build' | 'minecraft' | 'micra' | 'app3d' | 'media' | 'models' | 'electrical' | 'inject';
+type SessionId = 'chat' | 'build' | 'minecraft' | 'app3d' | 'models' | 'electrical' | 'inject';
 const TABS: { id: SessionId; label: string; desc: string }[] = [
   { id: 'chat', label: 'Chat', desc: 'Chat principal de Airi: conversa, programa, analiza archivos y deriva cada encargo a su sesión' },
   { id: 'build', label: 'Cuerpo', desc: 'Modelado 3D con IA estilo Blender: genera, edita, anima y exporta personajes' },
   { id: 'minecraft', label: 'Cuerpo Minecraft', desc: 'Personajes y paquetes Minecraft Bedrock (.mcaddon/.mcpack)' },
-  { id: 'micra', label: 'MICRA', desc: 'Taller general coordinado con las herramientas y modelos disponibles; no hay un motor MICRA específico registrado' },
-  { id: 'media', label: 'Editor de vídeos', desc: 'Editor multimedia con IA: clips, efectos, voz, subtítulos y línea de tiempo' },
   { id: 'app3d', label: 'APP 3D', desc: 'Aplicaciones y juegos 3D descargables: proyectos, esqueletos Unity/web/Android' },
   { id: 'electrical', label: 'Electricidad', desc: 'Circuitos, planos por piezas numeradas y proyectos de inventos' },
   { id: 'inject', label: 'Inyectar Código', desc: 'Conexión de equipo, drivers y firmware por USB' },
@@ -19,8 +17,6 @@ function SessionIcon({ id }: { id: SessionId }) {
   if (id === 'chat') return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 3v-3H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z" /><circle cx="8" cy="11" r="1" fill="currentColor" /><circle cx="12" cy="11" r="1" fill="currentColor" /><circle cx="16" cy="11" r="1" fill="currentColor" /></svg>;
   if (id === 'build') return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="m12 2.8 9 5.2v8l-9 5.2L3 16V8l9-5.2Z" /><path {...common} d="m3.3 8.1 8.7 5 8.7-5M12 13.1v7.7M7.5 5.4l9 5.2" /></svg>;
   if (id === 'minecraft') return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="1" fill="#69d24b" /><path d="M6.5 7h4v4h-4zM13.5 7h4v4h-4zM8 13h8v4H8zM10 17h4v2h-4z" fill="#06251d" /></svg>;
-  if (id === 'micra') return <svg viewBox="0 0 24 24" aria-hidden="true"><circle {...common} cx="12" cy="12" r="8.5" /><path {...common} d="M12 3.5v5m0 7v5m8.5-8.5h-5m-7 0h-5M8 8l2.2 2.2m3.6 3.6L16 16m0-8-2.2 2.2m-3.6 3.6L8 16" /><circle cx="12" cy="12" r="2" fill="currentColor" /></svg>;
-  if (id === 'media') return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="M4 8h16v13H4zM4 8l1-5 16 3-1 5" /><path {...common} d="m6 4 4 4m2-3 4 4m2-3 3 3M7 12h10M7 16h10" /></svg>;
   if (id === 'app3d') return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="10" y="6" width="12" height="11" rx="1.5" fill="#5bb7e8" stroke="currentColor" strokeWidth="1.3" /><path {...common} d="M13 20h6m-3-3v3" /><path d="M3.5 9.5h5v9h-5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2Z" fill="#52d18a" /><path {...common} d="m3 8 1.5-2m4 2L7 6m-2.5 7h.1m3.4 0H8" /></svg>;
   if (id === 'electrical') return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13.5 2.5-9 11h6l-.5 8 9-12h-6l.5-7Z" fill="#ffc52f" stroke="#ffc52f" strokeLinejoin="round" /></svg>;
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="m8.5 6-6 6 6 6M15.5 6l6 6-6 6M14 4l-4 16" /></svg>;
@@ -141,9 +137,7 @@ export default function App() {
             </>) : null}
             {session === 'build' && <SessionBuild onTask={onTask} />}
             {session === 'minecraft' && <SessionMinecraft onTask={onTask} />}
-            {session === 'micra' && <div className="panel"><h2>MICRA · Taller coordinado</h2><p>Esta sesión enruta cada solicitud a los modelos y herramientas registrados. No se ha encontrado un motor MICRA especializado en este proyecto; los proveedores no configurados se mostrarán como pendientes y no se simularán ejecuciones.</p></div>}
             {session === 'app3d' && <SessionApp3d onTask={onTask} />}
-            {session === 'media' && <SessionMedia onTask={onTask} />}
             {session === 'models' && <SessionModels onTask={onTask} />}
             {session === 'electrical' && <SessionElectrical onTask={onTask} />}
             {session === 'inject' && <SessionInject onTask={onTask} />}
