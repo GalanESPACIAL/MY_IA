@@ -167,7 +167,7 @@ async function tryNemotronClassify(text) {
   } catch { return null; }
 }
 
-export async function routeChatTask({ text = '', hasImage = false, states = [] } = {}) {
+export async function routeChatTask({ text = '', hasImage = false, states = [], preferredKind = '' } = {}) {
   const byId = new Map((states || []).map((s) => [s.id, s]));
   const nemotron = byId.get('nemotron');
   const nemotronEnabled = nemotron ? Boolean(nemotron.enabled) : true;
@@ -178,6 +178,9 @@ export async function routeChatTask({ text = '', hasImage = false, states = [] }
     if (external) { intent = { ...intent, kind: external, viaApi: true }; via = 'nemotron-api'; }
     else via = 'nemotron-reglas';
   }
+  // Chip de modo del compositor (🎨 Imagen / 🎬 Vídeo / ⬡ 3D / 💻 Código): orienta la intención.
+  const KIND_PREF = { image: 'image', video: 'video', '3d': hasImage ? '3d-image' : '3d-text', code: 'code' };
+  if (preferredKind && KIND_PREF[preferredKind]) { intent = { ...intent, kind: KIND_PREF[preferredKind] }; via += `+modo:${preferredKind}`; }
   const resolved = resolveRoute(intent, states);
   const routerName = via === 'nemotron-api' ? 'Nemotron (API externa)' : via === 'nemotron-reglas' ? 'Nemotron (reglas)' : 'Reglas (Nemotron desactivado)';
   const modelLabel = resolved.loraName && resolved.selectedId === 'anime-illustrious'

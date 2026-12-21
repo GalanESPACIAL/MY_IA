@@ -142,6 +142,91 @@ app.delete('/api/providers/keys/:provider', (req, res) => {
 app.get('/api/settings', (_req, res) => res.json(settings()));
 app.put('/api/settings', (req, res) => { const s = { ...settings(), ...(req.body || {}) }; if (typeof s.welcome === 'string') s.welcome = s.welcome.slice(0, 300); store.saveSettings(s); res.json(s); });
 
+/* Esfuerzo de razonamiento: plan real y verificable (no "pensamientos" inventados). */
+function buildReasoning({ effort = 'medium', routing, collaboration, hasImages = false, persistent = false } = {}) {
+  const steps = [];
+  const push = (title, detail, status = 'done') => steps.push({ n: steps.length + 1, title, detail, status });
+  push('Coordinador', routing ? `${routing.routerName} clasifica la petición como «${routing.kind}».` : 'Sin ruta: Airi responde en local.');
+  if (routing) push('Ruta elegida', `${routing.selectedName}${routing.available ? ' · disponible' : ` · ${routing.pendingReason}`}`, routing.available ? 'done' : 'blocked');
+  if (effort !== 'fast') {
+    push('Referencias', hasImages ? 'Imagen recibida; se usa como referencia del motor 3D.' : 'Sin imagen adjunta.', 'info');
+    const specialists = (collaboration?.specialists || []).slice(0, effort === 'medium' ? 2 : 6);
+    for (const s of specialists) push('Especialista', `${s.role}: ${s.model} — ${s.status === 'available' ? 'disponible' : s.status === 'disabled' ? 'desactivado' : 'requiere proveedor/runtime'}`, s.status === 'available' ? 'done' : 'blocked');
+  }
+  if (effort === 'high' || effort === 'max') {
+    for (const t of (collaboration?.localTools || [])) push('Herramienta local', `${t.role} — ${t.status === 'available' ? 'disponible' : 'no disponible'}`, t.status === 'available' ? 'done' : 'blocked');
+  }
+  if (effort === 'max' && routing?.chain?.length) {
+    for (const c of routing.chain) push('Alternativa', `${c.name}${c.status === 'available' ? ' · disponible' : ` · ${c.reason || c.status}`}`, c.status === 'available' ? 'done' : 'info');
+  }
+  if (persistent) push('Modo persistente', 'Se encadenarán herramientas hasta completar la tarea o bloquearse en un paso sin runtime.', 'info');
+  return { effort, steps };
+}
+
+/* ∞ Modo persistente: encadena herramientas reales (2D → 3D → código) corrigiendo el plan
+   cuando un paso falla. Se detiene al completar la cadena o al primer paso sin runtime/clave. */
+async function runAgentChain({ text = '', imageAbs = '', hfToken = '', effort = 'medium', routing = null, kind = 'chat' } = {}) {
+  const MAX = { fast: 1, medium: 2, high: 3, max: 4 }[effort] || 2;
+  const low = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const wants = [];
+  if (/(boceto|2d|imagen|dibujo|ilustracion|sketch)/.test(low)) wants.push('image');
+  if (/(3d|malla|modelo|reconstru|personaje|figura)/.test(low)) wants.push('3d');
+  if (/(codigo|script|bpy|python|javascript|html|programa)/.test(low)) wants.push('code');
+  if (!wants.length) wants.push(routing?.kind === 'code' ? 'code' : 'chat');
+  const steps = [];
+  let lastImageUrl = '';
+  let lastModelTask = null;
+  for (const stage of wants) {
+    if (steps.length >= MAX) { steps.push({ stage, status: 'skipped', detail: `límite de esfuerzo (${effort})` }); break; }
+    if (stage === 'image') {
+      try {
+        const img = await generateImage({ prompt: text, params: {} });
+        lastImageUrl = img.url;
+        steps.push({ stage, status: 'done', detail: `imagen generada con ${img.providerLabel || img.provider}`, result: img.url });
+      } catch (e) { steps.push({ stage, status: 'blocked', detail: String(e.message).slice(0, 180) }); break; }
+    } else if (stage === '3d') {
+      try {
+        let imageFor3d = imageAbs;
+        if (!imageFor3d && lastImageUrl) {
+          const dl = await fetch(lastImageUrl);
+          if (!dl.ok) throw new Error(`no pude descargar el boceto 2D (HTTP ${dl.status})`);
+          const rel = `_uploads/chat-downloads/${Date.now()}-agente.png`;
+          const abs = safeJoin(PROJECTS_ROOT, rel);
+          fs.mkdirSync(path.dirname(abs), { recursive: true });
+          fs.writeFileSync(abs, Buffer.from(await dl.arrayBuffer()));
+          imageFor3d = abs;
+        }
+        if (!imageFor3d) throw new Error('requiere una imagen de referencia (adjunta una o genera el boceto 2D)');
+        const glbBuf = await hunyuanRemoteGenerate({ imageAbs: imageFor3d, hfToken });
+        const taskId = newId();
+        const genRel = `_generados3d/${taskId}`;
+        const dir = safeJoin(PROJECTS_ROOT, genRel);
+        fs.mkdirSync(dir, { recursive: true });
+        const srcGlb = path.join(dir, 'fuente.glb');
+        fs.writeFileSync(srcGlb, glbBuf);
+        if (findBlender()) await runBlenderOnce({ mode: 'edit', genAbsDir: dir, sourceAbs: srcGlb, imageAbs: '', prompt: 'limpia el plano base del suelo y autorig esqueleto humanoide' });
+        else fs.copyFileSync(srcGlb, path.join(dir, 'modelo.glb'));
+        const stats = glbStats(path.join(dir, 'modelo.glb'));
+        const formats = ['GLB', 'BLEND', 'OBJ', 'FBX'].filter((f) => fs.existsSync(path.join(dir, { GLB: 'modelo.glb', BLEND: 'proyecto.blend', OBJ: 'modelo.obj', FBX: 'modelo.fbx' }[f])));
+        lastModelTask = addTask({ type: 'generate-3d', sessionKind: kind, prompt: text, status: 'completed', provider: 'hunyuan3d', agent: 'nemotron-agente', result: { url: relDownload(`${genRel}/modelo.glb`), abs: `${genRel}/modelo.glb`, name: text.slice(0, 60), engine: 'Hunyuan3D-2.1 (ZeroGPU · agente persistente)', provider: 'hunyuan3d', projectId: taskId, formats, stats, mode: 'generate' } });
+        steps.push({ stage, status: 'done', detail: 'GLB generado con Hunyuan3D-2.1 (ZeroGPU)', result: lastModelTask.result.url, taskId: lastModelTask.id });
+      } catch (e) { steps.push({ stage, status: 'blocked', detail: String(e.message).slice(0, 180) }); break; }
+    } else if (stage === 'code') {
+      try {
+        if (!llmCandidates().length) throw new Error('sin clave LLM (LLM_API_KEY/OPENROUTER_API_KEY en .env)');
+        const r = await chatWithFallback([
+          { role: 'system', content: 'Genera el script o código pedido, completo y comentado en español. Devuelve solo el código en un bloque.' },
+          { role: 'user', content: text + (lastModelTask ? `\nContexto: se generó el modelo 3D ${lastModelTask.result?.url}` : '') },
+        ]);
+        steps.push({ stage, status: 'done', detail: `código generado con ${r.providerLabel}`, code: r.reply });
+      } catch (e) { steps.push({ stage, status: 'blocked', detail: String(e.message).slice(0, 180) }); break; }
+    } else {
+      steps.push({ stage: 'chat', status: 'done', detail: 'respondido por el flujo normal del chat' });
+    }
+  }
+  return steps;
+}
+
 app.post('/api/chat', async (req, res) => {
   const { message = '', sessionKind = 'build', conversationId = '' } = req.body || {};
   const text = fixUtf8(String(message)).slice(0, 8000).trim();
@@ -176,9 +261,13 @@ app.post('/api/chat', async (req, res) => {
   // en .env; si no, reglas instantáneas). Nunca ejecuta modelos pendientes en local.
   const hasImagesNow = Boolean(imagePath || imagePaths.length);
   const manualModel = String(req.body?.manualModel || '').trim();
+  const effort = ['fast', 'medium', 'high', 'max'].includes(String(req.body?.effort)) ? String(req.body.effort) : 'medium';
+  const persistent = Boolean(req.body?.persistent);
+  const preferredKind = ['image', 'video', '3d', 'code'].includes(String(req.body?.preferredKind)) ? String(req.body.preferredKind) : '';
+  const mediaPaths = Array.isArray(req.body?.mediaPaths) ? req.body.mediaPaths.slice(0, 4).map(String) : [];
   // Manual: el selector del chat omite al coordinador y va directo al modelo elegido.
   const routing = (manualModel && routeManual(manualModel, statesNow))
-    || await routeChatTask({ text, hasImage: hasImagesNow, states: statesNow }).catch(() => null);
+    || await routeChatTask({ text, hasImage: hasImagesNow, states: statesNow, preferredKind }).catch(() => null);
   const reqPriority = req.body?.priority && typeof req.body.priority === 'object' ? req.body.priority : null;
   // Puente de claves del navegador: token HF (ZeroGPU/Hunyuan) o clave TRELLIS (fal/runware)
   // guardadas en el navegador por el usuario. Con imagen adjunta se fuerza la ruta 3D real:
@@ -196,7 +285,7 @@ app.post('/api/chat', async (req, res) => {
   const convs = store.conversations();
   let conv = convs.find((c) => c.id === conversationId);
   if (!conv) { conv = { id: newId(), sessionKind: kind, title: text.slice(0, 60), messages: [], createdAt: nowISO() }; convs.unshift(conv); }
-  conv.messages.push({ role: 'user', content: text, at: nowISO() });
+  conv.messages.push({ role: 'user', content: text, mediaPaths: mediaPaths.length ? mediaPaths : undefined, at: nowISO() });
   let out;
   const asksFor3d = /\b(3d|tridimensional|malla)\b/i.test(text) || (kind === 'build' && Boolean(imagePath || imagePaths.length));
   // Manual 2D (FLUX, Qwen-Image, Anime+LoRA…): intenta generar la imagen de verdad; sin proveedor lo dice.
@@ -256,7 +345,17 @@ app.post('/api/chat', async (req, res) => {
     }
   } else if (!out) out = replyLocal(text, kind, collaboration);
   if (routing) out.routing = routing;
-  conv.messages.push({ role: 'airi', content: out.reply, source: out.source, coordination: collaboration, routing: routing || undefined, imageUrl: out.imageUrl || undefined, downloads: out.downloads || undefined, at: nowISO() });
+  // Esfuerzo de razonamiento: bloque plegable con el plan real (ruta, especialistas, herramientas, alternativas).
+  out.reasoning = buildReasoning({ effort, routing, collaboration, hasImages: hasImagesNow, persistent });
+  if (persistent) {
+    const agentSteps = await runAgentChain({ text, imageAbs: imagePath ? safeJoin(PROJECTS_ROOT, imagePath) : '', hfToken, effort, routing, kind }).catch(() => []);
+    out.agentSteps = agentSteps;
+    const done = agentSteps.filter((s) => s.status === 'done').length;
+    const blocked = agentSteps.find((s) => s.status === 'blocked');
+    out.reply += `\n\n∞ Agente persistente: ${done} paso(s) completados${blocked ? ` · bloqueado en «${blocked.stage}»: ${blocked.detail}` : agentSteps.length ? ' · cadena completada' : ''}.`;
+  }
+  if (mediaPaths.length) out.reply += `\n\n📎 Guardé ${mediaPaths.length} archivo(s) de audio/vídeo en Proyectos. Su análisis o transformación necesita el proveedor multimodal correspondiente (Gemma/LTX), que aún no está conectado; no se simuló el análisis.`;
+  conv.messages.push({ role: 'airi', content: out.reply, source: out.source, coordination: collaboration, routing: routing || undefined, imageUrl: out.imageUrl || undefined, downloads: out.downloads || undefined, reasoning: out.reasoning, agentSteps: out.agentSteps || undefined, at: nowISO() });
   conv.updatedAt = nowISO(); store.saveConversations(convs.slice(0, 100));
   res.json({ conversationId: conv.id, ...out, coordination: collaboration, routing });
 });

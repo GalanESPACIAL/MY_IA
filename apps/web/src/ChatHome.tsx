@@ -1,8 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from './api';
+import { api, saveBlob } from './api';
 import { speak } from './voice';
 
-type Msg = { role: string; content: string; source?: string; images?: string[]; routing?: any; coordination?: any; imageUrl?: string; downloads?: { label: string; url: string }[] };
+type Msg = { role: string; content: string; source?: string; images?: string[]; routing?: any; coordination?: any; imageUrl?: string; downloads?: { label: string; url: string }[]; reasoning?: any; agentSteps?: any[]; model?: { taskId: string; url: string; name?: string } };
+
+const CHAT_GROUPS: { label: string; ids: string[] }[] = [
+  { label: 'Modelos 3D', ids: ['threeD', 'hunyuan3d', 'triposg', 'step1x3d', 'zerogpu'] },
+  { label: 'Imágenes 2D / LoRAs', ids: ['image', 'flux3-klein', 'qwen-image', 'anime-illustrious', 'tifa-lora', 'dva-lora', 'chunli-lora'] },
+  { label: 'Vídeo', ids: ['video'] },
+  { label: 'Texto / Código', ids: ['gemma', 'llm', 'nemotron', 'tts'] },
+];
+const INFO: Record<string, string> = { zerogpu: 'ZeroGPU · GPU remota (infraestructura)', tts: 'Kokoro-82M · voz local (TTS)' };
+const MODE_CHIPS: { id: string; label: string; models: string }[] = [
+  { id: 'image', label: '🎨 Imagen', models: 'Qwen-Image-2.1 · FLUX.3 Klein · FLUX.1-schnell · Anime Desire + LoRAs' },
+  { id: 'video', label: '🎬 Vídeo', models: 'LTX-2.3 Video' },
+  { id: '3d', label: '⬡ 3D', models: 'Hunyuan3D-2.1 · TripoSG · Step1X-3D · TRELLIS.2-4B' },
+  { id: 'code', label: '💻 Código', models: 'Qwen3-Coder-Next' },
+];
+const codeBlock = (text: string) => {
+  const m = String(text || '').match(/```([a-z0-9+#.]*)\r?\n([\s\S]*?)```/i);
+  return m ? { lang: (m[1] || 'text').toLowerCase(), code: m[2] } : null;
+};
 
 /** Sesión «Chat» rediseñada estilo Qwen (sidebar + compositor central) con la identidad verde neón de MY_IA. */
 export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpenSettings, llmDetail, llmCandidates, onSelectProvider }: {
@@ -18,8 +36,17 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
   const [search, setSearch] = useState('');
   const [listening, setListening] = useState(false);
   const [pendingImgs, setPendingImgs] = useState<{ file: File; url: string }[]>([]);
+  const [pendingMedia, setPendingMedia] = useState<{ file: File; url: string; type: string }[]>([]);
   const [creations, setCreations] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
+  const [modelStates, setModelStates] = useState<any[]>([]);
+  const [pickedModel, setPickedModel] = useState('');
+  const [effort, setEffort] = useState('medium');
+  const [persistent, setPersistent] = useState(false);
+  const [quickMode, setQuickMode] = useState('');
+  const [canvas, setCanvas] = useState<{ lang: string; code: string } | null>(null);
+  const [canvasCode, setCanvasCode] = useState('');
+  const [canvasPreview, setCanvasPreview] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const msgsRef = useRef<HTMLDivElement>(null);
 
@@ -31,12 +58,13 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
     void (async () => {
       try { setProjects((await api.projects()) as any[]); } catch { /* noop */ }
       try { setCreations(((await api.tasks('?type=generate-3d&status=completed&limit=6')) as any[])); } catch { /* noop */ }
+      try { setModelStates((await api.modelsStates()) as any[]); } catch { /* noop */ }
     })();
     if (convId) {
       void (async () => {
         try {
           const full = await api.conversation(convId);
-          setMsgs((full.messages || []).map((m: any) => ({ role: m.role, content: m.content, source: m.source, routing: m.routing, coordination: m.coordination, imageUrl: m.imageUrl, downloads: m.downloads })));
+          setMsgs((full.messages || []).map((m: any) => ({ role: m.role, content: m.content, source: m.source, routing: m.routing, coordination: m.coordination, imageUrl: m.imageUrl, downloads: m.downloads, reasoning: m.reasoning, agentSteps: m.agentSteps })));
         } catch { /* conversación inexistente */ }
       })();
     }
@@ -52,7 +80,7 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
     try {
       const full = await api.conversation(c.id);
       setConvId(c.id); localStorage.setItem('myia-conv-chat', c.id);
-      setMsgs((full.messages || []).map((m: any) => ({ role: m.role, content: m.content, source: m.source, routing: m.routing, coordination: m.coordination, imageUrl: m.imageUrl, downloads: m.downloads })));
+      setMsgs((full.messages || []).map((m: any) => ({ role: m.role, content: m.content, source: m.source, routing: m.routing, coordination: m.coordination, imageUrl: m.imageUrl, downloads: m.downloads, reasoning: m.reasoning, agentSteps: m.agentSteps })));
     } catch { /* noop */ }
   };
   const deleteCurrent = async () => {
@@ -82,8 +110,11 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
 
   const importFiles = (files: FileList | null) => {
     if (!files?.length) return;
-    const imgs = Array.from(files).filter((f) => f.type.startsWith('image/'));
+    const all = Array.from(files);
+    const imgs = all.filter((f) => f.type.startsWith('image/'));
+    const media = all.filter((f) => f.type.startsWith('audio/') || f.type.startsWith('video/'));
     if (imgs.length) setPendingImgs((p) => [...p, ...imgs.map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, 4));
+    if (media.length) setPendingMedia((p) => [...p, ...media.map((file) => ({ file, url: URL.createObjectURL(file), type: file.type.split('/')[0] }))].slice(0, 4));
   };
   const toggleMic = () => {
     const Rec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -95,6 +126,28 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
     try { rec.start(); setListening(true); } catch { setListening(false); }
   };
   const speakMsg = async (m: Msg) => { try { await speak(m.content, voice); } catch { /* noop */ } };
+  // Puente a la sesión Cuerpo (sin modificarla): envía la imagen al pipeline 3D real y muestra el resultado aquí.
+  const reconstruct = async (url: string) => {
+    if (busy) return;
+    setBusy(true);
+    setMsgs((m) => [...m, { role: 'user', content: '⬡ Enviar a Cuerpo: reconstruir esta imagen en 3D' }]);
+    try {
+      const r = await api.chat('Reconstruye esta imagen en 3D con materiales PBR y esqueleto automático', 'build', undefined, { imageUrl: url });
+      const model = r.task?.type === 'generate-3d' && r.task.status === 'completed'
+        ? { taskId: r.task.id, url: r.task.result?.url || '', name: r.task.result?.name }
+        : undefined;
+      setMsgs((m) => [...m, { role: 'airi', content: r.reply, source: r.source, routing: r.routing, downloads: r.downloads, model }]);
+      onTask?.();
+    } catch (e: any) {
+      setMsgs((m) => [...m, { role: 'airi', content: `No pude reconstruir la imagen en 3D (${e.message}).`, source: 'error' }]);
+    } finally { setBusy(false); }
+  };
+  const openCanvas = (cb: { lang: string; code: string }) => { setCanvas(cb); setCanvasCode(cb.code); setCanvasPreview(''); };
+  const downloadCanvas = () => {
+    if (!canvas) return;
+    const ext = { html: 'html', js: 'js', javascript: 'js', python: 'py', py: 'py', bpy: 'py', json: 'json', svg: 'svg', css: 'css' }[canvas.lang] || 'txt';
+    saveBlob(new Blob([canvasCode], { type: 'text/plain' }), `MYIA_canvas.${ext}`);
+  };
 
   const send = async () => {
     const text = input.trim();
@@ -102,16 +155,27 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
     setInput(''); setBusy(true);
     setMsgs((m) => [...m, { role: 'user', content: text || '(imágenes adjuntas)', images: pendingImgs.map((p) => p.url) }]);
     try {
-      let extra: any = {};
+      const extra: any = { effort, persistent };
+      if (pickedModel) extra.manualModel = pickedModel;
+      if (quickMode) extra.preferredKind = quickMode;
       if (pendingImgs.length) {
         const up = await api.upload(pendingImgs.map((p) => p.file), 'chat-reference');
         const paths = (up.files || []).map((f: any) => f.stored).filter(Boolean);
         if (paths.length) { extra.imagePaths = paths; extra.imagePath = paths[0]; setPendingImgs([]); }
       }
-      const r = await api.chat(text || 'Revisa las imágenes adjuntas', 'chat', convId || undefined, Object.keys(extra).length ? extra : undefined);
+      if (pendingMedia.length) {
+        const up = await api.upload(pendingMedia.map((p) => p.file), 'chat-media');
+        const paths = (up.files || []).map((f: any) => f.stored).filter(Boolean);
+        if (paths.length) { extra.mediaPaths = paths; setPendingMedia([]); }
+      }
+      const r = await api.chat(text || 'Revisa los archivos adjuntos', 'chat', convId || undefined, extra);
       if (r.conversationId) { setConvId(r.conversationId); localStorage.setItem('myia-conv-chat', r.conversationId); }
-      setMsgs((m) => [...m, { role: 'airi', content: r.reply, source: r.source, routing: r.routing, coordination: r.coordination, imageUrl: r.imageUrl, downloads: r.downloads }]);
+      const model = r.task?.type === 'generate-3d' && r.task.status === 'completed'
+        ? { taskId: r.task.id, url: r.task.result?.url || '', name: r.task.result?.name }
+        : undefined;
+      setMsgs((m) => [...m, { role: 'airi', content: r.reply, source: r.source, routing: r.routing, coordination: r.coordination, imageUrl: r.imageUrl, downloads: r.downloads, reasoning: r.reasoning, agentSteps: r.agentSteps, model }]);
       onTask?.(); void loadConvs();
+      try { setCreations(((await api.tasks('?type=generate-3d&status=completed&limit=6')) as any[])); } catch { /* noop */ }
     } catch (e: any) {
       setMsgs((m) => [...m, { role: 'airi', content: `El backend no responde (${e.message}). Inicia la API o el escritorio de MY_IA y reintento.`, source: 'error' }]);
     } finally { setBusy(false); }
@@ -182,6 +246,26 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
       </aside>
 
       <main className="qwen-main">
+        <div className="qwen-top">
+          <select className="qwen-topsel" value={pickedModel} onChange={(e) => setPickedModel(e.target.value)} aria-label="Selector de modelo" title="Auto: decide Nemotron · Manual: va directo al modelo">
+            <option value="">🧭 Auto · Nemotron</option>
+            {CHAT_GROUPS.map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {g.ids.map((id) => {
+                  const s = INFO[id] ? { id, name: INFO[id], enabled: true, info: true } : modelStates.find((x) => x.id === id);
+                  return s ? <option key={id} value={id} disabled={s.info}>{s.enabled ? '🟢' : '⚪'} {s.name}</option> : null;
+                })}
+              </optgroup>
+            ))}
+          </select>
+          <select className="qwen-topsel" value={effort} onChange={(e) => setEffort(e.target.value)} aria-label="Esfuerzo de razonamiento" title="Profundidad del bloque de razonamiento">
+            <option value="fast">⚡ Esfuerzo: Rápido</option>
+            <option value="medium">🧠 Esfuerzo: Medio</option>
+            <option value="high">🔎 Esfuerzo: Alto</option>
+            <option value="max">♾ Esfuerzo: Máximo</option>
+          </select>
+          <button type="button" className={`qwen-persist${persistent ? ' on' : ''}`} onClick={() => setPersistent((v) => !v)} aria-pressed={persistent} title="Modo persistente: Nemotron encadena herramientas (2D → 3D → código) corrigiendo fallos hasta completar la tarea">∞ Modo Persistente (Agente)</button>
+        </div>
         {msgs.length > 0 || convId ? (
           <div className="qwen-chatbar">
             <span className="qwen-chat-title" title="Conversación abierta">{convs.find((c) => c.id === convId)?.title || 'Chat actual'}</span>
@@ -203,9 +287,36 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
                   {m.source ? <span className="qwen-src">{m.source === 'llm-provider' ? 'modelo conectado' : m.source}</span> : null}
                   {m.routing?.label ? <span className="qwen-src">🧭 {m.routing.label}</span> : null}
                 </div>
+                {m.reasoning ? (
+                  <details className="qwen-reason">
+                    <summary>🧠 Razonamiento · esfuerzo {m.reasoning.effort}</summary>
+                    {(m.reasoning.steps || []).map((s: any) => (
+                      <div key={s.n} className={`qwen-rstep ${s.status}`}><b>{s.status === 'done' ? '✅' : s.status === 'blocked' ? '⛔' : 'ℹ️'} {s.title}</b><span>{s.detail}</span></div>
+                    ))}
+                    {m.agentSteps?.length ? (
+                      <div className="qwen-rstep"><b>∞ Agente persistente</b>
+                        {m.agentSteps.map((s: any, k: number) => <span key={k}>{s.status === 'done' ? '✅' : s.status === 'blocked' ? '⛔' : '⏭'} {s.stage}: {s.detail}{s.result ? ` → ${s.result}` : ''}</span>)}
+                      </div>
+                    ) : null}
+                  </details>
+                ) : null}
                 {m.images?.length ? <div className="msg-imgs">{m.images.map((src, j) => <img key={j} src={src} alt="Referencia adjunta" />)}</div> : null}
                 {m.imageUrl ? <div className="msg-imgs"><img src={m.imageUrl} alt="Imagen generada" /></div> : null}
                 <div className="qwen-text">{m.content}</div>
+                {(() => { const cb = codeBlock(m.content); return cb ? <button type="button" className="qwen-mini qwen-canvasbtn" onClick={() => openCanvas(cb)}>⌗ Abrir en Canvas</button> : null; })()}
+                {m.imageUrl ? (
+                  <div className="qwen-media-actions">
+                    <a className="qwen-mini" href={m.imageUrl} download="MYIA_imagen.png">⬇ Descargar</a>
+                    <button type="button" className="qwen-mini" onClick={() => void reconstruct(m.imageUrl!)}>⬡ Enviar a Cuerpo</button>
+                  </div>
+                ) : null}
+                {m.model ? (
+                  <div className="qwen-media-actions">
+                    <a className="qwen-mini" href={m.model.url} download="MYIA_modelo.glb">⬇ Descargar</a>
+                    <button type="button" className="qwen-mini" onClick={() => { localStorage.setItem('myia-base3d', m.model!.taskId); onOpenSession('build'); }}>⬡ Enviar a Cuerpo</button>
+                    <button type="button" className="qwen-mini" onClick={() => onOpenSession('minecraft')}>⛏ Enviar a Cuerpo Minecraft</button>
+                  </div>
+                ) : null}
                 {m.downloads?.length ? <div className="msg-downloads">{m.downloads.map((d) => <a key={d.url} className="mini" href={d.url} download>{d.label}</a>)}</div> : null}
                 {m.coordination ? (
                   <details className="qwen-coord">
@@ -220,20 +331,33 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
           </div>
         )}
 
-        {pendingImgs.length ? (
-          <div className="attach-row" aria-label="Imágenes adjuntas listas para enviar">
+        {(pendingImgs.length || pendingMedia.length) ? (
+          <div className="attach-row" aria-label="Archivos adjuntos listos para enviar">
             {pendingImgs.map((p, i) => (
-              <span key={i} className="attach-thumb">
+              <span key={'i' + i} className="attach-thumb">
                 <img src={p.url} alt="Vista previa" />
                 <button type="button" onClick={() => { URL.revokeObjectURL(p.url); setPendingImgs((cur) => cur.filter((_, j) => j !== i)); }} aria-label="Quitar imagen">✕</button>
+              </span>
+            ))}
+            {pendingMedia.map((p, i) => (
+              <span key={'m' + i} className="attach-thumb media-chip">
+                <span aria-hidden="true">{p.type === 'audio' ? '🎧' : '🎬'}</span>
+                <span className="media-chip-name">{p.file.name.slice(0, 22)}</span>
+                <button type="button" onClick={() => { URL.revokeObjectURL(p.url); setPendingMedia((cur) => cur.filter((_, j) => j !== i)); }} aria-label="Quitar archivo">✕</button>
               </span>
             ))}
           </div>
         ) : null}
 
+        <div className="qwen-modes" aria-label="Modo rápido del mensaje">
+          {MODE_CHIPS.map((c) => (
+            <button key={c.id} type="button" className={`qwen-chip${quickMode === c.id ? ' on' : ''}`} onClick={() => setQuickMode((v) => v === c.id ? '' : c.id)} title={c.models} aria-pressed={quickMode === c.id}>{c.label}</button>
+          ))}
+          <span className="qwen-modes-hint">{quickMode ? MODE_CHIPS.find((c) => c.id === quickMode)?.models : 'Auto: Nemotron reparte entre tus modelos'}</span>
+        </div>
         <div className="qwen-composer">
-          <button type="button" className="qwen-round" onClick={() => fileRef.current?.click()} title="Adjuntar imagen" aria-label="Adjuntar imagen">＋</button>
-          <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { importFiles(e.target.files); e.target.value = ''; }} />
+          <button type="button" className="qwen-round" onClick={() => fileRef.current?.click()} title="Adjuntar imagen, audio o vídeo" aria-label="Adjuntar imagen, audio o vídeo">＋</button>
+          <input ref={fileRef} type="file" accept="image/*,audio/*,video/*" multiple hidden onChange={(e) => { importFiles(e.target.files); e.target.value = ''; }} />
           <input className="qwen-input" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void send(); }} placeholder="Preguntar a Airi" aria-label="Mensaje para Airi" />
           {llmCandidates && llmCandidates.length > 1 ? (
             <select className="qwen-auto" value={llmDetail?.provider || ''} onChange={(e) => onSelectProvider?.(e.target.value)} title="Proveedor LLM (se guarda en Ajustes del servidor)" aria-label="Modelo / proveedor LLM">
@@ -249,6 +373,21 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
           ))}
         </div>
       </main>
+      {canvas ? (
+        <aside className="qwen-canvas" aria-label="Canvas de código">
+          <div className="qwen-canvas-head">
+            <b>⌗ Canvas · {canvas.lang}</b>
+            <button type="button" className="qwen-mini" onClick={() => { void navigator.clipboard?.writeText(canvasCode); }}>⧉ Copiar</button>
+            <button type="button" className="qwen-mini" onClick={downloadCanvas}>⬇ Descargar</button>
+            {['html', 'js', 'javascript', 'svg'].includes(canvas.lang) ? <button type="button" className="qwen-mini" onClick={() => setCanvasPreview(canvasCode)}>▶ Vista previa</button> : null}
+            <button type="button" className="qwen-mini" onClick={() => { setCanvas(null); setCanvasPreview(''); }} aria-label="Cerrar canvas">✕</button>
+          </div>
+          <textarea className="qwen-canvas-code" value={canvasCode} onChange={(e) => setCanvasCode(e.target.value)} spellCheck={false} aria-label="Código editable del canvas" />
+          {canvasPreview ? (
+            <iframe className="qwen-canvas-frame" title="Vista previa en vivo" sandbox="allow-scripts" srcDoc={['html', 'svg'].includes(canvas.lang) ? canvasPreview : `<!doctype html><html><body style="margin:0;background:#04141c;color:#e8fff8"><script>${canvasPreview}<\/script></body></html>`} />
+          ) : null}
+        </aside>
+      ) : null}
     </div>
   );
 }

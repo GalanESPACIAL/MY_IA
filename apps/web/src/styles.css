@@ -855,3 +855,32 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { bord
 .qwen-chat-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--muted); }
 .qwen-chatbar .qwen-mini { border: 1px solid var(--line); padding: 4px 9px; font-size: 11.5px; }
 .qwen-chatbar .qwen-mini:hover { border-color: var(--neon); }
+
+/* Chat: barra superior (modelo/esfuerzo/persistente), razonamiento, canvas y adjuntos */
+.qwen-shell { position: relative; }
+.qwen-top { width: 100%; max-width: 800px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.qwen-topsel { width: auto; max-width: 265px; font-size: 12px; padding: 5px 8px; background: rgba(6,26,34,.9); }
+.qwen-persist { font-size: 11.5px; padding: 5px 10px; border-radius: 999px; background: transparent; border: 1px solid var(--line); color: var(--muted); box-shadow: none; font-weight: 400; }
+.qwen-persist:hover { color: var(--neon); border-color: var(--neon); filter: none; }
+.qwen-persist.on { color: #02261a; background: linear-gradient(90deg, var(--neon), #00bfa6); border-color: var(--neon); font-weight: 700; }
+.qwen-reason { margin: 4px 0 8px; font-size: 12px; border-left: 2px solid var(--line); padding-left: 8px; }
+.qwen-reason summary { cursor: pointer; color: var(--cyan); }
+.qwen-rstep { display: flex; flex-direction: column; gap: 1px; margin: 4px 0; }
+.qwen-rstep b { font-size: 11.5px; }
+.qwen-rstep span { color: var(--muted); font-size: 11px; }
+.qwen-rstep.blocked b { color: var(--warn); }
+.qwen-canvasbtn { margin: 4px 0; }
+.qwen-media-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.qwen-media-actions .qwen-mini { border: 1px solid var(--line); padding: 4px 9px; text-decoration: none; color: var(--muted); }
+.qwen-media-actions .qwen-mini:hover { color: var(--neon); border-color: var(--neon); }
+.qwen-modes { width: 100%; max-width: 800px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.qwen-modes-hint { font-size: 10.5px; color: var(--muted); }
+.qwen-chip.on { color: #02261a; background: linear-gradient(90deg, var(--neon), #00bfa6); border-color: var(--neon); font-weight: 700; }
+.media-chip { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: rgba(0,230,138,.06); font-size: 11px; }
+.media-chip-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qwen-canvas { position: absolute; z-index: 30; top: 10px; right: 10px; bottom: 10px; width: min(48%, 470px); display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--neon); border-radius: 14px; background: rgba(3,20,26,.97); box-shadow: 0 10px 40px rgba(0,0,0,.55); }
+.qwen-canvas-head { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 12px; }
+.qwen-canvas-head b { flex: 1; }
+.qwen-canvas-code { flex: 1; min-height: 120px; font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12px; resize: none; background: #04141c; }
+.qwen-canvas-frame { flex: 1; min-height: 160px; border: 1px solid var(--line); border-radius: 10px; background: #04141c; }
+@media (max-width: 900px) { .qwen-canvas { width: calc(100% - 20px); } }
