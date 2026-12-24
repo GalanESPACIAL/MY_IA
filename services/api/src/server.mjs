@@ -183,10 +183,20 @@ if w0 / h0 > target:
     nw = int(h0 * target); x0 = (w0 - nw) // 2; arr = arr[:, x0:x0 + nw]
 else:
     nh = int(w0 / target); y0 = (h0 - nh) // 2; arr = arr[y0:y0 + nh, :]
+# Corrección de color: sin esto, la vista Filmic/AgX al guardar apaga y desatura la imagen.
+lum = arr[:, :, :3].mean(axis=2)
+lo, hi = np.percentile(lum, [1, 99])
+if hi > lo:
+    arr[:, :, :3] = np.clip((arr[:, :, :3] - lo) / (hi - lo), 0, 1)
+gray = arr[:, :, :3].mean(axis=2, keepdims=True)
+arr[:, :, :3] = np.clip(gray + (arr[:, :, :3] - gray) * 1.22, 0, 1)
 ch, cw = arr.shape[:2]
 out = bpy.data.images.new('up', cw, ch, alpha=False)
 out.pixels = arr[::-1].ravel().astype(np.float32)
 out.scale(3840, 2160)
+sc = bpy.context.scene
+sc.view_settings.view_transform = 'Raw'
+sc.view_settings.look = 'None'
 out.filepath_raw = dst; out.file_format = 'PNG'; out.save()
 print('UPSCALE_OK')
 `;
