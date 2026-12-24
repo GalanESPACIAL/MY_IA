@@ -145,19 +145,23 @@ async function imageVia(c, prompt, params) {
     return { buffer: Buffer.from(await dl.arrayBuffer()), contentType: 'image/png' };
   }
   if (c.name === 'pollinations') {
-    // Respaldo gratuito sin clave (image.pollinations.ai, modelo flux). Solo se usa si los proveedores con clave/Space fallan.
+    // Respaldo gratuito sin clave (image.pollinations.ai). Solo se usa si los proveedores con clave/Space fallan.
     const aspect = params?.aspect || '16:9';
-    const [w, h] = aspect === '9:16' ? [576, 1024] : aspect === '1:1' ? [1024, 1024] : [1280, 720];
-    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${w}&height=${h}&seed=42&model=flux&nologo=true`;
+    const [w, h] = aspect === '9:16' ? [576, 1024] : aspect === '1:1' ? [1024, 1024] : [1024, 576];
+    const rawPrompt = String(prompt || '');
+    const model = /realist|fotorreal|photoreal/i.test(rawPrompt) ? 'flux-realism' : 'flux';
+    const wrapped = `${rawPrompt}, sharp focus, high detail, clean anatomy, natural hands and proportions, high resolution, studio lighting`;
+    const seed = Math.floor(Math.random() * 1000000);
+    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(wrapped)}?width=${w}&height=${h}&seed=${seed}&model=${model}&enhance=true&nologo=true`;
     // Límite gratuito: 1 imagen cada ~45 s por red (HTTP 402 con Retry-after): esperar y reintentar.
     let dl = null; let lastErr = '';
     for (let intento = 0; intento < 3; intento++) {
       dl = await fetch(url, { headers: { 'User-Agent': 'MY_IA/1.4' } });
       if (dl.ok) break;
       lastErr = 'HTTP ' + dl.status;
-      if (dl.status !== 402 && dl.status !== 429) break;
+      if (dl.status !== 402 && dl.status !== 429 && dl.status !== 503) break;
       const body = await dl.text().catch(() => '');
-      const retryAfter = Number(dl.headers.get('retry-after')) || Number(body.match(/Retry after (\d+)s/)?.[1]) || 45;
+      const retryAfter = Number(dl.headers.get('retry-after')) || Number(body.match(/Retry after (\d+)s/)?.[1]) || (dl.status === 503 ? 20 : 45);
       await new Promise((r) => setTimeout(r, Math.min(65000, Math.max(5000, retryAfter * 1000))));
     }
     if (!dl || !dl.ok) throw new Error('Pollinations ' + (lastErr || 'sin respuesta'));

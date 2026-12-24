@@ -40,11 +40,18 @@ try {
     Invoke-WebRequest 'http://127.0.0.1:8000/api/files/zip' -Method Post -ContentType 'application/json' -Body (@{ files = @($up.files[0].stored) } | ConvertTo-Json) -OutFile $zipBytes
     Check 'POST /api/files/zip (PK valido >100B; 1 archivo ~184B)' ((Get-Item $zipBytes).Length -gt 100)
   }
-  $media = Invoke-WebRequest 'http://127.0.0.1:8000/api/media/generate' -Method Post -ContentType 'application/json' -Body '{"kind":"image","prompt":"audit"}' -UseBasicParsing
-  $mediaBody = $media.Content | ConvertFrom-Json
-  # Con HF_TOKEN el Space FLUX genera de verdad (200 completed); sin ningun proveedor debe ser 202 needs-provider. Nunca una mezcla falsa.
-  $mediaReal = ($media.StatusCode -eq 200 -and $mediaBody.task.status -eq 'completed')
-  Check "media: genera con proveedor real o 202 needs-provider (HTTP $($media.StatusCode), tarea $($mediaBody.task.status))" ($mediaReal -or ($media.StatusCode -eq 202 -and $mediaBody.task.status -eq 'needs-provider'))
+  $mediaStatus = 0; $mediaBody = $null
+  try {
+    $media = Invoke-WebRequest 'http://127.0.0.1:8000/api/media/generate' -Method Post -ContentType 'application/json' -Body '{"kind":"image","prompt":"audit"}' -UseBasicParsing -TimeoutSec 300
+    $mediaStatus = $media.StatusCode; $mediaBody = $media.Content | ConvertFrom-Json
+  } catch {
+    $mediaStatus = [int]$_.Exception.Response.StatusCode
+    $mediaBody = $_.ErrorDetails.Message | ConvertFrom-Json
+  }
+  # Vale: generacion real (200 completed), 202 needs-provider sin proveedores, o 502 honesto si todos los proveedores fallan (cupo/503). Nunca exito fingido.
+  $mediaReal = ($mediaStatus -eq 200 -and $mediaBody.task.status -eq 'completed')
+  $mediaHonestFail = ($mediaStatus -eq 502 -and $mediaBody.task.status -eq 'failed' -and $mediaBody.error -match 'ZeroGPU|Pollinations|fal|Runware')
+  Check "media: genera real, 202 needs-provider o 502 honesto (HTTP $mediaStatus, tarea $($mediaBody.task.status))" ($mediaReal -or $mediaHonestFail -or ($mediaStatus -eq 202 -and $mediaBody.task.status -eq 'needs-provider'))
 } catch { Write-Host "[FAIL] excepcion: $($_.Exception.Message)"; Write-Host $_.ErrorDetails.Message }
 finally { if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force } }
 Write-Host 'SMOKE FIN'

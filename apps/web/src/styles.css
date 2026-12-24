@@ -944,3 +944,10 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { bord
 .qwen-gen-btn.wide { font-size: 12px; }
 .qwen-gen-detail { font-size: 11.5px; color: var(--muted); white-space: pre-wrap; }
 .qwen-gen-detail summary { cursor: pointer; color: var(--cyan); }
+
+/* Vista previa de imagen generada: overlay HD hasta onload + error con reintento */
+.qwen-gen-wrap { position: relative; }
+.qwen-gen-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 14px; background: radial-gradient(circle, rgba(0,230,138,.22) 1px, transparent 1.4px) 0 0 / 14px 14px, rgba(4,20,28,.82); color: var(--text); font-size: 12.5px; }
+.qwen-gen-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--neon); animation: qwen-spin .8s linear infinite; }
+@keyframes qwen-spin { to { transform: rotate(360deg); } }
+.qwen-gen-err { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border: 1px dashed var(--warn); color: var(--warn); border-radius: 12px; padding: 12px; font-size: 12px; background: rgba(251,191,36,.06); }

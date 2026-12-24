@@ -49,6 +49,9 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
   const [imgFit, setImgFit] = useState<Record<number, string>>({});
   const [hiddenImg, setHiddenImg] = useState<Record<number, boolean>>({});
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [imgReady, setImgReady] = useState<Record<number, boolean>>({});
+  const [imgErr, setImgErr] = useState<Record<number, boolean>>({});
+  const [imgRetry, setImgRetry] = useState<Record<number, number>>({});
   const [imgProgress, setImgProgress] = useState(0);
   const [canvas, setCanvas] = useState<{ lang: string; code: string } | null>(null);
   const [canvasCode, setCanvasCode] = useState('');
@@ -330,7 +333,19 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
                   <button type="button" className="qwen-mini" onClick={() => setHiddenImg((h) => ({ ...h, [i]: false }))}>🖼 Mostrar imagen</button>
                 ) : (
                   <div className="qwen-gen">
-                    <img className={`qwen-gen-img ${imgFit[i] || 'fit'}`} src={m.imageUrl} alt="Imagen generada" />
+                    {imgErr[i] ? (
+                      <div className="qwen-gen-err" role="alert">
+                        <span>⚠ La vista previa tardó demasiado o falló al cargar.</span>
+                        <button type="button" className="qwen-mini" onClick={() => { setImgErr((e) => ({ ...e, [i]: false })); setImgRetry((r) => ({ ...r, [i]: (r[i] || 0) + 1 })); }}>↻ Reintentar carga</button>
+                      </div>
+                    ) : (
+                      <div className="qwen-gen-wrap">
+                        <img key={imgRetry[i] || 0} className={`qwen-gen-img ${imgFit[i] || 'fit'}`} src={m.imageUrl} alt="Imagen generada"
+                          onLoad={() => setImgReady((r) => ({ ...r, [i]: true }))}
+                          onError={() => setImgErr((e) => ({ ...e, [i]: true }))} />
+                        {!imgReady[i] ? <div className="qwen-gen-loading" role="status"><span className="qwen-gen-spin" aria-hidden="true" />Generando imagen en HD…</div> : null}
+                      </div>
+                    )}
                     <div className="qwen-gen-cap">¡Listo! 🌸</div>
                     <div className="qwen-gen-actions">
                       <select value={imgFit[i] || 'fit'} onChange={(e) => setImgFit((f) => ({ ...f, [i]: e.target.value }))} aria-label="Ajuste de la imagen" title="Ajuste de la imagen">
