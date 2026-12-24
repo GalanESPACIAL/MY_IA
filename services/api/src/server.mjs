@@ -367,7 +367,7 @@ app.post('/api/chat', async (req, res) => {
       fs.mkdirSync(dirAbs, { recursive: true });
       let finalRel = ''; let origSize = null; let finalSize = null; let resultRef = '';
       if (img.buffer) {
-        const origExt = img.buffer.subarray(0, 4).toString('ascii') === 'RIFF' ? '.webp' : '.png';
+        const origExt = img.buffer.subarray(0, 4).toString('ascii') === 'RIFF' ? '.webp' : (img.buffer[0] === 0xff && img.buffer[1] === 0xd8 ? '.jpg' : '.png');
         const origAbs = path.join(dirAbs, `${stamp}-original${origExt}`);
         fs.writeFileSync(origAbs, img.buffer);
         origSize = imageSizeOf(img.buffer);
