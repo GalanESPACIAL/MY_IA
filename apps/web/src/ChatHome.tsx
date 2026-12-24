@@ -45,6 +45,8 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
   const [effort, setEffort] = useState('medium');
   const [persistent, setPersistent] = useState(false);
   const [quickMode, setQuickMode] = useState('');
+  const [creatingImg, setCreatingImg] = useState(false);
+  const [imgProgress, setImgProgress] = useState(0);
   const [canvas, setCanvas] = useState<{ lang: string; code: string } | null>(null);
   const [canvasCode, setCanvasCode] = useState('');
   const [canvasPreview, setCanvasPreview] = useState('');
@@ -72,6 +74,13 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { msgsRef.current?.scrollTo({ top: msgsRef.current.scrollHeight }); }, [msgs, busy]);
+  // Progreso estimado de la tarjeta "Creando imagen" (el Space no emite % real): llega a 95 y al terminar se sustituye por la imagen.
+  useEffect(() => {
+    if (!busy || !creatingImg) { setImgProgress(0); return; }
+    const t0 = Date.now();
+    const iv = setInterval(() => { const el = (Date.now() - t0) / 1000; setImgProgress(Math.min(95, Math.floor(el * 4.2))); }, 250);
+    return () => clearInterval(iv);
+  }, [busy, creatingImg]);
 
   const newChat = () => {
     setMsgs([]); setConvId(''); localStorage.removeItem('myia-conv-chat');
@@ -154,6 +163,9 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
     const text = input.trim();
     if (busy || (!text && !pendingImgs.length)) return;
     setInput(''); setBusy(true);
+    const imageIntent = quickMode === 'image' || ['image', 'flux3-klein', 'qwen-image', 'anime-illustrious', 'tifa-lora', 'dva-lora', 'chunli-lora'].includes(pickedModel)
+      || (/\b(genera|generame|crea|dibuja|imagina|hazme)\b/i.test(text) && /\b(imagen|foto|chica|mujer|hombre|personaje|ninja|ciudad|ilustracion|retrato|dragon|gato|perro)\b/i.test(text));
+    setCreatingImg(imageIntent);
     setMsgs((m) => [...m, { role: 'user', content: text || '(imágenes adjuntas)', images: pendingImgs.map((p) => p.url) }]);
     try {
       const extra: any = { effort, persistent };
@@ -179,7 +191,7 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
       try { setCreations(((await api.tasks('?type=generate-3d&status=completed&limit=6')) as any[])); } catch { /* noop */ }
     } catch (e: any) {
       setMsgs((m) => [...m, { role: 'airi', content: `El backend no responde (${e.message}). Inicia la API o el escritorio de MY_IA y reintento.`, source: 'error' }]);
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setCreatingImg(false); }
   };
 
   const filtered = convs.filter((c) => !search || String(c.title || '').toLowerCase().includes(search.toLowerCase()));
@@ -328,7 +340,15 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
                 ) : null}
               </div>
             ))}
-            {busy ? <div className="qwen-msg airi"><div className="qwen-text">Airi está pensando<i className="qwen-dots">…</i></div></div> : null}
+            {busy && creatingImg ? (
+              <div className="qwen-msg airi">
+                <div className="qwen-msg-head"><b>Airi</b><span className="qwen-src">generando con {pickedModel ? 'el modelo elegido' : 'el coordinador'}</span></div>
+                <div className="qwen-creating" role="status" aria-label="Creando imagen">
+                  <span className="qwen-creating-label">Creando imagen</span>
+                  <span className="qwen-creating-pct">{imgProgress}%</span>
+                </div>
+              </div>
+            ) : busy ? <div className="qwen-msg airi"><div className="qwen-text">Airi está pensando<i className="qwen-dots">…</i></div></div> : null}
           </div>
         )}
 

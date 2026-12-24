@@ -923,3 +923,8 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { bord
 .qwen-avatar3d { width: 46px; height: 46px; flex: none; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: radial-gradient(circle at 50% 30%, #0a3a34, #04141c); }
 .qwen-avatar3d .airi-canvas { height: 46px !important; }
 .qwen-avatar3d canvas { width: 46px !important; height: 46px !important; }
+
+/* Tarjeta "Creando imagen" (estilo ChatGPT): trama de puntos + porcentaje */
+.qwen-creating { position: relative; aspect-ratio: 16 / 9; width: 100%; max-width: 560px; border: 1px solid var(--line); border-radius: 12px; background: radial-gradient(circle, rgba(0,230,138,.28) 1px, transparent 1.4px) 0 0 / 14px 14px, rgba(4,20,28,.9); display: grid; place-items: center; overflow: hidden; }
+.qwen-creating-label { color: var(--muted); font-size: 12.5px; background: rgba(3,16,24,.72); padding: 3px 10px; border-radius: 8px; }
+.qwen-creating-pct { position: absolute; right: 10px; bottom: 10px; font-size: 11px; color: var(--text); background: rgba(4,20,28,.85); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
