@@ -179,11 +179,7 @@ w0, h0 = img.size
 print('ORIG', w0, h0)
 px = np.empty(len(img.pixels), dtype=np.float32); img.pixels.foreach_get(px)
 arr = px.reshape(h0, w0, 4)[::-1].copy()
-target = 16 / 9
-if w0 / h0 > target:
-    nw = int(h0 * target); x0 = (w0 - nw) // 2; arr = arr[:, x0:x0 + nw]
-else:
-    nh = int(w0 / target); y0 = (h0 - nh) // 2; arr = arr[y0:y0 + nh, :]
+# Sin recorte forzado: se conserva el aspecto generado (vertical 9:16 en personajes, panorámico si se pidió).
 # Color intacto: con view_transform Raw al guardar, los valores del motor se conservan tal cual
 # (Filmic/AgX era lo que apagaba la imagen; no se estira el histograma para no lavar el fondo).
 def resize_axis(a, out_n, axis):
@@ -211,10 +207,10 @@ def boxblur(a, r):
     return one_axis(one_axis(a, 1), 0)
 ah, aw = arr.shape[:2]
 ar = aw / max(ah, 1)
-if ar >= 16 / 9:
-    out_w, out_h = 7680, max(2, int(7680 / ar))
+if ar >= 1:
+    out_h = 4320; out_w = max(2, int(4320 * ar))
 else:
-    out_h, out_w = 4320, max(2, int(4320 * ar))
+    out_w = 4320; out_h = max(2, int(4320 / ar))
 big = resize_axis(resize_axis(arr, out_w, 1), out_h, 0)
 big = np.clip(big, 0, 1)
 blur = boxblur(boxblur(big[:, :, :3], 2), 2)
@@ -297,6 +293,18 @@ async function nemotronTranslate(text) {
     return out.length >= 8 ? out : null;
   } catch { clearTimeout(timer); return null; }
 }
+/* Encuadre según la petición original: cuerpo completo por defecto para personas/personajes;
+   solo se omite (close-up portrait) si pide rostro/cara/retrato/primer plano expresamente. */
+function framingPhrase(text) {
+  const t = String(text || '').toLowerCase();
+  if (/\b(rostro|cara|retrato|primer plano|close-?up|portrait)\b/.test(t)) return 'close-up portrait';
+  if (/\b(persona|personaje|chica|chico|mujer|hombre|muchacha|ninja|guerrera|guerrero|princesa|modelo)\b/.test(t)
+    || /cuerpo completo|full body|whole body|head to toe|de pies a cabeza/.test(t)) {
+    return 'full body shot, head to toe, entire body visible, standing pose, wide shot';
+  }
+  return '';
+}
+
 async function translatePromptToEnglish(text) {
   const t = String(text || '');
   const looksSpanish = /[áéíóúñ¿¡]|\b(generame|genera|crea|creame|linda|chica|mujer|hombre|ropa|quiero|dibuja|imagen|foto|ciudad|atardecer)\b/i.test(t);
@@ -470,8 +478,11 @@ app.post('/api/chat', async (req, res) => {
     const tImg0 = Date.now();
     try {
       const promptEn = await translatePromptToEnglish(text);
-      const finalPrompt = promptEn + (routing.loraName ? `, style of ${routing.loraName}` : '');
-      const img = await generateImage({ prompt: finalPrompt, params: { aspect: '16:9', pollinationsKey: bkeys.image?.startsWith('sk_') ? bkeys.image : undefined } });
+      const framing = framingPhrase(text);
+      const finalPrompt = promptEn + (routing.loraName ? `, style of ${routing.loraName}` : '') + (framing ? `, ${framing}` : '');
+      const wantsHorizontal = /horizontal|panoramic|panorámico|16:9/i.test(text);
+      const imgAspect = wantsHorizontal ? '16:9' : (framing.startsWith('full body') ? '9:16' : '16:9');
+      const img = await generateImage({ prompt: finalPrompt, params: { aspect: imgAspect, pollinationsKey: bkeys.image?.startsWith('sk_') ? bkeys.image : undefined } });
       const stamp = String(Date.now());
       const dirRel = '_generados_img';
       const dirAbs = safeJoin(PROJECTS_ROOT, dirRel);
