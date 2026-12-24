@@ -91,6 +91,11 @@ export const api = {
     if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
     return d;
   },
+  analyzeFile: (p: { path?: string; name?: string; mime?: string; projectId?: string; conversationId?: string; learn?: boolean; dataUrl?: string }) =>
+    json('/api/files/analyze', { method: 'POST', body: JSON.stringify(p) }),
+  knowledge: (q = '') => json('/api/knowledge' + (q ? `?q=${encodeURIComponent(q)}` : '')),
+  deleteKnowledge: (id: string) => json(`/api/knowledge/${id}`, { method: 'DELETE' }),
+  clearKnowledge: (projectId?: string) => json('/api/knowledge/clear', { method: 'POST', body: JSON.stringify(projectId ? { projectId } : {}) }),
   zipFiles: (files: string[]) => blob('/api/files/zip', { files }),
   visualRefs: (category = '') => json('/api/visual/refs' + (category ? '?category=' + encodeURIComponent(category) : '')),
   deleteVisualRef: (id: string) => json('/api/visual/refs/' + id, { method: 'DELETE' }),

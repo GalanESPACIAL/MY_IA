@@ -6,8 +6,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { cfg, providers, store, nowISO, newId, SLUG, safeJoin, detectTools, modelInventory, PROJECTS_ROOT, ROOT, supabaseSync } from './lib.mjs';
+import { analyzeBuffer, kindOf, extOf, copyFileForWork } from './file-analyzer.mjs';
+import { listKnowledge, getKnowledge, upsertKnowledge, deleteKnowledge, clearKnowledge, knowledgeContextForPrompt } from './knowledge.mjs';
+import { createDocument } from './docgen.mjs';
 import { buildMinecraftAddon, buildSkeleton, arduinoSketch } from './generators.mjs';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { llmCandidates, chatWithFallback, generateImage, generateVideo, generateThreeD, providerSummary, kokoroLocalInfo, imageCandidates, videoCandidates, threeDCandidates, modelStates, testModel, setModelEnabled, registerModelKey, generateModelKey, getKeyStatus, verifyModelKey } from './providers.mjs';
 import crypto from 'node:crypto';
 import { createRelay } from './relay.mjs';
@@ -485,9 +488,17 @@ app.post('/api/chat', async (req, res) => {
   }
   const relevantRefs = selectRelevantRefs(text);
   const styleDescriptor = relevantRefs.length ? visualStyleDescriptor(relevantRefs) : '';
+  // Lectura fresca + respeto de tombstones: evita resucitar conversaciones eliminadas durante una generación larga.
   const convs = store.conversations();
   let conv = convs.find((c) => c.id === conversationId);
-  if (!conv) { conv = { id: newId(), sessionKind: kind, title: text.slice(0, 60), messages: [], createdAt: nowISO() }; convs.unshift(conv); }
+  let isNewConv = false;
+  if (!conv) {
+    if (conversationId && store.isConversationDeleted(conversationId)) {
+      return res.status(410).json({ error: 'Esta conversación fue eliminada.' });
+    }
+    conv = { id: conversationId && !store.isConversationDeleted(conversationId) ? conversationId : newId(), sessionKind: kind, title: text.slice(0, 60), messages: [], createdAt: nowISO() };
+    isNewConv = true;
+  }
   conv.messages.push({ role: 'user', content: text, mediaPaths: mediaPaths.length ? mediaPaths : undefined, at: nowISO() });
   let out;
   const asksFor3d = /\b(3d|tridimensional|malla)\b/i.test(text) || (kind === 'build' && Boolean(imagePath || imagePaths.length));
@@ -592,6 +603,8 @@ app.post('/api/chat', async (req, res) => {
   }
   if (!out && collaboration.coordinator.id !== 'airi-local' && llmCandidates().length) {
     try {
+      const kctx = knowledgeContextForPrompt(text, { projectId: String(req.body?.projectId || 'general') });
+      const knowledgeBlock = kctx.context ? `\n\n${kctx.context}` : '';
       const messages = [
         { role: 'system', content: `Eres Airi, asistente principal de MY_IA. Sirves a tu señor con respeto y precisión. Nunca inventes valores eléctricos ni afirmes haber validado físicamente un diseño. Habla en español salvo petición contraria.\nPlan de capacidades detectadas para esta solicitud:\n${describeCollaboration(collaboration)}\nRuta elegida por el coordinador Nemotron: ${routing?.label || 'sin ruta'}\nNo afirmes que un especialista ejecutó trabajo si su estado indica que requiere proveedor/runtime. La referencia visual se recibe, pero no afirmes haberla analizado si no hubo un proveedor de visión conectado.` },
         ...conv.messages.slice(-12).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content })),
@@ -616,7 +629,14 @@ app.post('/api/chat', async (req, res) => {
   out.visualRefsSaved = savedRefs.map((r) => ({ id: r.id, category: r.category }));
   if (mediaPaths.length) out.reply += `\n\n📎 Guardé ${mediaPaths.length} archivo(s) de audio/vídeo en Proyectos. Su análisis o transformación necesita el proveedor multimodal correspondiente (Gemma/LTX), que aún no está conectado; no se simuló el análisis.`;
   conv.messages.push({ role: 'airi', content: out.reply, source: out.source, coordination: collaboration, routing: routing || undefined, imageUrl: out.imageUrl || undefined, downloads: out.downloads || undefined, reasoning: out.reasoning, agentSteps: out.agentSteps || undefined, visualRefs: out.visualRefsSaved || undefined, at: nowISO() });
-  conv.updatedAt = nowISO(); store.saveConversations(convs.slice(0, 100));
+  conv.updatedAt = nowISO();
+  // Guardado seguro: re-lee la lista fresca para no resucitar conversaciones eliminadas durante la generación.
+  if (!store.isConversationDeleted(conv.id)) {
+    const fresh = store.conversations();
+    const idx = fresh.findIndex((c) => c.id === conv.id);
+    if (idx >= 0) fresh[idx] = conv; else fresh.unshift(conv);
+    store.saveConversations(fresh.slice(0, 100));
+  }
   res.json({ conversationId: conv.id, ...out, coordination: collaboration, routing });
 });
 app.get('/api/conversations', (_req, res) => res.json(store.conversations().map(({ messages, ...c }) => ({ ...c, count: messages.length }))));
@@ -631,8 +651,10 @@ app.patch('/api/conversations/:id', (req, res) => {
   res.json({ ...rest, count: messages.length });
 });
 app.delete('/api/conversations/:id', (req, res) => {
-  store.saveConversations(store.conversations().filter((x) => x.id !== req.params.id));
-  res.json({ ok: true });
+  const id = String(req.params.id || '').trim();
+  const existed = store.conversations().some((x) => x.id === id);
+  store.deleteConversation(id);
+  res.json({ ok: true, deleted: true, existed });
 });
 
 app.get('/api/tasks', (req, res) => {
@@ -875,6 +897,116 @@ app.post('/api/files/zip-folder', async (req, res) => {
   walk(dest, '');
   const buf = await zip.generateAsync({ type: 'nodebuffer' });
   res.setHeader('Content-Disposition', `attachment; filename="${path.basename(dest)}.zip"`); res.send(buf);
+});
+
+// --- Análisis de archivos + memoria de conocimiento (local/persistente)
+app.post('/api/files/analyze', upload.single('file'), async (req, res) => {
+  try {
+    let name = String(req.body?.name || req.file?.originalname || '');
+    let mime = String(req.body?.mime || req.file?.mimetype || '');
+    let buf = null;
+    if (req.file?.buffer) buf = req.file.buffer;
+    else if (req.body?.path) {
+      const dest = safeJoin(PROJECTS_ROOT, String(req.body.path));
+      if (!dest || !fs.existsSync(dest)) return res.status(404).json({ error: 'Archivo no encontrado en Proyectos' });
+      buf = fs.readFileSync(dest); name = name || path.basename(dest);
+    } else if (req.body?.dataUrl) {
+      const m = String(req.body.dataUrl).match(/^data:([^;]+);base64,(.+)$/);
+      if (m) { mime = mime || m[1]; buf = Buffer.from(m[2], 'base64'); }
+    }
+    if (!buf) return res.status(400).json({ error: 'Falta archivo (file), path o dataUrl' });
+    if (!name) name = 'archivo';
+    if (BLOCKED_EXT.test(name)) return res.status(400).json({ error: `Extensión no permitida por seguridad: ${name}` });
+    // Trabajo sobre copia: archivos tipo tesis (.tex) o cuando el cliente pide copy=true se analizan en una copia bajo _tmp; el original no se modifica.
+    let copyPath = null;
+    const isThesisLike = /(^|[\s\-_.])tesis(\b|_)/i.test(name) || extOf(name) === 'tex';
+    if (req.body?.copy === true || isThesisLike) {
+      const c = copyFileForWork(buf, name);
+      buf = fs.readFileSync(c.abs);
+      copyPath = c.copyPath;
+    }
+    const analysis = await analyzeBuffer(buf, name, mime);
+    if (copyPath) analysis.copyPath = copyPath;
+    // indexa en memoria de conocimiento si se pidió o por defecto para documentos/código
+    const learn = req.body?.learn !== 'false' && req.body?.learn !== false;
+    const projectId = String(req.body?.projectId || 'general');
+    const conversationId = String(req.body?.conversationId || '');
+    let knowledge = null;
+    if (learn && (analysis.text || analysis.summary)) {
+      knowledge = upsertKnowledge({
+        kind: analysis.kind === 'image' ? 'image' : (analysis.kind === 'video' ? 'video' : (['text','word','excel','powerpoint','pdf','archive','file'].includes(analysis.kind) ? (extOf(name).match(/^(js|mjs|cjs|ts|tsx|jsx|py|php|html|css|json|xml|sql|c|cpp|h|java|kt|go|rs|rb|sh|ps1)$/) ? 'code' : 'document') : 'document')),
+        projectId, conversationId, title: name, sourceName: name, sourcePath: req.body?.path ? String(req.body.path) : '', mime,
+        summary: analysis.summary || '',
+        text: analysis.text || '',
+        meta: { ...analysis.meta, bytes: analysis.bytes, ext: analysis.ext, kind: analysis.kind },
+        tags: [analysis.kind, analysis.ext, projectId].filter(Boolean),
+      });
+    }
+    res.json({ ok: true, analysis: { ...analysis, text: String(analysis.text || '').slice(0, 12000) }, knowledge: knowledge ? { id: knowledge.id, title: knowledge.title, kind: knowledge.kind, projectId: knowledge.projectId } : null });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/knowledge', (req, res) => {
+  res.json(listKnowledge({ projectId: req.query.projectId ? String(req.query.projectId) : undefined, kind: req.query.kind ? String(req.query.kind) : undefined, q: req.query.q ? String(req.query.q) : undefined, limit: Number(req.query.limit || 50) }));
+});
+app.get('/api/knowledge/:id', (req, res) => { const k = getKnowledge(req.params.id); k ? res.json(k) : res.status(404).json({ error: 'No encontrado' }); });
+app.delete('/api/knowledge/:id', (req, res) => res.json(deleteKnowledge(req.params.id)));
+app.post('/api/knowledge/clear', (req, res) => res.json(clearKnowledge({ projectId: req.body?.projectId ? String(req.body.projectId) : undefined })));
+
+// Copia de trabajo (para editar sin tocar el original)
+app.post('/api/files/copy', upload.single('file'), (req, res) => {
+  try {
+    let buf = null; let name = '';
+    if (req.file?.buffer) { buf = req.file.buffer; name = req.file.originalname || 'archivo'; }
+    else if (req.body?.path) {
+      const dest = safeJoin(PROJECTS_ROOT, String(req.body.path));
+      if (!dest || !fs.existsSync(dest) || !fs.statSync(dest).isFile()) return res.status(404).json({ error: 'Archivo no encontrado en Proyectos' });
+      buf = fs.readFileSync(dest); name = path.basename(dest);
+    } else if (req.body?.dataUrl) {
+      const m = String(req.body.dataUrl).match(/^data:([^;]+);base64,(.+)$/);
+      if (!m) return res.status(400).json({ error: 'dataUrl inválido' });
+      buf = Buffer.from(m[2], 'base64'); name = String(req.body.name || 'archivo');
+    } else return res.status(400).json({ error: 'Falta archivo (file) o path' });
+    if (BLOCKED_EXT.test(name)) return res.status(400).json({ error: `Extensión no permitida por seguridad: ${name}` });
+    const c = copyFileForWork(buf, name);
+    res.json({ ok: true, copyPath: c.copyPath, note: 'Copia de trabajo creada en _tmp; el original no se modifica.' });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Creación de documentos (md/txt/csv/html/xlsx vía Node; docx/pptx vía python-docx/python-pptx)
+app.post('/api/documents/create', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const kind = String(b.kind || '').toLowerCase();
+    if (!['md', 'txt', 'csv', 'html', 'docx', 'pptx', 'xlsx'].includes(kind)) return res.status(400).json({ error: 'kind soportado: md, txt, csv, html, docx, pptx, xlsx' });
+    const dir = safeJoin(PROJECTS_ROOT, String(b.projectId || 'general'));
+    if (!dir) return res.status(400).json({ error: 'projectId inválido' });
+    const result = await createDocument({ ...(b.spec || {}), kind, name: b.name || undefined, dir });
+    res.json({ ok: true, file: { name: result.name, path: result.path, kind: result.kind, url: `/api/files/download?path=${encodeURIComponent(result.path)}` } });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Exportación a PDF solo si hay libreoffice/soffice en PATH; si no, estado honesto bloqueado
+app.post('/api/documents/export', (req, res) => {
+  try {
+    const b = req.body || {};
+    const inRel = String(b.path || '');
+    if (!inRel) return res.status(400).json({ error: 'Falta path del archivo' });
+    const dest = safeJoin(PROJECTS_ROOT, String(b.outDir || '_exports'));
+    if (!dest) return res.status(400).json({ error: 'ruta inválida' });
+    const input = safeJoin(PROJECTS_ROOT, inRel);
+    if (!input || !fs.existsSync(input) || !fs.statSync(input).isFile()) return res.status(404).json({ error: 'Archivo no encontrado' });
+    fs.mkdirSync(dest, { recursive: true });
+    let out = null;
+    for (const tool of ['libreoffice', 'soffice']) {
+      try {
+        const outPath = String(execFileSync(tool, ['--headless', '--convert-to', 'pdf', '--outdir', dest, input], { encoding: 'utf8', timeout: 120000, windowsHide: true }).trim() || '').trim();
+        if (outPath) { out = path.join(dest, path.basename(outPath)); break; }
+      } catch { /* siguiente herramienta */ }
+    }
+    if (!out) return res.json({ ok: false, blocked: true, error: 'Exportación a PDF no disponible: no se encontró libreoffice/soffice en PATH. Instálalo para exportar a PDF.' });
+    res.json({ ok: true, path: path.relative(PROJECTS_ROOT, out).split(path.sep).join('/'), note: 'PDF generado.' });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // --- Media / 3D: proxy honesto a tu servidor de inferencia

@@ -963,3 +963,14 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { bord
 .qwen-refmeta b { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .qwen-refcolors { display: inline-flex; gap: 2px; }
 .qwen-refcolors i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); display: inline-block; }
+/* Multimodal attachments */
+.qwen-composer.dragover { outline: 2px dashed #49f2c2; outline-offset: 2px; background: rgba(73,242,194,0.06); }
+.qwen-pending-files { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+.qwen-filechip { display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border:1px solid rgba(73,242,194,0.25); border-radius:10px; background:rgba(10,20,20,0.55); color:#d7fff1; font-size:12px; max-width:100%; }
+.qwen-filechip-kind { font-size:10px; font-weight:700; color:#49f2c2; letter-spacing:.04em; }
+.qwen-filechip-name { max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.qwen-filechip-size { opacity:.7; }
+.qwen-filechip-status { opacity:.85; }
+.qwen-filechip-status.analyzing { color:#ffd36a; }
+.qwen-filechip-status.ready { color:#49f2c2; }
+.qwen-filechip-status.error { color:#ff8b8b; }

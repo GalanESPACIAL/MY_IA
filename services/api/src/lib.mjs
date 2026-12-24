@@ -55,6 +55,13 @@ function readJson(name, fallback) {
   try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, name), 'utf8')); } catch { return fallback; }
 }
 function writeJson(name, data) { fs.writeFileSync(path.join(DATA_DIR, name), JSON.stringify(data, null, 2)); }
+function readTombstones() {
+  const t = readJson('conversation_tombstones.json', { ids: [] });
+  const ids = Array.isArray(t) ? t : (Array.isArray(t?.ids) ? t.ids : []);
+  return { ids: [...new Set(ids.map((x) => String(x || '')).filter(Boolean))].slice(-2000) };
+}
+function writeTombstones(data) { writeJson('conversation_tombstones.json', { ids: [...new Set((data?.ids || []).map((x) => String(x || '')).filter(Boolean))].slice(-2000), updatedAt: nowISO() }); }
+
 export const store = {
   load: (name, fb) => readJson(name, fb),
   save: (name, data) => writeJson(name, data),
@@ -62,8 +69,35 @@ export const store = {
   saveProjects: (p) => writeJson('projects.json', p),
   tasks: () => readJson('tasks.json', []),
   saveTasks: (t) => writeJson('tasks.json', t),
-  conversations: () => readJson('conversations.json', []),
-  saveConversations: (c) => writeJson('conversations.json', c),
+  conversations: () => {
+    const tomb = new Set(readTombstones().ids);
+    return readJson('conversations.json', []).filter((c) => c && !tomb.has(String(c.id || '')));
+  },
+  saveConversations: (c) => {
+    const tomb = new Set(readTombstones().ids);
+    const list = (Array.isArray(c) ? c : []).filter((x) => x && !tomb.has(String(x.id || '')));
+    // desduplica por id conservando la versión más reciente
+    const seen = new Set();
+    const out = [];
+    for (const item of list) {
+      const id = String(item.id || '');
+      if (!id || seen.has(id)) continue;
+      seen.add(id); out.push(item);
+    }
+    writeJson('conversations.json', out);
+  },
+  deleteConversation: (id) => {
+    const sid = String(id || '').trim();
+    if (!sid) return false;
+    const tomb = readTombstones();
+    if (!tomb.ids.includes(sid)) tomb.ids.push(sid);
+    writeTombstones(tomb);
+    const list = readJson('conversations.json', []).filter((c) => String(c?.id || '') !== sid);
+    writeJson('conversations.json', list);
+    return true;
+  },
+  isConversationDeleted: (id) => readTombstones().ids.includes(String(id || '').trim()),
+  conversationTombstones: () => readTombstones().ids,
   settings: () => readJson('settings.json', {}),
   saveSettings: (s) => writeJson('settings.json', s),
 };

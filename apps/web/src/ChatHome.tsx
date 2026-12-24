@@ -38,6 +38,25 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
   const [listening, setListening] = useState(false);
   const [pendingImgs, setPendingImgs] = useState<{ file: File; url: string }[]>([]);
   const [pendingMedia, setPendingMedia] = useState<{ file: File; url: string; type: string }[]>([]);
+
+  const ACCEPT_FILES = "image/*,video/*,audio/*,.pdf,.txt,.rtf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.md,.json,.xml,.yaml,.yml,.ini,.log,.zip,.rar,.7z,.apk,.py,.js,.mjs,.cjs,.ts,.tsx,.jsx,.php,.html,.htm,.css,.scss,.sql,.c,.h,.cpp,.hpp,.java,.kt,.swift,.go,.rs,.rb,.sh,.ps1,.bat,.env";
+  const [pendingFiles, setPendingFiles] = useState<any[]>([]);
+  const [dragOver, setDragOver] = useState(false);
+  const [knowledgeItems, setKnowledgeItems] = useState<any[]>([]);
+  const [showKnowledge, setShowKnowledge] = useState(false);
+  const fileKindOf = (file: File) => {
+    const n = file.name.toLowerCase(); const ext = n.split('.').pop() || '';
+    if (file.type.startsWith('image/') || ['png','jpg','jpeg','webp','bmp','tif','tiff','gif'].includes(ext)) return 'image';
+    if (file.type.startsWith('video/') || ['mp4','mov','avi','mkv','webm'].includes(ext)) return 'video';
+    if (file.type.startsWith('audio/')) return 'audio';
+    if (ext === 'pdf') return 'pdf';
+    if (['doc','docx'].includes(ext)) return 'word';
+    if (['xls','xlsx','csv'].includes(ext)) return 'excel';
+    if (['ppt','pptx'].includes(ext)) return 'powerpoint';
+    if (['zip','rar','7z','apk'].includes(ext)) return 'archive';
+    return 'code';
+  };
+  const loadKnowledge = async () => { try { setKnowledgeItems(await (api as any).knowledge()); } catch {} };
   const [creations, setCreations] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
   const [modelStates, setModelStates] = useState<any[]>([]);
@@ -132,11 +151,14 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
   const importFiles = (files: FileList | null) => {
     if (!files?.length) return;
     const all = Array.from(files);
-    const imgs = all.filter((f) => f.type.startsWith('image/'));
-    const media = all.filter((f) => f.type.startsWith('audio/') || f.type.startsWith('video/'));
-    if (imgs.length) setPendingImgs((p) => [...p, ...imgs.map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, 4));
-    if (media.length) setPendingMedia((p) => [...p, ...media.map((file) => ({ file, url: URL.createObjectURL(file), type: file.type.split('/')[0] }))].slice(0, 4));
+    const imgs = all.filter((f) => fileKindOf(f) === 'image');
+    const media = all.filter((f) => { const k=fileKindOf(f); return k === 'audio' || k === 'video'; });
+    const docs = all.filter((f) => { const k=fileKindOf(f); return !['image','audio','video'].includes(k); });
+    if (imgs.length) setPendingImgs((p) => [...p, ...imgs.map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, 8));
+    if (media.length) setPendingMedia((p) => [...p, ...media.map((file) => ({ file, url: URL.createObjectURL(file), type: file.type.startsWith('audio') ? 'audio' : 'video' }))].slice(0, 8));
+    if (docs.length) setPendingFiles((p) => [...p, ...docs.map((file) => ({ file, name: file.name, size: file.size, kind: fileKindOf(file), status: 'pending' as const }))].slice(0, 20));
   };
+  const onDropFiles = (e: React.DragEvent) => { e.preventDefault(); setDragOver(false); if (e.dataTransfer?.files?.length) importFiles(e.dataTransfer.files); };
   const toggleMic = () => {
     const Rec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!Rec) { setMsgs((m) => [...m, { role: 'airi', content: 'Este navegador no tiene reconocimiento de voz; escribe o usa Chrome/Edge.', source: 'voz' }]); return; }
@@ -180,19 +202,45 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
   };
 
   const send = async (override?: string) => {
-    const text = (typeof override === 'string' ? override : input).trim();
-    if (busy || (!text && !pendingImgs.length)) return;
+    const rawText = (typeof override === 'string' ? override : input).trim();
+    if (busy || (!rawText && !pendingImgs.length && !pendingFiles.length && !pendingMedia.length)) return;
     setInput(''); setBusy(true);
     const imageIntent = quickMode === 'image' || ['image', 'flux3-klein', 'qwen-image', 'anime-illustrious', 'tifa-lora', 'dva-lora', 'chunli-lora'].includes(pickedModel)
-      || (/\b(genera|generame|crea|dibuja|imagina|hazme)\b/i.test(text) && /\b(imagen|foto|chica|mujer|hombre|personaje|ninja|ciudad|ilustracion|retrato|dragon|gato|perro)\b/i.test(text));
+      || (/\b(genera|generame|crea|dibuja|imagina|hazme)\b/i.test(rawText) && /\b(imagen|foto|chica|mujer|hombre|personaje|ninja|ciudad|ilustracion|retrato|dragon|gato|perro)\b/i.test(rawText));
     setCreatingImg(imageIntent);
-    setMsgs((m) => [...m, { role: 'user', content: text || '(imágenes adjuntas)', images: pendingImgs.map((p) => p.url) }]);
+    const fileLabel = pendingFiles.length ? `\n\n📎 Archivos adjuntos: ${pendingFiles.map((f:any)=>f.name).join(', ')}` : '';
+    setMsgs((m) => [...m, { role: 'user', content: (rawText || '(archivos adjuntos)') + fileLabel, images: pendingImgs.map((p) => p.url) }]);
     try {
       const extra: any = { effort, persistent };
       const hadImgs = pendingImgs.length > 0;
       if (learnVisual) extra.learnVisual = true;
       if (pickedModel) extra.manualModel = pickedModel;
       if (quickMode) extra.preferredKind = quickMode;
+      let analysisBlock = '';
+      if (pendingFiles.length) {
+        setPendingFiles((p:any[]) => p.map((f:any)=>({ ...f, status:'analyzing' })));
+        const uploaded = await api.upload(pendingFiles.map((p:any) => p.file), 'chat-files');
+        const saved = (uploaded.files || []) as any[];
+        const analyses: string[] = [];
+        for (let i=0;i<saved.length;i++) {
+          const f = saved[i];
+          try {
+            const r: any = await (api as any).analyzeFile({ path: f.stored, name: f.name, mime: f.mime, projectId: 'general', conversationId: convId || '', learn: true });
+            const a = r.analysis || {};
+            const summary = a.summary || f.name;
+            const preview = String(a.text || '').slice(0, 1200);
+            analyses.push(`- ${summary}${preview ? `\nContenido extraído (vista previa):\n${preview}` : ''}`);
+            setPendingFiles((prev:any[]) => prev.map((pf:any, idx:number) => idx===i ? { ...pf, status:'ready', summary, storedPath:f.stored, knowledgeId:r.knowledge?.id } : pf));
+          } catch (e:any) {
+            analyses.push(`- ${f.name}: error al analizar (${e.message || e})`);
+            setPendingFiles((prev:any[]) => prev.map((pf:any, idx:number) => idx===i ? { ...pf, status:'error', summary:String(e.message||e) } : pf));
+          }
+        }
+        if (analyses.length) analysisBlock = `\n\n[Archivos adjuntos analizados localmente]\n${analyses.join('\n\n')}\n[Fin de archivos adjuntos]`;
+        setPendingFiles([]);
+        void loadKnowledge();
+      }
+      const text = rawText + analysisBlock;
       if (pendingImgs.length) {
         const up = await api.upload(pendingImgs.map((p) => p.file), 'chat-reference');
         const paths = (up.files || []).map((f: any) => f.stored).filter(Boolean);
@@ -301,6 +349,7 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
           </select>
           <button type="button" className={`qwen-persist${persistent ? ' on' : ''}`} onClick={() => setPersistent((v) => !v)} aria-pressed={persistent} title="Modo persistente: Nemotron encadena herramientas (2D → 3D → código) corrigiendo fallos hasta completar la tarea">∞ Modo Persistente (Agente)</button>
           <button type="button" className={`qwen-persist${showRefs ? ' on' : ''}`} onClick={() => { setShowRefs((v) => !v); void loadRefs(); }} aria-pressed={showRefs} title="Referencias visuales que Airi ha aprendido de tus imágenes">🧠 Memoria visual{refsList.length ? ` (${refsList.length})` : ''}</button>
+          <button type="button" className={`qwen-persist${showKnowledge ? ' on' : ''}`} onClick={() => { setShowKnowledge((v) => !v); void loadKnowledge(); }} aria-pressed={showKnowledge} title="Conocimiento aprendido de archivos, documentos y proyectos (persistente local)">🧠 Memoria conocimiento{knowledgeItems.length ? ` (${knowledgeItems.length})` : ''}</button>
         </div>
         {showRefs ? (
           <div className="qwen-refspanel" aria-label="Memoria visual de Airi">
@@ -318,6 +367,31 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
                 ))}
               </div>
             )}
+          </div>
+        ) : null}
+
+        {showKnowledge ? (
+          <div className="qwen-refspanel" aria-label="Memoria de conocimiento de Airi">
+            <div className="qwen-refspanel-head">
+              <span>Conocimiento persistente local (archivos/documentos/proyectos analizados). Puedes borrar elementos.</span>
+              <button type="button" className="qwen-mini" onClick={() => { void loadKnowledge(); }}>Actualizar</button>
+              <button type="button" className="qwen-mini" onClick={async () => { if (!window.confirm('¿Borrar toda la memoria de conocimiento?')) return; try { await (api as any).clearKnowledge(); void loadKnowledge(); } catch {} }}>Borrar todo</button>
+            </div>
+            {knowledgeItems.length ? (
+              <div className="qwen-refgrid">
+                {knowledgeItems.slice(0, 30).map((k: any) => (
+                  <div key={k.id} className="qwen-refcard">
+                    <div className="qwen-refmeta">
+                      <strong>{String(k.kind || 'doc').toUpperCase()}</strong>
+                      <span title={k.sourceName || k.title}>{String(k.title || k.sourceName || 'Sin título').slice(0, 42)}</span>
+                      <span style={{opacity:.7}}>{k.projectId || 'general'}</span>
+                      <button type="button" className="qwen-mini" title="Eliminar de la memoria" aria-label="Eliminar conocimiento" onClick={async () => { try { await (api as any).deleteKnowledge(k.id); void loadKnowledge(); } catch {} }}>🗑</button>
+                    </div>
+                    {k.summary ? <div style={{fontSize:11,opacity:.75,marginTop:4}}>{String(k.summary).slice(0,120)}</div> : null}
+                  </div>
+                ))}
+              </div>
+            ) : <p className="muted">Aún no hay conocimiento indexado. Adjunta archivos y se guardarán aquí (localmente) cuando se analicen.</p>}
           </div>
         ) : null}
         {msgs.length > 0 || convId ? (
@@ -445,17 +519,30 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
           ))}
           <span className="qwen-modes-hint">{quickMode ? MODE_CHIPS.find((c) => c.id === quickMode)?.models : 'Auto: Nemotron reparte entre tus modelos'}</span>
         </div>
-        <div className="qwen-composer">
-          <button type="button" className="qwen-round" onClick={() => fileRef.current?.click()} title="Adjuntar imagen, audio o vídeo" aria-label="Adjuntar imagen, audio o vídeo">＋</button>
-          <input ref={fileRef} type="file" accept="image/*,audio/*,video/*" multiple hidden onChange={(e) => { importFiles(e.target.files); e.target.value = ''; }} />
-          <input className="qwen-input" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void send(); }} placeholder="Preguntar a Airi" aria-label="Mensaje para Airi" />
+        {pendingFiles.length ? (
+          <div className="qwen-pending qwen-pending-files" aria-label="Archivos adjuntos">
+            {pendingFiles.map((f: any, i: number) => (
+              <span key={`${f.name}-${i}`} className="qwen-filechip" title={f.summary || f.name}>
+                <span className="qwen-filechip-kind">{String(f.kind || 'file').toUpperCase()}</span>
+                <span className="qwen-filechip-name">{f.name}</span>
+                <span className="qwen-filechip-size">{f.size > 1024*1024 ? (f.size/1024/1024).toFixed(1)+' MB' : Math.max(1,Math.round(f.size/1024))+' KB'}</span>
+                <span className={`qwen-filechip-status ${f.status}`}>{f.status === 'analyzing' ? 'analizando…' : f.status === 'ready' ? 'listo' : f.status === 'error' ? 'error' : 'pendiente'}</span>
+                <button type="button" className="qwen-pending-x" aria-label={`Quitar ${f.name}`} onClick={() => setPendingFiles((p: any[]) => p.filter((_, j) => j !== i))}>✕</button>
+              </span>
+            ))}
+          </div>
+        ) : null}
+        <div className={`qwen-composer${dragOver ? ' dragover' : ''}`} onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)} onDrop={onDropFiles}>
+          <button type="button" className="qwen-round" onClick={() => fileRef.current?.click()} title="Adjuntar archivos (imágenes, vídeo, PDF, Word, Excel, PowerPoint, código, ZIP…)" aria-label="Adjuntar archivos">📎</button>
+          <input ref={fileRef} type="file" accept={ACCEPT_FILES} multiple hidden onChange={(e) => { importFiles(e.target.files); e.target.value = ''; }} />
+          <input className="qwen-input" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void send(); }} placeholder={dragOver ? 'Suelta archivos aquí…' : 'Preguntar a Airi o suelta archivos aquí'} aria-label="Mensaje para Airi" />
           {llmCandidates && llmCandidates.length > 1 ? (
             <select className="qwen-auto" value={llmDetail?.provider || ''} onChange={(e) => onSelectProvider?.(e.target.value)} title="Proveedor LLM (se guarda en Ajustes del servidor)" aria-label="Modelo / proveedor LLM">
               {llmCandidates.map((c: any) => <option key={c.name} value={c.name}>{c.label}</option>)}
             </select>
           ) : <span className="qwen-auto" title="Nemotron decide la ruta; sin proveedor LLM configurado Airi responde en local">Automático</span>}
           <button type="button" className={`qwen-round${listening ? ' on' : ''}`} onClick={toggleMic} title="Dictar por voz" aria-label="Dictar por voz">{listening ? '🎙' : '🎤'}</button>
-          <button type="button" className="qwen-send" onClick={() => void send()} disabled={busy || (!input.trim() && !pendingImgs.length)} aria-label="Enviar">➤</button>
+          <button type="button" className="qwen-send" onClick={() => void send()} disabled={busy || (!input.trim() && !pendingImgs.length && !pendingFiles.length && !pendingMedia.length)} aria-label="Enviar">➤</button>
         </div>
         <div className="qwen-suggests">
           {['Crea un modelo 3D de un perro rapeando', 'Empaqueta un mod Minecraft de un dragón de hielo', 'Escribe un script en bpy para animar un rig', '¿Qué modelos tengo activos?'].map((s) => (
