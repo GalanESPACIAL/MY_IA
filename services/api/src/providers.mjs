@@ -157,12 +157,12 @@ async function imageVia(c, prompt, params) {
     const seed = Math.floor(Math.random() * 1000000);
     let url; const headers = { 'User-Agent': 'MY_IA/1.4' };
     if (apiKey) {
-      const [w, h] = aspect === '9:16' ? [576, 1024] : aspect === '1:1' ? [1024, 1024] : [1024, 576];
-      url = `https://gen.pollinations.ai/image/${encodeURIComponent(wrapped)}?model=${model}&width=${w}&height=${h}&nologo=true&enhance=true&seed=${seed}`;
+      const [w, h] = aspect === '9:16' ? [864, 1536] : aspect === '1:1' ? [1024, 1024] : [1024, 576];
+      url = `https://gen.pollinations.ai/image/${encodeURIComponent(wrapped)}?model=${model}&width=${w}&height=${h}&nologo=true&enhance=false&seed=${seed}`;
       headers.Authorization = `Bearer ${apiKey}`;
     } else {
-      const [w, h] = aspect === '9:16' ? [432, 768] : aspect === '1:1' ? [768, 768] : [768, 432];
-      url = `https://image.pollinations.ai/prompt/${encodeURIComponent(wrapped)}?model=${model}&width=${w}&height=${h}&nologo=true&enhance=true&seed=${Date.now() % 2147483647}`;
+      const [w, h] = aspect === '9:16' ? [576, 1024] : aspect === '1:1' ? [768, 768] : [768, 432];
+      url = `https://image.pollinations.ai/prompt/${encodeURIComponent(wrapped)}?model=${model}&width=${w}&height=${h}&nologo=true&enhance=false&seed=${Date.now() % 2147483647}`;
     }
     // Límite gratuito: 1 imagen cada ~45 s por red (HTTP 402 con Retry-after): esperar y reintentar.
     let dl = null; let lastErr = '';

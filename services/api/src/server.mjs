@@ -260,6 +260,7 @@ const ES_PROMPT_WORDS = {
 };
 function internalTranslatePrompt(text) {
   let t = ` ${String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')} `;
+  t = t.replace(/\b(traje|ropa) ninja\b/g, 'complete traditional black shinobi ninja outfit, tactical ninja armor, pants and boots');
   t = t.replace(/\b(quiero que generes|quiero que|generame|genera|generar|creame|crea|crear|hazme|haz|dibuja|dibujar|imagina|imaginar|por favor|una|uno|un|de|del|la|el|los|las|en|con|y|a|al)\b/g, ' ');
   for (const [es, en] of Object.entries(ES_PROMPT_WORDS)) t = t.replace(new RegExp(`\\b${es}\\b`, 'g'), en);
   t = t.replace(/[^a-z0-9 ,.\-']/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,]+/, '').replace(/[\s,]+$/, '').trim();
@@ -300,7 +301,7 @@ function framingPhrase(text) {
   if (/\b(rostro|cara|retrato|primer plano|close-?up|portrait)\b/.test(t)) return 'close-up portrait';
   if (/\b(persona|personaje|chica|chico|mujer|hombre|muchacha|ninja|guerrera|guerrero|princesa|modelo)\b/.test(t)
     || /cuerpo completo|full body|whole body|head to toe|de pies a cabeza/.test(t)) {
-    return 'full body shot, head to toe, entire body visible, standing pose, wide shot';
+    return 'full body shot from head to feet, standing straight on floor, complete outfit, detailed symmetrical face, clear eyes, natural hands and arms, centered composition with margin';
   }
   return '';
 }
