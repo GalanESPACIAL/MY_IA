@@ -928,3 +928,19 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { bord
 .qwen-creating { position: relative; aspect-ratio: 16 / 9; width: 100%; max-width: 560px; border: 1px solid var(--line); border-radius: 12px; background: radial-gradient(circle, rgba(0,230,138,.28) 1px, transparent 1.4px) 0 0 / 14px 14px, rgba(4,20,28,.9); display: grid; place-items: center; overflow: hidden; }
 .qwen-creating-label { color: var(--muted); font-size: 12.5px; background: rgba(3,16,24,.72); padding: 3px 10px; border-radius: 8px; }
 .qwen-creating-pct { position: absolute; right: 10px; bottom: 10px; font-size: 11px; color: var(--text); background: rgba(4,20,28,.85); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+
+/* Imagen generada tipo ChatGPT: grande + ¡Listo! + barra Ajustado/Descargar/Compartir */
+.qwen-gen { display: flex; flex-direction: column; gap: 6px; max-width: 560px; }
+.qwen-gen-img { width: 100%; border-radius: 14px; border: 1px solid var(--line); display: block; background: #04141c; }
+.qwen-gen-img.fit { max-height: 440px; object-fit: contain; }
+.qwen-gen-img.wide { width: 100%; height: auto; }
+.qwen-gen-img.orig { width: min(880px, 100%); height: auto; }
+.qwen-gen-cap { font-size: 13px; }
+.qwen-gen-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; background: rgba(6,26,34,.94); border: 1px solid var(--line); border-radius: 999px; padding: 4px 7px; width: fit-content; max-width: 100%; }
+.qwen-gen-actions select { width: auto; border: 0; background: transparent; font-size: 12px; padding: 4px 2px; color: var(--text); }
+.qwen-gen-actions select:focus { outline: none; }
+.qwen-gen-btn { display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 8px; border-radius: 999px; background: transparent; border: 1px solid transparent; color: var(--text); box-shadow: none; font-size: 13px; text-decoration: none; }
+.qwen-gen-btn:hover { background: rgba(0,230,138,.14); color: var(--neon); filter: none; }
+.qwen-gen-btn.wide { font-size: 12px; }
+.qwen-gen-detail { font-size: 11.5px; color: var(--muted); white-space: pre-wrap; }
+.qwen-gen-detail summary { cursor: pointer; color: var(--cyan); }

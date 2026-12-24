@@ -46,6 +46,9 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
   const [persistent, setPersistent] = useState(false);
   const [quickMode, setQuickMode] = useState('');
   const [creatingImg, setCreatingImg] = useState(false);
+  const [imgFit, setImgFit] = useState<Record<number, string>>({});
+  const [hiddenImg, setHiddenImg] = useState<Record<number, boolean>>({});
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [imgProgress, setImgProgress] = useState(0);
   const [canvas, setCanvas] = useState<{ lang: string; code: string } | null>(null);
   const [canvasCode, setCanvasCode] = useState('');
@@ -159,8 +162,17 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
     saveBlob(new Blob([canvasCode], { type: 'text/plain' }), `MYIA_canvas.${ext}`);
   };
 
-  const send = async () => {
-    const text = input.trim();
+  const shareImage = async (i: number, url: string) => {
+    const abs = new URL(url, location.href).toString();
+    try {
+      if ((navigator as any).share) { await (navigator as any).share({ title: 'MY_IA · imagen generada', url: abs }); return; }
+      await navigator.clipboard.writeText(abs);
+      setCopiedIdx(i); setTimeout(() => setCopiedIdx((c) => (c === i ? null : c)), 1800);
+    } catch { /* usuario canceló */ }
+  };
+
+  const send = async (override?: string) => {
+    const text = (typeof override === 'string' ? override : input).trim();
     if (busy || (!text && !pendingImgs.length)) return;
     setInput(''); setBusy(true);
     const imageIntent = quickMode === 'image' || ['image', 'flux3-klein', 'qwen-image', 'anime-illustrious', 'tifa-lora', 'dva-lora', 'chunli-lora'].includes(pickedModel)
@@ -314,15 +326,28 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
                   </details>
                 ) : null}
                 {m.images?.length ? <div className="msg-imgs">{m.images.map((src, j) => <img key={j} src={src} alt="Referencia adjunta" />)}</div> : null}
-                {m.imageUrl ? <div className="msg-imgs"><img src={m.imageUrl} alt="Imagen generada" /></div> : null}
-                <div className="qwen-text">{m.content}</div>
-                {(() => { const cb = codeBlock(m.content); return cb ? <button type="button" className="qwen-mini qwen-canvasbtn" onClick={() => openCanvas(cb)}>⌗ Abrir en Canvas</button> : null; })()}
-                {m.imageUrl ? (
-                  <div className="qwen-media-actions">
-                    <a className="qwen-mini" href={m.imageUrl} download="MYIA_imagen.png">⬇ Descargar</a>
-                    <button type="button" className="qwen-mini" onClick={() => void reconstruct(m.imageUrl!)}>⬡ Enviar a Cuerpo</button>
+                {m.imageUrl ? (hiddenImg[i] ? (
+                  <button type="button" className="qwen-mini" onClick={() => setHiddenImg((h) => ({ ...h, [i]: false }))}>🖼 Mostrar imagen</button>
+                ) : (
+                  <div className="qwen-gen">
+                    <img className={`qwen-gen-img ${imgFit[i] || 'fit'}`} src={m.imageUrl} alt="Imagen generada" />
+                    <div className="qwen-gen-cap">¡Listo! 🌸</div>
+                    <div className="qwen-gen-actions">
+                      <select value={imgFit[i] || 'fit'} onChange={(e) => setImgFit((f) => ({ ...f, [i]: e.target.value }))} aria-label="Ajuste de la imagen" title="Ajuste de la imagen">
+                        <option value="fit">Ajustado</option>
+                        <option value="wide">Ancho</option>
+                        <option value="orig">Original</option>
+                      </select>
+                      <a className="qwen-gen-btn" href={m.imageUrl} download="MYIA_imagen.png" title="Descargar imagen" aria-label="Descargar imagen">⬇</a>
+                      <button type="button" className="qwen-gen-btn wide" onClick={() => void shareImage(i, m.imageUrl!)}>{copiedIdx === i ? '✓ Enlace copiado' : '⤴ Compartir'}</button>
+                      <button type="button" className="qwen-gen-btn" title="Enviar a Cuerpo (reconstruir en 3D)" aria-label="Enviar a Cuerpo" onClick={() => void reconstruct(m.imageUrl!)}>⬡</button>
+                      {(() => { const pu = [...msgs.slice(0, i)].reverse().find((x) => x.role === 'user')?.content; return pu ? <button type="button" className="qwen-gen-btn" title="Regenerar imagen" aria-label="Regenerar imagen" onClick={() => void send(pu)}>↻</button> : null; })()}
+                      <button type="button" className="qwen-gen-btn" title="Ocultar imagen" aria-label="Ocultar imagen" onClick={() => setHiddenImg((h) => ({ ...h, [i]: true }))}>✕</button>
+                    </div>
+                    <details className="qwen-gen-detail"><summary>Detalles de la generación</summary>{m.content}</details>
                   </div>
-                ) : null}
+                )) : <div className="qwen-text">{m.content}</div>}
+                {(() => { const cb = codeBlock(m.content); return cb ? <button type="button" className="qwen-mini qwen-canvasbtn" onClick={() => openCanvas(cb)}>⌗ Abrir en Canvas</button> : null; })()}
                 {m.model ? (
                   <div className="qwen-media-actions">
                     <a className="qwen-mini" href={m.model.url} download="MYIA_modelo.glb">⬇ Descargar</a>
