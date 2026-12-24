@@ -956,42 +956,7 @@ export function SessionInject({ onTask }: { onTask: () => void }) {
   const readyCount = modules.filter((m) => m.ok).length + driverFiles.length;
   const com0 = tools?.comPorts?.[0];
 
-  const goInject = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return (
-    <IdeShell
-      pill="‹/› Inyectar Código"
-      welcome="Welcome to Inyectar Código"
-      menu={[
-        { label: 'Archivo', targetId: 'inject-codegen' },
-        { label: 'Ver', targetId: 'inject-android' },
-        { label: 'Ejecutar', onClick: () => void compile() },
-        { label: 'Terminal', targetId: 'inject-console' },
-        { label: 'Ayuda', targetId: 'inject-main' },
-      ]}
-      rail={[
-        { icon: '🗂', label: 'Equipo', targetId: 'inject-main' },
-        { icon: '⌨', label: 'Código', targetId: 'inject-codegen' },
-        { icon: '⬢', label: 'Drivers', targetId: 'inject-main' },
-        { icon: '📱', label: 'Android', targetId: 'inject-android' },
-        { icon: '▶', label: 'Terminal', targetId: 'inject-console' },
-      ]}
-      actions={[
-        { icon: '↻', label: 'Redetectar equipo', desc: 'Herramientas y puertos COM reales', primary: true, onClick: () => void detect() },
-        { icon: '⌁', label: 'Probar conexión', desc: 'Ping al backend local', onClick: () => void testConnection() },
-        { icon: '🔌', label: 'Web Serial', desc: 'Conectar placa (Chrome/Edge)', onClick: () => void connectSerial() },
-        { icon: '⌨', label: 'Generar sketch', desc: 'Arduino / ESP32', onClick: () => { goInject('inject-codegen'); void generate(); } },
-        { icon: '⬇', label: 'Paquete de drivers', desc: 'ZIP con sketch y herramientas', onClick: () => void driverZip() },
-        { icon: '📱', label: 'Android', desc: 'Dispositivos ADB (solo lectura)', onClick: () => goInject('inject-android') },
-      ]}
-      recent={modules.length ? (
-        <div><div className="ide-recent-head"><span>Equipo detectado</span></div>
-          <div className="ide-recent-box">{modules.map((m) => (
-            <div key={m.name} className="ide-recent-row static"><span>{m.ok ? '☑' : '☐'}</span><b>{m.name}</b><small>{m.state}</small></div>
-          ))}</div>
-        </div>
-      ) : undefined}
-      statusLeft={<>{bridge ? '● Puente local' : '○ Puente web'} · {pingMs !== null ? `⌁ ${pingMs} ms` : '⌁ sin ping'} · ⎇ {com0 || 'sin puerto'}</>}
-    >
     <div className="inject-session">
       <div className="panel inject-main" id="inject-main">
         <div className="inject-head">
@@ -1127,7 +1092,7 @@ export function SessionInject({ onTask }: { onTask: () => void }) {
         <div className="warn">⚠️ Antes de programar: confirma modelo y voltaje (Uno 5 V, ESP32 3,3 V). No instales drivers sin verificar origen/firma. Haz respaldo del firmware anterior cuando la placa lo permita. Los datos de voltaje/temperatura mostrados proceden del dispositivo real, nunca se inventan.</div>
       </div>
     </div>
-    </IdeShell>
+
   );
 }
 
