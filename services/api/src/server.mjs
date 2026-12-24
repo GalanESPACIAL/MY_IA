@@ -437,6 +437,61 @@ app.post('/api/generators/skeleton', async (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="${SLUG(b.projectName || 'proyecto')}-esqueleto.zip"`);
   res.send(buffer);
 });
+/* ---- SETUP de Windows (Fase 7): compilar instalador y empaquetar ZIP descargable ---- */
+const SETUP_DIR = path.join(ROOT, 'Setup');
+const SETUP_DIST = path.join(PROJECTS_ROOT, '_setup-dist');
+const SETUP_VERSION = '1.4.0';
+let setupBuildState = { state: 'idle', startedAt: null, finishedAt: null, error: null, logTail: '' };
+function setupExeInfo() {
+  try {
+    const files = fs.readdirSync(SETUP_DIR);
+    const exe = files.find((f) => /\.exe$/i.test(f) && /setup/i.test(f)) || files.find((f) => /\.exe$/i.test(f));
+    if (!exe) return null;
+    const p = path.join(SETUP_DIR, exe); const st = fs.statSync(p);
+    return { name: exe, bytes: st.size, builtAt: st.mtime.toISOString() };
+  } catch { return null; }
+}
+async function packageSetupZip() {
+  const exe = setupExeInfo();
+  if (!exe) throw new Error('No existe instalador compilado en Setup/ (pulsa «Compilar instalador» primero).');
+  fs.mkdirSync(SETUP_DIST, { recursive: true });
+  const zipName = `MY_IA_SETUP_v${SETUP_VERSION}.zip`;
+  const zip = new JSZip();
+  zip.file(exe.name, fs.readFileSync(path.join(SETUP_DIR, exe.name)));
+  zip.file('LEEME_INSTALACION.txt', `MY_IA v${SETUP_VERSION} — Instalador para Windows (x64)\n\n1) Ejecuta ${exe.name} y sigue el asistente NSIS.\n2) Este paquete NO incluye claves API ni archivos .env: configúralos tras instalar (panel de Modelos).\n3) Los modelos grandes (Modelos_AI) se ejecutan vía proveedores externos/ZeroGPU según el coordinador.\nArchivo: ${exe.name} · ${(exe.bytes / 1048576).toFixed(1)} MB · compilado ${exe.builtAt}\n`);
+  zip.file('version.json', JSON.stringify({ version: SETUP_VERSION, exe: exe.name, bytes: exe.bytes, builtAt: exe.builtAt, packagedAt: new Date().toISOString() }, null, 2));
+  const buf = await zip.generateAsync({ type: 'nodebuffer' });
+  fs.writeFileSync(path.join(SETUP_DIST, zipName), buf);
+  return { zipName, bytes: buf.length, exe: exe.name, exeBytes: exe.bytes };
+}
+app.get('/api/setup/status', (_req, res) => {
+  const exe = setupExeInfo();
+  const zipPath = path.join(SETUP_DIST, `MY_IA_SETUP_v${SETUP_VERSION}.zip`);
+  const zip = fs.existsSync(zipPath) ? { name: path.basename(zipPath), bytes: fs.statSync(zipPath).size } : null;
+  res.json({ building: setupBuildState.state === 'running', state: setupBuildState.state, exe, zip, error: setupBuildState.error, logTail: setupBuildState.logTail.slice(-1500), canBuild: fs.existsSync(path.join(ROOT, 'apps', 'desktop', 'package.json')), version: SETUP_VERSION });
+});
+app.post('/api/setup/package', async (_req, res) => {
+  try { const r = await packageSetupZip(); res.json({ ok: true, ...r, url: relDownload(`_setup-dist/${r.zipName}`) }); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/setup/build', (_req, res) => {
+  if (setupBuildState.state === 'running') return res.status(409).json({ error: 'Ya hay una compilación en curso' });
+  const desktopDir = path.join(ROOT, 'apps', 'desktop');
+  if (!fs.existsSync(path.join(desktopDir, 'package.json'))) return res.status(400).json({ error: 'La compilación solo está disponible en el entorno de desarrollo (apps/desktop no presente en esta instalación).' });
+  setupBuildState = { state: 'running', startedAt: new Date().toISOString(), finishedAt: null, error: null, logTail: '' };
+  const child = spawn(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build:installer'], { cwd: desktopDir, windowsHide: true });
+  const pushLog = (d) => { setupBuildState.logTail = (setupBuildState.logTail + String(d)).slice(-8000); };
+  child.stdout.on('data', pushLog); child.stderr.on('data', pushLog);
+  child.on('error', (e) => { setupBuildState.state = 'error'; setupBuildState.error = String(e.message); setupBuildState.finishedAt = new Date().toISOString(); });
+  child.on('close', async (code) => {
+    setupBuildState.finishedAt = new Date().toISOString();
+    if (code !== 0) { setupBuildState.state = 'error'; setupBuildState.error = `electron-builder terminó con código ${code}`; return; }
+    try { await packageSetupZip(); setupBuildState.state = 'done'; }
+    catch (e) { setupBuildState.state = 'error'; setupBuildState.error = e.message; }
+  });
+  res.json({ ok: true, building: true });
+});
+
 app.post('/api/generators/arduino', (req, res) => {
   const b = req.body || {};
   const sk = arduinoSketch({ board: String(b.board || 'Arduino Uno'), title: String(b.title || 'Proyecto MY_IA').slice(0, 60), ledPin: b.ledPin, sensorPin: b.sensorPin, sensorType: String(b.sensorType || 'analógico'), baud: b.baud, intervalMs: b.intervalMs });

@@ -92,6 +92,9 @@ export const api = {
     return d;
   },
   zipFiles: (files: string[]) => blob('/api/files/zip', { files }),
+  setupStatus: () => json('/api/setup/status'),
+  setupBuild: () => json('/api/setup/build', { method: 'POST', body: '{}' }),
+  setupPackage: () => json('/api/setup/package', { method: 'POST', body: '{}' }),
   ttsBlob: async (text: string, voice?: string): Promise<Blob | null> => {
     try {
       const r = await fetch(`${BASE}/api/tts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice }) });

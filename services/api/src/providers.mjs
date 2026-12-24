@@ -206,7 +206,7 @@ export function ttsInfo() {
 /* ---------------- Panel de modelos: estados reales, prueba y activación ---------------- */
 export const MODEL_DEFS = [
   { id: 'gemma', name: 'Gemma-4-E4B-it', icon: '💬', fn: 'Texto & Visión Multimodal (chat y razonamiento)', folderMatch: 'GEMMA', execution_mode: 'external_engine' },
-  { id: 'llm', name: 'Qwen3-Coder-Next', icon: '🧠', fn: 'Programación, razonamiento y desarrollo', folderMatch: 'Qwen', execution_mode: 'external_engine' },
+  { id: 'llm', name: 'Qwen3-Coder-Next', icon: '🧠', fn: 'Programación, razonamiento y desarrollo', folderMatch: 'QwenQwen3-Coder', execution_mode: 'external_engine' },
   { id: 'image', name: 'FLUX.1-schnell', icon: '🎨', fn: 'Generación y edición de imágenes', folderMatch: 'FLUX', execution_mode: 'external_engine' },
   { id: 'video', name: 'LTX-2.3', icon: '🎬', fn: 'Generación de vídeo', folderMatch: 'LTX', execution_mode: 'external_engine' },
   { id: 'threeD', name: 'TRELLIS.2-4B', icon: '⬡', fn: 'Generación y procesamiento de recursos 3D', folderMatch: 'TRELLIS', execution_mode: 'external_engine' },

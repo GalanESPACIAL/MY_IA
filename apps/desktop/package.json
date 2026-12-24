@@ -19,6 +19,7 @@
     "productName": "MY_IA",
     "electronVersion": "34.5.8",
     "asar": true,
+    "npmRebuild": false,
     "directories": { "output": "../../Setup" },
     "files": ["main.cjs", "preload.cjs", "bridge.cjs", "package.json"],
     "extraResources": [
@@ -26,7 +27,7 @@
       { "from": "build-resources/server.cjs", "to": "server.cjs" },
       { "from": "../../scripts/gen3d_blender.py", "to": "gen3d_blender.py" },
       { "from": "../../services/api/node_modules/@gradio", "to": "gradio/node_modules/@gradio", "filter": ["**/*"] },
-      { "from": "../../services/api/node_modules/fetch-event-stream", "to": "gradio/node_modules/fetch-event-stream", "filter": ["**/*"] }
+      { "from": "../../node_modules/fetch-event-stream", "to": "gradio/node_modules/fetch-event-stream", "filter": ["**/*"] }
     ],
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "signAndEditExecutable": false },
     "nsis": {

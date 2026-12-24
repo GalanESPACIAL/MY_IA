@@ -439,6 +439,32 @@ export function SessionApp3d({ onTask }: { onTask: () => void }) {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [recentProjects, setRecentProjects] = useState<any[]>([]);
+  const [setupInfo, setSetupInfo] = useState<any>(null);
+  const [setupBusy, setSetupBusy] = useState(false);
+  const loadSetup = async () => { try { setSetupInfo(await api.setupStatus()); } catch { /* noop */ } };
+  useEffect(() => { void loadSetup(); }, []);
+  useEffect(() => {
+    if (!setupInfo?.building) return;
+    const iv = setInterval(() => void loadSetup(), 3000);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setupInfo?.building]);
+  const buildSetup = async () => {
+    setErr(''); setSetupBusy(true);
+    try { await api.setupBuild(); setMsg('Compilación del instalador iniciada (electron-builder)…'); }
+    catch (e: any) { setErr(e.message); }
+    finally { setSetupBusy(false); void loadSetup(); }
+  };
+  const packSetup = async () => {
+    setErr(''); setSetupBusy(true);
+    try {
+      const r = await api.setupPackage();
+      saveBlob(await (await fetch(r.url)).blob(), r.zipName);
+      setMsg(`ZIP listo y descargado: ${r.zipName} (${(r.bytes / 1048576).toFixed(1)} MB, contiene ${r.exe}).`);
+      void loadSetup();
+    } catch (e: any) { setErr(e.message); }
+    finally { setSetupBusy(false); }
+  };
   useEffect(() => { void (async () => { try { setRecentProjects(((await api.projects()) as any[]).filter((p) => p.sessionKind === 'app3d')); } catch { /* noop */ } })(); }, []);
   const scrollToId = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const toggleControl = (c: string) => setControls((s) => s.includes(c) ? s.filter((x) => x !== c) : [...s, c]);
@@ -539,6 +565,25 @@ export function SessionApp3d({ onTask }: { onTask: () => void }) {
         <button type="button" style={{ marginTop: 10 }} onClick={() => void minecraft()}>⬇ Generar y descargar .mcaddon</button>{' '}
         <button type="button" className="ghost" onClick={() => void minecraft('mcpack')}>⬇ Solo .mcpack (RP)</button>
         <p className="hint">Incluye BP+RP con manifiestos validados, entidad, huevo de aparición, receta, textura PNG generada y README. No se modifica ningún mundo: para trabajar sobre un mundo tuyo, haz primero una copia.</p>
+      </div>
+      <div className="panel" style={{ marginTop: 14 }} id="app3d-setup">
+        <h2>🛠 Setup de MY_IA para Windows (.exe + .ZIP)</h2>
+        <p className="hint">Compila el instalador NSIS con electron-builder (<b>apps/desktop → Setup/</b>) y empaqueta <b>MY_IA_SETUP_v1.4.0.zip</b> con el .exe, notas de instalación y versión. El instalador no se ejecuta automáticamente.</p>
+        {setupInfo ? (
+          <div className="statusrow">
+            <span className={`pill ${setupInfo.exe ? 'ok' : 'warn'}`}>{setupInfo.exe ? `Instalador: ${setupInfo.exe.name} (${(setupInfo.exe.bytes / 1048576).toFixed(1)} MB)` : 'Sin instalador compilado'}</span>
+            <span className={`pill ${setupInfo.zip ? 'ok' : 'warn'}`}>{setupInfo.zip ? `ZIP: ${setupInfo.zip.name} (${(setupInfo.zip.bytes / 1048576).toFixed(1)} MB)` : 'Sin ZIP empaquetado'}</span>
+            <span className="pill">{setupInfo.building ? 'Compilando…' : `Estado: ${setupInfo.state}`}</span>
+          </div>
+        ) : <p className="meta">Comprobando estado del instalador…</p>}
+        {setupInfo?.building ? <div className="progressline" style={{ marginTop: 8 }}><i className="progress-indeterminate" /></div> : null}
+        {setupInfo?.error ? <div className="err">{setupInfo.error}</div> : null}
+        {setupInfo?.logTail ? <pre style={{ maxHeight: 150, overflow: 'auto', fontSize: 10.5, marginTop: 8 }}>{String(setupInfo.logTail).slice(-1200)}</pre> : null}
+        <div className="row" style={{ marginTop: 8 }}>
+          <button type="button" disabled={setupBusy || setupInfo?.building} onClick={() => void buildSetup()}>⚙ Compilar instalador</button>
+          <button type="button" className="ghost" disabled={setupBusy || !setupInfo?.exe} onClick={() => void packSetup()}>⬇ Empaquetar y descargar ZIP</button>
+        </div>
+        {!setupInfo?.canBuild ? <p className="hint">La compilación desde la app solo está disponible en el entorno de desarrollo (repo con apps/desktop); en la instalación final esta sesión empaqueta el instalador si ya existe en Setup/.</p> : null}
       </div>
     </IdeShell>
   );
