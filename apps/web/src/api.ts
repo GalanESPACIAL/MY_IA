@@ -53,7 +53,6 @@ export const api = {
   deleteProject: (id: string) => json(`/api/projects/${id}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }), headers: { 'Content-Type': 'application/json' } }),
   minecraft: (p: any) => blob('/api/generators/minecraft', p),
   skeleton: (p: any) => blob('/api/generators/skeleton', p),
-  electricalCalc: (p: any) => json('/api/electrical/calc', { method: 'POST', body: JSON.stringify(p) }),
   arduino: (p: any) => json('/api/generators/arduino', { method: 'POST', body: JSON.stringify(p) }),
   mediaGenerate: (p: any) => json('/api/media/generate', { method: 'POST', body: JSON.stringify(p) }).catch(async (e: any) => {
     const r = await fetch(`${BASE}/api/media/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });

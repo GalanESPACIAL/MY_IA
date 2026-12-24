@@ -14,10 +14,6 @@ try {
   Check 'GET /api/providers (resumen sin secretos)' ($null -ne $p)
   $chat = Invoke-RestMethod 'http://127.0.0.1:8000/api/chat' -Method Post -ContentType 'application/json' -Body '{"message":"hola Airi","sessionKind":"media"}'
   Check 'POST /api/chat (bienvenida Airi)' ($chat.reply -match 'todopoderoso')
-  $calc = Invoke-RestMethod 'http://127.0.0.1:8000/api/electrical/calc' -Method Post -ContentType 'application/json' -Body '{"voltage":12,"current":0.5}'
-  Check 'POST /api/electrical/calc 12V*0.5A=6W R=24' ($calc.power_W -eq 6 -and $calc.resistance_ohm -eq 24)
-  $bad = $false; try { Invoke-RestMethod 'http://127.0.0.1:8000/api/electrical/calc' -Method Post -ContentType 'application/json' -Body '{"voltage":12}' | Out-Null } catch { $bad = $true }
-  Check 'calc rechaza 1 solo valor (no inventa)' $bad
   $sk = Invoke-RestMethod 'http://127.0.0.1:8000/api/generators/arduino' -Method Post -ContentType 'application/json' -Body '{"board":"ESP32","title":"Audit","ledPin":2,"sensorPin":"A0"}'
   Check 'POST /api/generators/arduino (.ino)' ($sk.content -match 'Serial.begin')
   $tmpZip = Join-Path $env:TEMP 'myia-audit.mcaddon'

@@ -20,12 +20,10 @@ function isRelevant(sessionKind, text, hasImages, id) {
   if (id === 'llm') {
     const asksMinecraft = /\b(minecraft|bedrock|mcpack|mcaddon|addon|criatura|textura|comportamiento)\b/.test(text);
     const asksApp = /\b(juego|videojuego|app|proyecto|unity|android)\b/.test(text);
-    const asksElectrical = /\b(circuito|electrico|electrica|plano|voltaje|corriente|resistencia)\b/.test(text);
     const asksDevice = /\b(arduino|esp32|firmware|placa|puerto|driver)\b/.test(text);
     return asksCode
       || (sessionKind === 'minecraft' && asksMinecraft)
       || (sessionKind === 'app3d' && asksApp)
-      || (sessionKind === 'electrical' && asksElectrical)
       || (sessionKind === 'inject' && asksDevice)
       || (sessionKind === 'micra' && (asks3d || asksImage || asksVideo));
   }
@@ -85,7 +83,6 @@ export function planCollaboration({ sessionKind = 'chat', prompt = '', hasImages
     addTool('minecraft-bedrock', 'Generación y validación BP/RP', true, 'Generador Bedrock integrado.');
   }
   if (kind === 'app3d') addTool('project-builder', 'Esqueleto de proyecto', true, 'Generador de proyectos integrado.');
-  if (kind === 'electrical') addTool('electrical-tools', 'Cálculo y validación eléctrica', true, 'Herramientas locales; los datos físicos no se inventan.');
   if (kind === 'inject') addTool('device-tools', 'Generación de firmware y detección local', true, 'El generador local está disponible; la carga a una placa siempre requiere confirmación explícita.');
   if (kind === 'media') addTool('media-editor', 'Edición y empaquetado multimedia', true, 'Editor local integrado.');
   if (kind === 'micra') addTool('micra-workspace', 'Taller general coordinado', true, 'Enrutamiento global por intención; no hay una herramienta MICRA específica registrada.');

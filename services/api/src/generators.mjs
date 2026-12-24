@@ -167,25 +167,6 @@ Proyecto: ${projectName} · Motor: ${engine}
   return { buffer: await zip.generateAsync({ type: 'nodebuffer' }), report };
 }
 
-export function electricalCalc({ voltage, current, resistance } = {}) {
-  const V = voltage !== '' && voltage != null ? Number(voltage) : null;
-  const I = current !== '' && current != null ? Number(current) : null;
-  const R = resistance !== '' && resistance != null ? Number(resistance) : null;
-  const given = [V, I, R].filter((v) => v !== null && Number.isFinite(v));
-  if (given.length < 2) return { error: 'Faltan valores: introduce al menos dos de tensión (V), corriente (A) o resistencia (Ω). MY_IA no inventa valores eléctricos.' };
-  let v = V, i = I, r = R;
-  if (v === null) v = i * r;
-  if (i === null) i = v / r;
-  if (r === null) r = v / i;
-  if (![v, i, r].every((n) => Number.isFinite(n))) return { error: 'Valores no válidos (división por cero).' };
-  const power = v * i;
-  return {
-    voltage_V: +v.toFixed(4), current_A: +i.toFixed(4), resistance_ohm: +r.toFixed(4), power_W: +power.toFixed(4),
-    formulas: ['P = V · I  →  Potencia (W)', 'V = I · R  (ley de Ohm)  →  Tensión (V)', 'I = V / R  →  Corriente (A)', 'R = V / I  →  Resistencia (Ω)'],
-    warnings: ['Diseño generado por software: NO está validado físicamente.', 'Verifica calibre de cables, protecciones (fusibles/magnetotérmicos) y puesta a tierra antes de conectar a red.', 'Trabajos con tensión de red: hazlos con la instalación sin energía o por personal cualificado.'],
-  };
-}
-
 export function arduinoSketch({ board = 'Arduino Uno', title = 'Proyecto MY_IA', ledPin = 13, sensorPin = 'A0', sensorType = 'analógico', baud = 9600, intervalMs = 500 } = {}) {
   const isEsp = /esp32/i.test(board);
   return {

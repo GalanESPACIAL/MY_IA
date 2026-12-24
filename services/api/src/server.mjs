@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { cfg, providers, store, nowISO, newId, SLUG, safeJoin, detectTools, modelInventory, PROJECTS_ROOT, ROOT, supabaseSync } from './lib.mjs';
-import { buildMinecraftAddon, buildSkeleton, electricalCalc, arduinoSketch } from './generators.mjs';
+import { buildMinecraftAddon, buildSkeleton, arduinoSketch } from './generators.mjs';
 import { spawn } from 'node:child_process';
 import { llmCandidates, chatWithFallback, generateImage, generateVideo, generateThreeD, providerSummary, kokoroLocalInfo, imageCandidates, videoCandidates, threeDCandidates, modelStates, testModel, setModelEnabled, registerModelKey, generateModelKey, getKeyStatus, verifyModelKey } from './providers.mjs';
 import crypto from 'node:crypto';
@@ -436,10 +436,6 @@ app.post('/api/generators/skeleton', async (req, res) => {
   const { buffer } = await buildSkeleton({ projectName: String(b.projectName || 'Proyecto MY_IA').slice(0, 80), engine: b.engine === 'web' ? 'web' : b.engine === 'android' ? 'android' : 'unity', genre: String(b.genre || '2d'), controls: Array.isArray(b.controls) ? b.controls.slice(0, 8) : [], players: Math.min(4, Math.max(1, Number(b.players) || 1)) });
   res.setHeader('Content-Disposition', `attachment; filename="${SLUG(b.projectName || 'proyecto')}-esqueleto.zip"`);
   res.send(buffer);
-});
-app.post('/api/electrical/calc', (req, res) => {
-  const out = electricalCalc(req.body || {});
-  out.error ? res.status(400).json(out) : res.json(out);
 });
 app.post('/api/generators/arduino', (req, res) => {
   const b = req.body || {};

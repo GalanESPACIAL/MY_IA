@@ -2,15 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import ChatAiri from './ChatAiri';
 import ChatHome from './ChatHome';
-import { SessionBuild, SessionApp3d, SessionMinecraft, SessionModels, SessionElectrical, SessionInject, loadTasks } from './sessions';
+import { SessionBuild, SessionApp3d, SessionMinecraft, SessionModels, SessionInject, loadTasks } from './sessions';
 
-type SessionId = 'chat' | 'build' | 'minecraft' | 'app3d' | 'models' | 'electrical' | 'inject';
+type SessionId = 'chat' | 'build' | 'minecraft' | 'app3d' | 'models' | 'inject';
 const TABS: { id: SessionId; label: string; desc: string }[] = [
   { id: 'chat', label: 'Chat', desc: 'Chat principal de Airi: conversa, programa, analiza archivos y deriva cada encargo a su sesión' },
   { id: 'build', label: 'Cuerpo', desc: 'Modelado 3D con IA estilo Blender: genera, edita, anima y exporta personajes' },
   { id: 'minecraft', label: 'Cuerpo Minecraft', desc: 'Personajes y paquetes Minecraft Bedrock (.mcaddon/.mcpack)' },
   { id: 'app3d', label: 'APP 3D', desc: 'Aplicaciones y juegos 3D descargables: proyectos, esqueletos Unity/web/Android' },
-  { id: 'electrical', label: 'Electricidad', desc: 'Circuitos, planos por piezas numeradas y proyectos de inventos' },
   { id: 'inject', label: 'Inyectar Código', desc: 'Conexión de equipo, drivers y firmware por USB' },
 ];
 function SessionIcon({ id }: { id: SessionId }) {
@@ -19,7 +18,6 @@ function SessionIcon({ id }: { id: SessionId }) {
   if (id === 'build') return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="m12 2.8 9 5.2v8l-9 5.2L3 16V8l9-5.2Z" /><path {...common} d="m3.3 8.1 8.7 5 8.7-5M12 13.1v7.7M7.5 5.4l9 5.2" /></svg>;
   if (id === 'minecraft') return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="1" fill="#69d24b" /><path d="M6.5 7h4v4h-4zM13.5 7h4v4h-4zM8 13h8v4H8zM10 17h4v2h-4z" fill="#06251d" /></svg>;
   if (id === 'app3d') return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="10" y="6" width="12" height="11" rx="1.5" fill="#5bb7e8" stroke="currentColor" strokeWidth="1.3" /><path {...common} d="M13 20h6m-3-3v3" /><path d="M3.5 9.5h5v9h-5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2Z" fill="#52d18a" /><path {...common} d="m3 8 1.5-2m4 2L7 6m-2.5 7h.1m3.4 0H8" /></svg>;
-  if (id === 'electrical') return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13.5 2.5-9 11h6l-.5 8 9-12h-6l.5-7Z" fill="#ffc52f" stroke="#ffc52f" strokeLinejoin="round" /></svg>;
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path {...common} d="m8.5 6-6 6 6 6M15.5 6l6 6-6 6M14 4l-4 16" /></svg>;
 }
 const WELCOME_DEFAULT = '¡Oh, mi gran señor todopoderoso, creador de toda la programación de la Dark Web! Espero su mensaje, mi sabio señor';
@@ -153,7 +151,6 @@ export default function App() {
             {session === 'minecraft' && <SessionMinecraft onTask={onTask} />}
             {session === 'app3d' && <SessionApp3d onTask={onTask} />}
             {session === 'models' && <SessionModels onTask={onTask} />}
-            {session === 'electrical' && <SessionElectrical onTask={onTask} />}
             {session === 'inject' && <SessionInject onTask={onTask} />}
           </div>
           {session !== 'chat' ? (<div className={chatOpen ? '' : 'chat-off'}>
