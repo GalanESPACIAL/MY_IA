@@ -113,6 +113,7 @@ export function imageCandidates(includeDisabled = false) {
   if (K.fal()) list.push({ name: 'fal', label: 'fal.ai · FLUX.1 schnell' });
   if (K.deepinfra()) list.push({ name: 'deepinfra', label: 'DeepInfra · FLUX-1-schnell (el más barato)' });
   if (K.replicate()) list.push({ name: 'replicate', label: 'Replicate · flux-schnell' });
+  if (K.hf()) list.push({ name: 'hf-flux', label: 'FLUX.1-schnell (Space HF · ZeroGPU)' });
   return (modelEnabled('image') || includeDisabled) ? reorder(list, 'IMAGE_PROVIDER') : [];
 }
 async function imageVia(c, prompt, params) {
@@ -122,6 +123,25 @@ async function imageVia(c, prompt, params) {
     const { j } = await fetchJson('https://api.deepinfra.com/v1/inference/black-forest-labs/FLUX-1-schnell', { method: 'POST', headers: { Authorization: `Bearer ${K.deepinfra()}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) }, 300000);
     const first = j?.images?.[0]; if (!first) throw new Error('DeepInfra no devolvió imagen');
     return String(first).startsWith('data:') ? { buffer: Buffer.from(String(first).split(',')[1] || '', 'base64'), contentType: 'image/png' } : { url: String(first) };
+  }
+  if (c.name === 'hf-flux') {
+    // Space oficial black-forest-labs/FLUX.1-schnell vía ZeroGPU con el token HF del usuario (.env o puente del navegador por petición no aplica aquí: solo servidor).
+    const { createRequire } = await import('node:module');
+    const req = createRequire(path.join(ROOT, 'services', 'api', 'src', 'providers.mjs'));
+    let Client;
+    try { ({ Client } = req('@gradio/client')); } catch { ({ Client } = req(path.join(ROOT, 'node_modules', '@gradio', 'client', 'dist', 'index.cjs'))); }
+    const client = await Client.connect('black-forest-labs/FLUX.1-schnell', K.hf() ? { token: K.hf() } : undefined);
+    const aspect = params?.aspect || '16:9';
+    const [w, h] = aspect === '9:16' ? [576, 1024] : aspect === '1:1' ? [1024, 1024] : [1280, 720];
+    const result = await client.predict('/infer', { prompt, seed: 42, randomize_seed: false, width: w, height: h, num_inference_steps: 4 });
+    const items = (result.data || []).map((d) => (d && typeof d === 'object' && d.value && typeof d.value === 'object') ? d.value : d);
+    const f = items.find((d) => d && typeof d === 'object' && (d.url || d.path));
+    if (!f) throw new Error('Space FLUX.1-schnell no devolvió imagen');
+    const HOST = 'https://black-forest-labs-flux-1-schnell.hf.space';
+    const url = f.url ? (String(f.url).startsWith('http') ? f.url : HOST + f.url) : HOST + '/file=' + encodeURIComponent(f.path);
+    const dl = await fetch(url);
+    if (!dl.ok) throw new Error('Descarga imagen HF HTTP ' + dl.status);
+    return { buffer: Buffer.from(await dl.arrayBuffer()), contentType: 'image/png' };
   }
   const u = await replicateRun('black-forest-labs/flux-schnell', K.replicate(), { prompt, output_format: 'png' }, 300000);
   if (!u) throw new Error('Replicate no devolvió imagen'); return { url: u };

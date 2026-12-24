@@ -48,7 +48,8 @@ Estados: **APROBADO** (ejecutado y correcto) · **FALLIDO** (ejecutado con error
 
 | Prueba | Estado | Resultado / error | Corrección / pendiente |
 |---|---|---|---|
-| Generación de imagen (manual Qwen-Image / Auto) | BLOQUEADO | «Sin proveedor para imagen» — sin claves fal/runware/custom en `.env`; no se inventa imagen | Conectar una clave de imagen |
+| Generación de imagen (manual Qwen-Image / Auto) | APROBADO (vía Space HF) | FLUX.1-schnell (Space oficial HF · ZeroGPU con `HF_TOKEN`) genera y el chat la muestra; sin clave fal/runware el resto de proveedores siguen pendientes | Conectar clave fal/runware para salidas directas 4K del proveedor |
+| **Prueba 4K desde el Chat (pedida expresamente)** | **APROBADO** | Prompt exacto de la ciudad futurista enviado por API y por la UI: coordinador Nemotron → **FLUX.1-schnell (Space HF · ZeroGPU)**, 15 s (API) / 13 s (UI); motor **1280×720 WebP** → **upscale a 3840×2160 PNG** (4 958 768 bytes, dims reales leídas del PNG y `naturalWidth/Height` en el navegador); imagen visible en la conversación con botón de descarga; historial conserva petición y resultado. Es **ampliación (upscale)**, no detalle nuevo recuperado — el texto de Airi lo declara. Evidencia: `Proyectos/pruebas-chat4k/` (4K + original + `resultado.json`) | El Space no genera 3840×2160 nativo; para 4K nativo hace falta proveedor con ese tamaño o modelo local con GPU suficiente |
 | Vídeogeneración (LTX) | BLOQUEADO | Mismo motivo (sin clave de vídeo); el endpoint responde 202 needs-provider | Conectar una clave de vídeo |
 | Descarga/visualización | NO EJECUTADO | Sin archivos generados reales que descargar en esta sesión de pruebas | — |
 

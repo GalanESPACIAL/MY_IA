@@ -142,6 +142,72 @@ app.delete('/api/providers/keys/:provider', (req, res) => {
 app.get('/api/settings', (_req, res) => res.json(settings()));
 app.put('/api/settings', (req, res) => { const s = { ...settings(), ...(req.body || {}) }; if (typeof s.welcome === 'string') s.welcome = s.welcome.slice(0, 300); store.saveSettings(s); res.json(s); });
 
+/* Dimensiones reales de una imagen PNG/JPEG (sin librerías). */
+function imageSizeOf(buf) {
+  try {
+    if (buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return [buf.readUInt32BE(16), buf.readUInt32BE(20)];
+    if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
+      const chunk = buf.subarray(12, 16).toString('ascii');
+      if (chunk === 'VP8X') return [1 + buf.readUIntLE(24, 3), 1 + buf.readUIntLE(27, 3)];
+      if (chunk === 'VP8L') { const v = buf.readUInt32LE(21); return [(v & 0x3fff) + 1, ((v >> 14) & 0x3fff) + 1]; }
+      if (chunk === 'VP8 ') return [buf.readUInt16LE(26) & 0x3fff, buf.readUInt16LE(28) & 0x3fff];
+      return null;
+    }
+    if (buf[0] === 0xff && buf[1] === 0xd8) {
+      let o = 2;
+      while (o < buf.length - 9) {
+        if (buf[o] !== 0xff) break;
+        const marker = buf[o + 1];
+        const len = buf.readUInt16BE(o + 2);
+        if ([0xc0, 0xc1, 0xc2, 0xc3].includes(marker)) return [buf.readUInt16BE(o + 7), buf.readUInt16BE(o + 5)];
+        o += 2 + len;
+      }
+    }
+  } catch { /* noop */ }
+  return null;
+}
+
+/* Ampliación a 3840x2160 con Blender (recorte central 16:9 + escala). Es upscale: no recupera detalle nuevo. */
+const UPSCALE_PY = String.raw`
+import bpy, sys
+import numpy as np
+argv = sys.argv[sys.argv.index('--') + 1:]
+src, dst = argv[0], argv[1]
+img = bpy.data.images.load(src)
+w0, h0 = img.size
+print('ORIG', w0, h0)
+px = np.empty(len(img.pixels), dtype=np.float32); img.pixels.foreach_get(px)
+arr = px.reshape(h0, w0, 4)[::-1].copy()
+target = 16 / 9
+if w0 / h0 > target:
+    nw = int(h0 * target); x0 = (w0 - nw) // 2; arr = arr[:, x0:x0 + nw]
+else:
+    nh = int(w0 / target); y0 = (h0 - nh) // 2; arr = arr[y0:y0 + nh, :]
+ch, cw = arr.shape[:2]
+out = bpy.data.images.new('up', cw, ch, alpha=False)
+out.pixels = arr[::-1].ravel().astype(np.float32)
+out.scale(3840, 2160)
+out.filepath_raw = dst; out.file_format = 'PNG'; out.save()
+print('UPSCALE_OK')
+`;
+async function upscaleTo4K(srcAbs, dstAbs) {
+  const blender = findBlender();
+  if (!blender) return false;
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'myia-up-'));
+    const scriptPath = path.join(dir, 'up.py');
+    fs.writeFileSync(scriptPath, UPSCALE_PY, 'utf8');
+    await new Promise((resolve, reject) => {
+      const p = spawn(blender, ['-b', '--factory-startup', '--python', scriptPath, '--', srcAbs, dstAbs], { windowsHide: true });
+      let out = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
+      const t = setTimeout(() => { try { p.kill(); } catch {} reject(new Error('upscale timeout')); }, 180000);
+      p.on('error', reject);
+      p.on('close', (code) => { clearTimeout(t); if (code === 0 && out.includes('UPSCALE_OK') && fs.existsSync(dstAbs)) resolve(); else reject(new Error('upscale Blender ' + code + ': ' + out.slice(-200))); });
+    });
+    return true;
+  } catch (e) { console.warn('[MY_IA upscale4k] fallback a original:', e.message); return false; }
+}
+
 /* Esfuerzo de razonamiento: plan real y verificable (no "pensamientos" inventados). */
 function buildReasoning({ effort = 'medium', routing, collaboration, hasImages = false, persistent = false } = {}) {
   const steps = [];
@@ -288,14 +354,44 @@ app.post('/api/chat', async (req, res) => {
   conv.messages.push({ role: 'user', content: text, mediaPaths: mediaPaths.length ? mediaPaths : undefined, at: nowISO() });
   let out;
   const asksFor3d = /\b(3d|tridimensional|malla)\b/i.test(text) || (kind === 'build' && Boolean(imagePath || imagePaths.length));
-  // Manual 2D (FLUX, Qwen-Image, Anime+LoRA…): intenta generar la imagen de verdad; sin proveedor lo dice.
-  if (!out && routing?.manual && routing.kind === 'image') {
+  // Imagen desde el chat (auto por Nemotron/chip o manual): genera de verdad con el proveedor
+  // disponible (fal/runware/custom o Space HF con tu HF_TOKEN), guarda el original y amplia a 4K.
+  if (!out && (routing?.kind === 'image' || routing?.kind === 'image-anime') && (kind === 'chat' || routing?.manual)) {
+    const tImg0 = Date.now();
     try {
       const loraHint = routing.loraName ? `, estilo ${routing.loraName}` : '';
-      const img = await generateImage({ prompt: text + loraHint, params: {} });
-      out = { source: 'image-provider', imageUrl: img.url, reply: `🎯 Manual → ${routing.selectedName}: imagen generada (${img.providerLabel || img.provider}).`, task: addTask({ type: 'generate-image', sessionKind: kind, prompt: text, status: 'completed', result: img.url, provider: img.provider }) };
+      const img = await generateImage({ prompt: text + loraHint, params: { aspect: '16:9' } });
+      const stamp = String(Date.now());
+      const dirRel = '_generados_img';
+      const dirAbs = safeJoin(PROJECTS_ROOT, dirRel);
+      fs.mkdirSync(dirAbs, { recursive: true });
+      let finalRel = ''; let origSize = null; let finalSize = null; let resultRef = '';
+      if (img.buffer) {
+        const origExt = img.buffer.subarray(0, 4).toString('ascii') === 'RIFF' ? '.webp' : '.png';
+        const origAbs = path.join(dirAbs, `${stamp}-original${origExt}`);
+        fs.writeFileSync(origAbs, img.buffer);
+        origSize = imageSizeOf(img.buffer);
+        const upAbs = path.join(dirAbs, `${stamp}-4k.png`);
+        const up = await upscaleTo4K(origAbs, upAbs);
+        finalSize = up ? [3840, 2160] : origSize;
+        finalRel = up ? `${dirRel}/${path.basename(upAbs)}` : `${dirRel}/${path.basename(origAbs)}`;
+        resultRef = finalRel;
+      } else {
+        // URL externa directa (fal/replicate): se entrega tal cual (resolución del proveedor).
+        finalRel = img.url; resultRef = img.url;
+        try { const dl = await fetch(img.url); if (dl.ok) origSize = imageSizeOf(Buffer.from(await dl.arrayBuffer())); } catch { /* noop */ }
+      }
+      const secs = Math.round((Date.now() - tImg0) / 1000);
+      const sizeTxt = origSize ? ` · resolución del motor ${origSize[0]}×${origSize[1]}${finalSize && finalSize[0] ? ` → ampliada a ${finalSize[0]}×${finalSize[1]} (upscale; no recupera detalle nuevo)` : ''}` : '';
+      const who = routing.manual ? `🎯 Manual → ${routing.selectedName}` : `🧭 ${routing.selectedName}`;
+      out = {
+        source: 'image-provider', imageUrl: finalRel.startsWith('http') ? finalRel : relDownload(finalRel),
+        reply: `${who}: imagen generada con ${img.providerLabel || img.provider} en ${secs}s${sizeTxt}. Archivo: ${img.buffer ? 'Proyectos/' + finalRel : finalRel}.`,
+        task: addTask({ type: 'generate-image', sessionKind: kind, prompt: text, status: 'completed', result: { url: finalRel.startsWith('http') ? finalRel : relDownload(finalRel), provider: img.provider, providerLabel: img.providerLabel, originalSize: origSize, finalSize, seconds: secs }, provider: img.provider }),
+      };
     } catch (e) {
-      out = { source: 'airi-local', reply: `🎯 Manual → ${routing.selectedName}: no pude generar la imagen (${e.message}). No se inventó una imagen de reemplazo; configura su proveedor o elige un modelo 3D para reconstrucción.`, task: addTask({ type: 'generate-image', sessionKind: kind, prompt: text, status: 'failed', error: String(e.message) }) };
+      const who = routing?.manual ? `🎯 Manual → ${routing.selectedName}` : `🧭 ${routing?.selectedName || 'Imagen'}`;
+      out = { source: 'airi-local', reply: `${who}: no pude generar la imagen (${String(e.message).slice(0, 220)}). No se inventó una imagen de reemplazo; faltan claves de proveedor de imagen (FAL_KEY/RUNWARE_API_KEY/IMAGE_API_URL) o cupo ZeroGPU para el Space.`, task: addTask({ type: 'generate-image', sessionKind: kind, prompt: text, status: 'failed', error: String(e.message).slice(0, 300) }) };
     }
   }
   // Minecraft: mod/criatura/arma/paquete de texturas -> empaquetado REAL .mcaddon/.mcpack (BP+RP, geo.json, manifest v4)

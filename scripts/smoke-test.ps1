@@ -42,7 +42,9 @@ try {
   }
   $media = Invoke-WebRequest 'http://127.0.0.1:8000/api/media/generate' -Method Post -ContentType 'application/json' -Body '{"kind":"image","prompt":"audit"}' -UseBasicParsing
   $mediaBody = $media.Content | ConvertFrom-Json
-  Check "media sin clave = 202 needs-provider (HTTP $($media.StatusCode), tarea $($mediaBody.task.status))" ($media.StatusCode -eq 202 -and $mediaBody.task.status -eq 'needs-provider')
+  # Con HF_TOKEN el Space FLUX genera de verdad (200 completed); sin ningun proveedor debe ser 202 needs-provider. Nunca una mezcla falsa.
+  $mediaReal = ($media.StatusCode -eq 200 -and $mediaBody.task.status -eq 'completed')
+  Check "media: genera con proveedor real o 202 needs-provider (HTTP $($media.StatusCode), tarea $($mediaBody.task.status))" ($mediaReal -or ($media.StatusCode -eq 202 -and $mediaBody.task.status -eq 'needs-provider'))
 } catch { Write-Host "[FAIL] excepcion: $($_.Exception.Message)"; Write-Host $_.ErrorDetails.Message }
 finally { if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force } }
 Write-Host 'SMOKE FIN'
