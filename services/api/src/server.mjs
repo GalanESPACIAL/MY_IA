@@ -85,7 +85,7 @@ app.post('/api/models/:id/enable', (req, res) => {
     res.json({ state, running });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
-const KEYMAP = { openrouter: 'OPENROUTER_API_KEY', fal: 'FAL_KEY', deepinfra: 'DEEPINFRA_API_KEY', replicate: 'REPLICATE_API_TOKEN', runware: 'RUNWARE_API_KEY', together: 'TOGETHER_API_KEY', hf: 'HF_TOKEN' };
+const KEYMAP = { openrouter: 'OPENROUTER_API_KEY', fal: 'FAL_KEY', deepinfra: 'DEEPINFRA_API_KEY', replicate: 'REPLICATE_API_TOKEN', runware: 'RUNWARE_API_KEY', together: 'TOGETHER_API_KEY', hf: 'HF_TOKEN', pollinations: 'POLLINATIONS_API_KEY' };
 /* Puente navegador -> API: el frontend adjunta en cabecera x-myia-keys las claves que el
    usuario guardó en su navegador (myia.key.*). Se aceptan solo valores plausibles
    (8-512 chars, sin espacios/comillas) y se ignoran las claves autogeneradas myia_*.
@@ -236,6 +236,79 @@ async function upscaleTo4K(srcAbs, dstAbs) {
     });
     return true;
   } catch (e) { console.warn('[MY_IA upscale4k] fallback a original:', e.message); return false; }
+}
+
+/* Traducción del prompt de imagen a inglés descriptivo antes de generar.
+   Orden: Nemotron externo (si está configurado en .env) → LLM disponible → formateador interno por diccionario.
+   Los generadores de imagen rinden mucho mejor con prompts en inglés; el texto del usuario no se altera en el chat. */
+const ES_PROMPT_WORDS = {
+  linda: 'beautiful', lindo: 'beautiful', bonita: 'pretty', chica: 'girl', muchacha: 'girl', mujer: 'woman', hombre: 'man', chico: 'boy',
+  ropa: 'outfit', camisa: 'shirt', falda: 'skirt', plisada: 'pleated', cuadros: 'plaid', marino: 'navy', calcetines: 'socks',
+  tenis: 'sneakers', zapatillas: 'sneakers', collares: 'necklaces', dorados: 'golden', dorado: 'golden', arremangada: 'rolled-up sleeves',
+  cabello: 'hair', pelo: 'hair', largo: 'long', azul: 'blue', blanca: 'white', blanco: 'white', negro: 'black', negra: 'black',
+  ciudad: 'city', futurista: 'futuristic', espectacular: 'spectacular', atardecer: 'sunset', amanecer: 'sunrise',
+  edificios: 'buildings', arquitectura: 'architecture', avanzada: 'advanced', vehiculos: 'vehicles', voladores: 'flying',
+  iluminacion: 'lighting', cinematografica: 'cinematic', reflejos: 'reflections', realistas: 'realistic', realista: 'realistic',
+  montanas: 'mountains', fondo: 'background', detalles: 'details', gato: 'cat', gata: 'cat', perro: 'dog', perra: 'dog',
+  dragon: 'dragon', caballo: 'horse', pajaro: 'bird', bosque: 'forest', playa: 'beach', mar: 'ocean', cielo: 'sky',
+  ojos: 'eyes', sonrisa: 'smiling', rostro: 'face', cara: 'face', cuerpo: 'body', completo: 'full body', entero: 'full body',
+  musculoso: 'muscular', atletico: 'athletic', oscuro: 'dark', estilo: 'style', imagen: 'image', foto: 'photo',
+  ninja: 'ninja', guerrera: 'female warrior', guerrero: 'warrior', princesa: 'princess', robot: 'robot', arma: 'weapon',
+};
+function internalTranslatePrompt(text) {
+  let t = ` ${String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')} `;
+  t = t.replace(/\b(quiero que generes|quiero que|generame|genera|generar|creame|crea|crear|hazme|haz|dibuja|dibujar|imagina|imaginar|por favor|una|uno|un|de|del|la|el|los|las|en|con|y|a|al)\b/g, ' ');
+  for (const [es, en] of Object.entries(ES_PROMPT_WORDS)) t = t.replace(new RegExp(`\\b${es}\\b`, 'g'), en);
+  t = t.replace(/[^a-z0-9 ,.\-']/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s,]+/, '').replace(/[\s,]+$/, '').trim();
+  return t;
+}
+function ensurePromptQuality(s) {
+  const t = String(s || '').trim();
+  return /masterpiece/i.test(t) ? t : `${t.replace(/[,.\s]+$/, '')}, masterpiece, best quality, sharp focus, detailed face, natural anatomy, studio lighting`;
+}
+async function nemotronTranslate(text) {
+  const key = process.env.NEMOTRON_API_KEY || '';
+  const base = (process.env.NEMOTRON_API_URL || '').replace(/\/$/, '');
+  const model = process.env.NEMOTRON_MODEL || '';
+  if (!key || !base || !model) return null;
+  const routePath = process.env.NEMOTRON_ROUTE_PATH || '/chat/completions';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const r = await fetch(base + routePath, {
+      method: 'POST', signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model, temperature: 0, max_tokens: 160, messages: [
+        { role: 'system', content: 'Rewrite the user image request as a descriptive English image-generation prompt. Remove request verbs like generate/create. Output only the prompt, in English.' },
+        { role: 'user', content: text },
+      ] }),
+    });
+    clearTimeout(timer);
+    if (!r.ok) return null;
+    const j = await r.json().catch(() => null);
+    const out = String(j?.choices?.[0]?.message?.content || '').replace(/```[a-z]*|```/gi, '').trim().split('\n')[0].trim();
+    return out.length >= 8 ? out : null;
+  } catch { clearTimeout(timer); return null; }
+}
+async function translatePromptToEnglish(text) {
+  const t = String(text || '');
+  const looksSpanish = /[áéíóúñ¿¡]|\b(generame|genera|crea|creame|linda|chica|mujer|hombre|ropa|quiero|dibuja|imagen|foto|ciudad|atardecer)\b/i.test(t);
+  if (!looksSpanish) return t;
+  const viaNemotron = await nemotronTranslate(t).catch(() => null);
+  if (viaNemotron) { console.log('[MY_IA traductor] Nemotron externo:', viaNemotron.slice(0, 140)); return ensurePromptQuality(viaNemotron); }
+  if (llmCandidates().length) {
+    try {
+      const r = await chatWithFallback([
+        { role: 'system', content: 'Rewrite the user image request as a descriptive English image-generation prompt. Remove request verbs like generate/create. Output only the prompt, in English.' },
+        { role: 'user', content: t },
+      ]);
+      const out = String(r.reply || '').replace(/```[a-z]*|```/gi, '').trim().split('\n')[0].trim();
+      if (out.length >= 8) { console.log('[MY_IA traductor] LLM disponible:', out.slice(0, 140)); return ensurePromptQuality(out); }
+    } catch { /* cae al formateador interno */ }
+  }
+  const internal = internalTranslatePrompt(t);
+  console.log('[MY_IA traductor] interno (sin Nemotron/LLM configurado):', internal.slice(0, 140));
+  return ensurePromptQuality(internal || t);
 }
 
 /* Esfuerzo de razonamiento: plan real y verificable (no "pensamientos" inventados). */
@@ -389,8 +462,9 @@ app.post('/api/chat', async (req, res) => {
   if (!out && (routing?.kind === 'image' || routing?.kind === 'image-anime') && (kind === 'chat' || routing?.manual)) {
     const tImg0 = Date.now();
     try {
-      const loraHint = routing.loraName ? `, estilo ${routing.loraName}` : '';
-      const img = await generateImage({ prompt: text + loraHint, params: { aspect: '16:9' } });
+      const promptEn = await translatePromptToEnglish(text);
+      const finalPrompt = promptEn + (routing.loraName ? `, style of ${routing.loraName}` : '');
+      const img = await generateImage({ prompt: finalPrompt, params: { aspect: '16:9', pollinationsKey: bkeys.image?.startsWith('sk_') ? bkeys.image : undefined } });
       const stamp = String(Date.now());
       const dirRel = '_generados_img';
       const dirAbs = safeJoin(PROJECTS_ROOT, dirRel);
@@ -417,7 +491,7 @@ app.post('/api/chat', async (req, res) => {
       out = {
         source: 'image-provider', imageUrl: finalRel.startsWith('http') ? finalRel : relDownload(finalRel),
         reply: `${who}: imagen generada con ${img.providerLabel || img.provider} en ${secs}s${sizeTxt}. Archivo: ${img.buffer ? 'Proyectos/' + finalRel : finalRel}.`,
-        task: addTask({ type: 'generate-image', sessionKind: kind, prompt: text, status: 'completed', result: { url: finalRel.startsWith('http') ? finalRel : relDownload(finalRel), provider: img.provider, providerLabel: img.providerLabel, originalSize: origSize, finalSize, seconds: secs }, provider: img.provider }),
+        task: addTask({ type: 'generate-image', sessionKind: kind, prompt: text, status: 'completed', result: { url: finalRel.startsWith('http') ? finalRel : relDownload(finalRel), provider: img.provider, providerLabel: img.providerLabel, promptEn: finalPrompt, originalSize: origSize, finalSize, seconds: secs }, provider: img.provider }),
       };
     } catch (e) {
       const who = routing?.manual ? `🎯 Manual → ${routing.selectedName}` : `🧭 ${routing?.selectedName || 'Imagen'}`;

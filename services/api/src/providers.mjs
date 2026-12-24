@@ -26,6 +26,7 @@ const K = {
   replicate: () => process.env.REPLICATE_API_TOKEN || '',
   runware: () => process.env.RUNWARE_API_KEY || '',
   hf: () => process.env.HF_TOKEN || '',
+  pollinations: () => process.env.POLLINATIONS_API_KEY || '',
 };
 function reorder(list, envName) {
   const want = (process.env[envName] || 'auto').toLowerCase();
@@ -114,7 +115,7 @@ export function imageCandidates(includeDisabled = false) {
   if (K.deepinfra()) list.push({ name: 'deepinfra', label: 'DeepInfra · FLUX-1-schnell (el más barato)' });
   if (K.replicate()) list.push({ name: 'replicate', label: 'Replicate · flux-schnell' });
   if (K.hf()) list.push({ name: 'hf-flux', label: 'FLUX.1-schnell (Space HF · ZeroGPU)' });
-  list.push({ name: 'pollinations', label: 'Pollinations · FLUX (gratuito, sin clave)' });
+  list.push({ name: 'pollinations', label: K.pollinations() ? 'Pollinations · FLUX (oficial, con clave)' : 'Pollinations · FLUX (gratuito, sin clave)' });
   return (modelEnabled('image') || includeDisabled) ? reorder(list, 'IMAGE_PROVIDER') : [];
 }
 async function imageVia(c, prompt, params) {
@@ -145,24 +146,35 @@ async function imageVia(c, prompt, params) {
     return { buffer: Buffer.from(await dl.arrayBuffer()), contentType: 'image/png' };
   }
   if (c.name === 'pollinations') {
-    // Respaldo gratuito sin clave (image.pollinations.ai). Solo se usa si los proveedores con clave/Space fallan.
+    // Pollinations: con clave sk_... se usa el endpoint oficial gen.pollinations.ai (sin marca);
+    // sin clave, el gratuito image.pollinations.ai (puede añadir marca según su servicio).
+    // Solo llega aquí si los proveedores con clave/Space fallaron (errores visibles en consola).
     const aspect = params?.aspect || '16:9';
-    const [w, h] = aspect === '9:16' ? [576, 1024] : aspect === '1:1' ? [1024, 1024] : [1024, 576];
     const rawPrompt = String(prompt || '');
     const model = /realist|fotorreal|photoreal/i.test(rawPrompt) ? 'flux-realism' : 'flux';
-    const wrapped = `${rawPrompt}, sharp focus, high detail, clean anatomy, natural hands and proportions, high resolution, studio lighting`;
+    const wrapped = rawPrompt.includes('masterpiece') ? rawPrompt : `${rawPrompt}, sharp focus, high detail, clean anatomy, natural hands and proportions, high resolution, studio lighting`;
+    const apiKey = String(params?.pollinationsKey || K.pollinations() || '');
     const seed = Math.floor(Math.random() * 1000000);
-    const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(wrapped)}?width=${w}&height=${h}&seed=${seed}&model=${model}&enhance=true&nologo=true`;
+    let url; const headers = { 'User-Agent': 'MY_IA/1.4' };
+    if (apiKey) {
+      const [w, h] = aspect === '9:16' ? [576, 1024] : aspect === '1:1' ? [1024, 1024] : [1024, 576];
+      url = `https://gen.pollinations.ai/image/${encodeURIComponent(wrapped)}?model=${model}&width=${w}&height=${h}&nologo=true&enhance=true&seed=${seed}`;
+      headers.Authorization = `Bearer ${apiKey}`;
+    } else {
+      const [w, h] = aspect === '9:16' ? [432, 768] : aspect === '1:1' ? [768, 768] : [768, 432];
+      url = `https://image.pollinations.ai/prompt/${encodeURIComponent(wrapped)}?model=${model}&width=${w}&height=${h}&nologo=true&enhance=true&seed=${Date.now() % 2147483647}`;
+    }
     // Límite gratuito: 1 imagen cada ~45 s por red (HTTP 402 con Retry-after): esperar y reintentar.
     let dl = null; let lastErr = '';
-    for (let intento = 0; intento < 3; intento++) {
-      dl = await fetch(url, { headers: { 'User-Agent': 'MY_IA/1.4' } });
+    for (let intento = 0; intento < 4; intento++) {
+      dl = await fetch(url, { headers });
       if (dl.ok) break;
       lastErr = 'HTTP ' + dl.status;
+      console.warn(`[MY_IA imagen] Pollinations intento ${intento + 1}: ${lastErr}`);
       if (dl.status !== 402 && dl.status !== 429 && dl.status !== 503) break;
       const body = await dl.text().catch(() => '');
-      const retryAfter = Number(dl.headers.get('retry-after')) || Number(body.match(/Retry after (\d+)s/)?.[1]) || (dl.status === 503 ? 20 : 45);
-      await new Promise((r) => setTimeout(r, Math.min(65000, Math.max(5000, retryAfter * 1000))));
+      const retryAfter = Number(dl.headers.get('retry-after')) || Number(body.match(/Retry after (\d+)s/)?.[1]) || (dl.status === 503 ? 25 : 45);
+      await new Promise((r) => setTimeout(r, Math.min(70000, Math.max(dl.status === 503 ? 25000 : 47000, retryAfter * 1000 + 4000))));
     }
     if (!dl || !dl.ok) throw new Error('Pollinations ' + (lastErr || 'sin respuesta'));
     const buf = Buffer.from(await dl.arrayBuffer());
@@ -221,7 +233,7 @@ async function tryChain(candidates, fn, label) {
   const errors = [];
   for (const c of candidates) {
     try { const out = await fn(c); return { ...out, provider: c.name, providerLabel: c.label }; }
-    catch (e) { errors.push(`${c.label}: ${e.message}`); }
+    catch (e) { console.warn(`[MY_IA ${label}] ${c.label} falló: ${String(e.message).slice(0, 200)} (probando siguiente proveedor)`); errors.push(`${c.label}: ${e.message}`); }
   }
   const err = new Error(errors.join(' | ') || `Sin proveedor para ${label}`); err.attempts = errors; throw err;
 }
