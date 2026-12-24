@@ -80,7 +80,9 @@ export function classifyIntent(text, hasImage = false) {
   const asks3d = asks3dStrong || (hasImage && /\b(modelo|personaje|cuerpo|criatura|convierte|reconstruy|rig)\b/.test(t));
   const asksVideo = /\b(video|clip|cinematica|pelicula|mp4)\b/.test(t);
   const asksAnime = /anime|manga|illustrious/.test(t) || Boolean(loraId);
-  const asksImage = /\b(imagen|foto|fotografia|ilustracion|dibuj|disen|poster|retrato|wallpaper|fondo)\b/.test(t);
+  const asksGenerate = /\b(genera|generame|generar|genera|crea|crear|creame|hazme|dibuja|dibujar|imagina|imaginar)\b/.test(t);
+  const asksImage = /\b(imagen|foto|fotografia|ilustracion|dibuj|disen|poster|retrato|wallpaper|fondo)\b/.test(t)
+    || (asksGenerate && /\b(chica|mujer|hombre|chico|muchacha|personaje|ninja|guerrera|princesa|robot|ciudad|paisaje|animal|drag[oa]n|gat[oa]|perr[oa]|caballo)\b/.test(t));
   let kind = 'chat';
   if (asks3d && !asksCode) kind = hasImage ? '3d-image' : '3d-text';
   else if (asksCode) kind = 'code';
