@@ -372,6 +372,63 @@ export function SessionBuild({ onTask }: { onTask: () => void }) {
 }
 
 /* ---------------- SESIÓN APP 3D · Aplicaciones y juegos 3D descargables ---------------- */
+/* Marco tipo editor (Windsurf/VS Code) para las sesiones APP 3D e Inyectar Código:
+   barra de menús + rail de iconos + bienvenida con tarjetas + recientes + barra de estado.
+   Solo PRESENTACIÓN: las funciones existentes van dentro como children, intactas. */
+function IdeShell({ pill, menu, rail, welcome, actions, recent, statusLeft, children }: {
+  pill: string;
+  menu: { label: string; targetId?: string; onClick?: () => void }[];
+  rail: { icon: string; label: string; targetId?: string }[];
+  welcome: string;
+  actions: { icon: string; label: string; desc?: string; onClick: () => void; primary?: boolean }[];
+  recent?: React.ReactNode;
+  statusLeft?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const go = (id?: string) => { if (id) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  return (
+    <div className="ide-shell">
+      <div className="ide-menu" role="menubar" aria-label="Menú del editor">
+        <span className="ide-logo" aria-hidden="true">⬡</span>
+        {menu.map((m) => <button key={m.label} type="button" className="ide-menubtn" onClick={() => { if (m.onClick) m.onClick(); else go(m.targetId); }}>{m.label}</button>)}
+        <span className="ide-pill">{pill}</span>
+        <span style={{ flex: 1 }} />
+        <span className="ide-agent">Agent Editor</span>
+        <span className="ide-up">MY_IA · v1.4.0</span>
+      </div>
+      <div className="ide-body">
+        <nav className="ide-rail" aria-label="Accesos del editor">
+          {rail.map((r) => <button key={r.label} type="button" className="ide-railbtn" title={r.label} aria-label={r.label} onClick={() => go(r.targetId)}>{r.icon}</button>)}
+          <span style={{ flex: 1 }} />
+          <button type="button" className="ide-railbtn" title="Ajustes (arriba a la derecha)" aria-label="Ajustes" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>⚙</button>
+        </nav>
+        <div className="ide-center">
+          <div className="ide-welcome">
+            <svg className="ide-mark" viewBox="0 0 120 60" aria-hidden="true"><defs><linearGradient id="ideGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#2ef2b3" /><stop offset="1" stopColor="#0aa896" /></linearGradient></defs><path d="M8 48 L28 12 L44 40 L60 10 L76 40 L92 12 L112 48" fill="none" stroke="url(#ideGrad)" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            <h2>{welcome}</h2>
+            <div className="ide-actions">
+              {actions.map((a) => (
+                <button key={a.label} type="button" className={`ide-action${a.primary ? ' primary' : ''}`} onClick={a.onClick}>
+                  <span className="ide-action-icon" aria-hidden="true">{a.icon}</span>
+                  <span>{a.label}</span>
+                  {a.desc ? <small>{a.desc}</small> : null}
+                </button>
+              ))}
+            </div>
+            {recent ? <div className="ide-recent">{recent}</div> : null}
+          </div>
+          <div className="ide-content">{children}</div>
+        </div>
+      </div>
+      <div className="ide-status">
+        <span>{statusLeft}</span>
+        <span style={{ flex: 1 }} />
+        <span>MY_IA · Agent Editor</span>
+      </div>
+    </div>
+  );
+}
+
 export function SessionApp3d({ onTask }: { onTask: () => void }) {
   const [name, setName] = useState('Mi app 3D');
   const [engine, setEngine] = useState('unity');
@@ -381,6 +438,9 @@ export function SessionApp3d({ onTask }: { onTask: () => void }) {
   const [mc, setMc] = useState({ name: 'Aventuras MY_IA', creatureName: 'Guardián Sombrío', identifier: 'guardian_sombrio', health: 40, damage: 5, color: '#4080ff', hostile: true });
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  const [recentProjects, setRecentProjects] = useState<any[]>([]);
+  useEffect(() => { void (async () => { try { setRecentProjects(((await api.projects()) as any[]).filter((p) => p.sessionKind === 'app3d')); } catch { /* noop */ } })(); }, []);
+  const scrollToId = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const toggleControl = (c: string) => setControls((s) => s.includes(c) ? s.filter((x) => x !== c) : [...s, c]);
   const create = async () => {
     setErr(''); setMsg('');
@@ -398,8 +458,45 @@ export function SessionApp3d({ onTask }: { onTask: () => void }) {
     catch (e: any) { setErr(e.message); }
   };
   return (
-    <div>
-      <div className="panel">
+    <IdeShell
+      pill="📦 APP 3D"
+      welcome="Welcome to APP 3D"
+      menu={[
+        { label: 'Archivo', targetId: 'app3d-form' },
+        { label: 'Ver', targetId: 'app3d-mc' },
+        { label: 'Ejecutar', onClick: () => void skeleton('unity') },
+        { label: 'Terminal', targetId: 'app3d-mc' },
+        { label: 'Ayuda', targetId: 'app3d-form' },
+      ]}
+      rail={[
+        { icon: '🗂', label: 'Proyecto', targetId: 'app3d-form' },
+        { icon: '⬡', label: 'Cuerpo 3D (arriba)', targetId: 'app3d-form' },
+        { icon: '⛏', label: 'Minecraft Bedrock', targetId: 'app3d-mc' },
+        { icon: '▦', label: 'Complemento', targetId: 'app3d-mc' },
+        { icon: '▶', label: 'Esqueleto Unity', targetId: 'app3d-form' },
+      ]}
+      actions={[
+        { icon: '＋', label: 'Nuevo proyecto', desc: 'Definir nombre, motor y controles', primary: true, onClick: () => scrollToId('app3d-form') },
+        { icon: '⬇', label: 'Esqueleto Unity', desc: 'Proyecto .zip descargable', onClick: () => void skeleton('unity') },
+        { icon: '🌐', label: 'Juego web', desc: 'HTML5 jugable (.zip)', onClick: () => void skeleton('web') },
+        { icon: '▦', label: 'APP 3D Workspace', desc: 'Controles y jugadores abajo', onClick: () => scrollToId('app3d-form') },
+        { icon: '📁', label: 'Abrir carpeta', desc: 'Tus proyectos en Proyectos', onClick: () => scrollToId('app3d-recent') },
+      ]}
+      recent={(
+        <div id="app3d-recent">
+          <div className="ide-recent-head"><span>Recent</span><button type="button" className="qwen-link" onClick={() => scrollToId('app3d-form')}>Open folder</button></div>
+          <div className="ide-recent-box">
+            {recentProjects.length ? recentProjects.slice(0, 5).map((p: any) => (
+              <button key={p.id} type="button" className="ide-recent-row" onClick={() => { setName(p.name); if (p.engine) setEngine(p.engine); if (p.genre) setGenre(p.genre); scrollToId('app3d-form'); }}>
+                <span>📦</span><b>{p.name}</b><small>{p.engine || ''} · {p.genre || ''} · {String(p.createdAt || '').slice(0, 10)}</small>
+              </button>
+            )) : <div className="ide-recent-empty"><span aria-hidden="true">🗂</span><span>Sin proyectos recientes</span></div>}
+          </div>
+        </div>
+      )}
+      statusLeft={<>{err ? '✕ 1' : '✕ 0'} · ⚠ 0 · {recentProjects.length} proyecto(s)</>}
+    >
+      <div className="panel" id="app3d-form">
         <div className="viewer-head"><h2>📦 APP 3D | Aplicaciones y juegos 3D</h2><FullBtn title="Ver APP 3D en toda la pantalla" /></div>
         <p>Aquí construyes la app o juego 3D descargable; los modelos tridimensionales se crean en <b>⬡ Cuerpo 3D</b> (visor + chat). Unity 6 y Blender se usan si están detectados (Inyectar Código).</p>
         {err ? <div className="err">{err}</div> : null}{msg ? <div className="notice">{msg}</div> : null}
@@ -424,7 +521,7 @@ export function SessionApp3d({ onTask }: { onTask: () => void }) {
           <button type="button" className="ghost" onClick={() => void skeleton('android')}>⬇ Proyecto Android APK (.zip)</button>
         </div>
       </div>
-      <div className="panel" style={{ marginTop: 14 }}>
+      <div className="panel" style={{ marginTop: 14 }} id="app3d-mc">
         <h2>⛏️ Complemento Minecraft Bedrock (.mcaddon real)</h2>
         <div className="grid2">
           <div>
@@ -443,7 +540,7 @@ export function SessionApp3d({ onTask }: { onTask: () => void }) {
         <button type="button" className="ghost" onClick={() => void minecraft('mcpack')}>⬇ Solo .mcpack (RP)</button>
         <p className="hint">Incluye BP+RP con manifiestos validados, entidad, huevo de aparición, receta, textura PNG generada y README. No se modifica ningún mundo: para trabajar sobre un mundo tuyo, haz primero una copia.</p>
       </div>
-    </div>
+    </IdeShell>
   );
 }
 
@@ -1139,9 +1236,44 @@ export function SessionInject({ onTask }: { onTask: () => void }) {
   const readyCount = modules.filter((m) => m.ok).length + driverFiles.length;
   const com0 = tools?.comPorts?.[0];
 
+  const goInject = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return (
+    <IdeShell
+      pill="‹/› Inyectar Código"
+      welcome="Welcome to Inyectar Código"
+      menu={[
+        { label: 'Archivo', targetId: 'inject-codegen' },
+        { label: 'Ver', targetId: 'inject-android' },
+        { label: 'Ejecutar', onClick: () => void compile() },
+        { label: 'Terminal', targetId: 'inject-console' },
+        { label: 'Ayuda', targetId: 'inject-main' },
+      ]}
+      rail={[
+        { icon: '🗂', label: 'Equipo', targetId: 'inject-main' },
+        { icon: '⌨', label: 'Código', targetId: 'inject-codegen' },
+        { icon: '⬢', label: 'Drivers', targetId: 'inject-main' },
+        { icon: '📱', label: 'Android', targetId: 'inject-android' },
+        { icon: '▶', label: 'Terminal', targetId: 'inject-console' },
+      ]}
+      actions={[
+        { icon: '↻', label: 'Redetectar equipo', desc: 'Herramientas y puertos COM reales', primary: true, onClick: () => void detect() },
+        { icon: '⌁', label: 'Probar conexión', desc: 'Ping al backend local', onClick: () => void testConnection() },
+        { icon: '🔌', label: 'Web Serial', desc: 'Conectar placa (Chrome/Edge)', onClick: () => void connectSerial() },
+        { icon: '⌨', label: 'Generar sketch', desc: 'Arduino / ESP32', onClick: () => { goInject('inject-codegen'); void generate(); } },
+        { icon: '⬇', label: 'Paquete de drivers', desc: 'ZIP con sketch y herramientas', onClick: () => void driverZip() },
+        { icon: '📱', label: 'Android', desc: 'Dispositivos ADB (solo lectura)', onClick: () => goInject('inject-android') },
+      ]}
+      recent={modules.length ? (
+        <div><div className="ide-recent-head"><span>Equipo detectado</span></div>
+          <div className="ide-recent-box">{modules.map((m) => (
+            <div key={m.name} className="ide-recent-row static"><span>{m.ok ? '☑' : '☐'}</span><b>{m.name}</b><small>{m.state}</small></div>
+          ))}</div>
+        </div>
+      ) : undefined}
+      statusLeft={<>{bridge ? '● Puente local' : '○ Puente web'} · {pingMs !== null ? `⌁ ${pingMs} ms` : '⌁ sin ping'} · ⎇ {com0 || 'sin puerto'}</>}
+    >
     <div className="inject-session">
-      <div className="panel inject-main">
+      <div className="panel inject-main" id="inject-main">
         <div className="inject-head">
           <h2>‹/› Inyectar Código | Conexión de Equipo e Instalación de Drivers</h2>
           <button type="button" className="ghost" onClick={() => void detect()}>↻ Redetectar Equipo</button>
@@ -1206,7 +1338,7 @@ export function SessionInject({ onTask }: { onTask: () => void }) {
               <p className="meta" style={{ marginTop: 8 }}>Módulos listos: {readyCount} · Drivers verificados: 0 (MY_IA no firma drivers; verifica origen/firma tú antes de instalar)</p>
             </div>
           </div>
-          <div className="inject-console">
+          <div className="inject-console" id="inject-console">
             <b className="console-title">Terminal de Consola · Inyección de Código / Log de Drivers</b>
             <div className="log" ref={logRef} style={{ height: 280, marginTop: 8 }}>{log}</div>
             <div className="row" style={{ marginTop: 8 }}>
@@ -1231,7 +1363,7 @@ export function SessionInject({ onTask }: { onTask: () => void }) {
         <p className="hint">«Flashear» compila con el puente de escritorio; la carga física a la placa se hace tras verificar puerto/modelo/voltaje en la herramienta (PlatformIO/arduino-cli), nunca de forma automática sin confirmación. Los datos de voltaje se muestran solo si el equipo los envía por serie.</p>
       </div>
 
-      <div className="panel" style={{ marginTop: 14 }}>
+      <div className="panel" style={{ marginTop: 14 }} id="inject-android">
         <h2>📱 Android / AOSP — detección de dispositivo (solo lectura)</h2>
         {!tools ? <p>Detectando…</p> : <>
           <div className="statusrow">
@@ -1258,7 +1390,7 @@ export function SessionInject({ onTask }: { onTask: () => void }) {
         </>}
       </div>
 
-      <div className="panel" style={{ marginTop: 14 }}>
+      <div className="panel" style={{ marginTop: 14 }} id="inject-codegen">
         <h2>⌨️ Generador de código (Arduino / ESP32)</h2>
         <div className="grid2">
           <div><label>Placa</label><select value={board} onChange={(e) => setBoard(e.target.value)}><option>Arduino Uno</option><option>Arduino Nano</option><option>ESP32</option><option>ESP8266</option><option>Microcontrolador genérico</option></select>
@@ -1275,6 +1407,7 @@ export function SessionInject({ onTask }: { onTask: () => void }) {
         <div className="warn">⚠️ Antes de programar: confirma modelo y voltaje (Uno 5 V, ESP32 3,3 V). No instales drivers sin verificar origen/firma. Haz respaldo del firmware anterior cuando la placa lo permita. Los datos de voltaje/temperatura mostrados proceden del dispositivo real, nunca se inventan.</div>
       </div>
     </div>
+    </IdeShell>
   );
 }
 
