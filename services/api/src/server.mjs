@@ -183,17 +183,37 @@ if w0 / h0 > target:
     nw = int(h0 * target); x0 = (w0 - nw) // 2; arr = arr[:, x0:x0 + nw]
 else:
     nh = int(w0 / target); y0 = (h0 - nh) // 2; arr = arr[y0:y0 + nh, :]
-# Corrección de color: sin esto, la vista Filmic/AgX al guardar apaga y desatura la imagen.
-lum = arr[:, :, :3].mean(axis=2)
-lo, hi = np.percentile(lum, [1, 99])
-if hi > lo:
-    arr[:, :, :3] = np.clip((arr[:, :, :3] - lo) / (hi - lo), 0, 1)
-gray = arr[:, :, :3].mean(axis=2, keepdims=True)
-arr[:, :, :3] = np.clip(gray + (arr[:, :, :3] - gray) * 1.22, 0, 1)
-ch, cw = arr.shape[:2]
-out = bpy.data.images.new('up', cw, ch, alpha=False)
-out.pixels = arr[::-1].ravel().astype(np.float32)
-out.scale(3840, 2160)
+# Color intacto: con view_transform Raw al guardar, los valores del motor se conservan tal cual
+# (Filmic/AgX era lo que apagaba la imagen; no se estira el histograma para no lavar el fondo).
+def resize_axis(a, out_n, axis):
+    in_n = a.shape[axis]
+    scale = in_n / out_n
+    centers = (np.arange(out_n) + 0.5) * scale - 0.5
+    idx = np.floor(centers).astype(int)
+    frac = centers - idx
+    a = np.moveaxis(a, axis, 0)
+    res = np.zeros((out_n,) + a.shape[1:], dtype=np.float32)
+    for k in (-1, 0, 1, 2):
+        t = np.abs(frac - k)
+        w = np.zeros(out_n, dtype=np.float32)
+        m1 = t <= 1; w[m1] = 1.5 * t[m1] ** 3 - 2.5 * t[m1] ** 2 + 1
+        m2 = (t > 1) & (t < 2); w[m2] = -0.5 * t[m2] ** 3 + 2.5 * t[m2] ** 2 - 4 * t[m2] + 2
+        res += a[np.clip(idx + k, 0, in_n - 1)] * w.reshape((out_n,) + tuple([1] * (a.ndim - 1)))
+    return np.moveaxis(res, 0, axis)
+def boxblur(a, r):
+    def one_axis(x, axis):
+        pad = [(0, 0)] * x.ndim; pad[axis] = (r, r)
+        xp = np.pad(x, pad, mode='edge')
+        c = np.concatenate([np.zeros_like(np.take(xp, [0], axis=axis)), np.cumsum(xp, axis=axis)], axis=axis)
+        hi = np.arange(2 * r + 1, 2 * r + 1 + x.shape[axis]); lo = hi - (2 * r + 1)
+        return ((np.take(c, hi, axis=axis) - np.take(c, lo, axis=axis)) / (2 * r + 1)).astype(np.float32)
+    return one_axis(one_axis(a, 1), 0)
+big = resize_axis(resize_axis(arr, 3840, 1), 2160, 0)
+big = np.clip(big, 0, 1)
+blur = boxblur(boxblur(big[:, :, :3], 2), 2)
+big[:, :, :3] = np.clip(big[:, :, :3] + 0.55 * (big[:, :, :3] - blur), 0, 1)
+out = bpy.data.images.new('up', 3840, 2160, alpha=False)
+out.pixels = big[::-1].ravel().astype(np.float32)
 sc = bpy.context.scene
 sc.view_settings.view_transform = 'Raw'
 sc.view_settings.look = 'None'
