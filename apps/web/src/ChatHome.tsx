@@ -338,7 +338,7 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
                         <option value="wide">Ancho</option>
                         <option value="orig">Original</option>
                       </select>
-                      <a className="qwen-gen-btn" href={m.imageUrl} download="MYIA_imagen.png" title="Descargar imagen" aria-label="Descargar imagen">⬇</a>
+                      <a className="qwen-gen-btn wide" href={m.imageUrl} download="MYIA_imagen.png" title="Descargar imagen (3840×2160)" aria-label="Descargar imagen">⬇ Descargar</a>
                       <button type="button" className="qwen-gen-btn wide" onClick={() => void shareImage(i, m.imageUrl!)}>{copiedIdx === i ? '✓ Enlace copiado' : '⤴ Compartir'}</button>
                       <button type="button" className="qwen-gen-btn" title="Enviar a Cuerpo (reconstruir en 3D)" aria-label="Enviar a Cuerpo" onClick={() => void reconstruct(m.imageUrl!)}>⬡</button>
                       {(() => { const pu = [...msgs.slice(0, i)].reverse().find((x) => x.role === 'user')?.content; return pu ? <button type="button" className="qwen-gen-btn" title="Regenerar imagen" aria-label="Regenerar imagen" onClick={() => void send(pu)}>↻</button> : null; })()}
