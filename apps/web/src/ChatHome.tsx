@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, saveBlob } from './api';
 import { speak } from './voice';
+import AiriAvatar from './AiriAvatar';
 
 type Msg = { role: string; content: string; source?: string; images?: string[]; routing?: any; coordination?: any; imageUrl?: string; downloads?: { label: string; url: string }[]; reasoning?: any; agentSteps?: any[]; model?: { taskId: string; url: string; name?: string } };
 
@@ -239,7 +240,7 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
           ))}
         </div>
         <div className="qwen-user">
-          <span className="qwen-avatar">A</span>
+          <span className="qwen-avatar3d" aria-label="Airi en 3D"><AiriAvatar compact initial3d speaking={busy} mood={busy ? 'talk' : 'idle'} /></span>
           <div className="grow"><b>Airi</b><small>Tu asistente · Local</small></div>
           <button type="button" className="qwen-mini" onClick={onOpenSettings} title="Ajustes" aria-label="Ajustes">⚙</button>
         </div>

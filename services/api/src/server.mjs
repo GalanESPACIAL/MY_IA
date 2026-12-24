@@ -872,7 +872,9 @@ async function build3dFromChat(text, imagePathRel, opts = {}) {
   const latest = latestBuildModel(String(opts.baseTaskId || ''), sessionKind);
   let mode = null;
   const explicitNewModel = has('otro nuevo', 'desde cero', 'nuevo modelo');
-  const editRequest = editIntent && !createIntent && !explicitNewModel;
+  // «Haz que camine/salude» es una EDICIÓN de animación, no una creación: gana a «haz » de createIntent.
+  const animatedEdit = /(camin|muev|salud|levant|anim|corr)/.test(low);
+  const editRequest = editIntent && !explicitNewModel && (!createIntent || animatedEdit);
   const imageOnlyAnalysis = has('solo analiza', 'solo describe', 'analiza sin generar', 'describe la imagen', 'que ves en esta imagen', 'no generes', 'sin generar');
   if (editRequest && !latest) return { source: 'build3d', reply: 'No hay un modelo base disponible para editar en esta sesión. Genera un personaje primero o selecciona una versión válida; no he creado ni sustituido ningún modelo.' };
   if (editRequest) mode = 'edit';
