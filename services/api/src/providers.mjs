@@ -157,7 +157,7 @@ async function imageVia(c, prompt, params) {
     const seed = Math.floor(Math.random() * 1000000);
     let url; const headers = { 'User-Agent': 'MY_IA/1.4' };
     if (apiKey) {
-      const [w, h] = aspect === '9:16' ? [864, 1536] : aspect === '1:1' ? [1024, 1024] : [1024, 576];
+      const [w, h] = aspect === '9:16' ? [864, 1536] : aspect === '1:1' ? [1024, 1024] : [1344, 768];
       url = `https://gen.pollinations.ai/image/${encodeURIComponent(wrapped)}?model=${model}&width=${w}&height=${h}&nologo=true&enhance=false&seed=${seed}`;
       headers.Authorization = `Bearer ${apiKey}`;
     } else {
@@ -237,7 +237,11 @@ async function tryChain(candidates, fn, label) {
   }
   const err = new Error(errors.join(' | ') || `Sin proveedor para ${label}`); err.attempts = errors; throw err;
 }
-export const generateImage = ({ prompt, params }) => tryChain(imageCandidates(), (c) => imageVia(c, prompt, params || {}), 'imagen');
+export const generateImage = ({ prompt, params }) => {
+  const cands = imageCandidates();
+  if (params?.pollinationsKey && !cands.some((c) => c.name === 'pollinations')) cands.push({ name: 'pollinations', label: 'Pollinations · FLUX (oficial, con clave)' });
+  return tryChain(cands, (c) => imageVia(c, prompt, params || {}), 'imagen');
+};
 export const generateVideo = ({ prompt, params }) => tryChain(videoCandidates(), (c) => videoVia(c, prompt, params || {}), 'vídeo');
 export const generateThreeD = (input, candidates = threeDCandidates()) => tryChain(candidates, (c) => threeDVia(c, input), '3D');
 

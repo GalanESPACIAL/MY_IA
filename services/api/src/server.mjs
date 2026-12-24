@@ -13,6 +13,7 @@ import crypto from 'node:crypto';
 import { createRelay } from './relay.mjs';
 import { planCollaboration } from './orchestrator.mjs';
 import { routeChatTask, routeManual } from './coordinator-route.mjs';
+import { ingestVisualRef, listVisualRefs, deleteVisualRef, visualProfileSummary, selectRelevantRefs, visualStyleDescriptor } from './visual-refs.mjs';
 import { isProceduralBuildGeneration, resolveBuild3DRoute } from './build3d-policy.mjs';
 import { parseGlbStats } from './glb-stats.mjs';
 import { createThreeDInferenceInput, imageMimeFromPath, MAX_THREE_D_REFERENCE_BYTES } from './build3d-request.mjs';
@@ -467,6 +468,23 @@ app.post('/api/chat', async (req, res) => {
   const effectivePriority = forcedGeometry && (routing?.manual || !reqPriority?.geometry || reqPriority.geometry === 'auto')
     ? { ...(reqPriority || {}), geometry: forcedGeometry }
     : reqPriority;
+  // Memoria visual: si el usuario autoriza aprender de las imágenes adjuntas, se analizan
+  // localmente (Blender, sin enviarlas fuera) y se guardan como referencias persistentes.
+  const learnVisual = Boolean(req.body?.learnVisual);
+  let savedRefs = [];
+  if (learnVisual) {
+    const rels = [...new Set([...imagePaths, imagePath].filter(Boolean))];
+    for (const rel of rels) {
+      const abs = safeJoin(PROJECTS_ROOT, rel);
+      if (abs && fs.existsSync(abs)) {
+        try { savedRefs.push(await ingestVisualRef({ absPath: abs, hint: `${path.basename(rel)} ${text}` })); }
+        catch (e) { console.warn('[MY_IA visual] no se pudo analizar una imagen:', e.message); }
+      }
+    }
+    if (savedRefs.length) console.log(`[MY_IA visual] ${savedRefs.length} referencia(s) aprendida(s): ${savedRefs.map((r) => r.category).join(', ')}`);
+  }
+  const relevantRefs = selectRelevantRefs(text);
+  const styleDescriptor = relevantRefs.length ? visualStyleDescriptor(relevantRefs) : '';
   const convs = store.conversations();
   let conv = convs.find((c) => c.id === conversationId);
   if (!conv) { conv = { id: newId(), sessionKind: kind, title: text.slice(0, 60), messages: [], createdAt: nowISO() }; convs.unshift(conv); }
@@ -477,11 +495,27 @@ app.post('/api/chat', async (req, res) => {
   // disponible (fal/runware/custom o Space HF con tu HF_TOKEN), guarda el original y amplia a 4K.
   if (!out && (routing?.kind === 'image' || routing?.kind === 'image-anime') && (kind === 'chat' || routing?.manual)) {
     const tImg0 = Date.now();
+    const pollKeyAvail = Boolean(bkeys.image?.startsWith('sk_') || process.env.POLLINATIONS_API_KEY);
     try {
       const promptEn = await translatePromptToEnglish(text);
       const framing = framingPhrase(text);
-      const finalPrompt = promptEn + (routing.loraName ? `, style of ${routing.loraName}` : '') + (framing ? `, ${framing}` : '');
-      const wantsHorizontal = /horizontal|panoramic|panorámico|16:9/i.test(text);
+      const lowOrig = text.toLowerCase();
+      const isPixel = /pixel|pixelart|pixelar|8-bit|8 bit|16-bit|16 bit/.test(lowOrig);
+      const isAnime = /anime|manga|ilustraci[oó]n/.test(lowOrig);
+      const isWallpaper = /fondo de pantalla|wallpaper|escritorio/.test(lowOrig);
+      const isPhoto = /realista|fotorreal|photoreal|\bfoto\b/.test(lowOrig)
+        || (/\b(persona|personaje|chica|chico|mujer|hombre)\b/.test(lowOrig) && !isPixel && !isAnime && !isWallpaper);
+      const qi = promptEn.toLowerCase().indexOf(', 8k uhd');
+      const subjectEn = qi > 0 ? promptEn.slice(0, qi) : promptEn;
+      let finalPrompt;
+      if (isPixel) finalPrompt = `crisp detailed pixel art of ${subjectEn}, modern 16-bit sprite masterwork, clean sharp pixel edges, vibrant palette, no blur, 8k uhd`;
+      else if (isAnime) finalPrompt = `full body anime illustration of ${subjectEn}, modern high-detail anime art style, standing straight, clear detailed face and eyes, dynamic studio lighting, 8k uhd, masterpiece`;
+      else if (isWallpaper) finalPrompt = `breathtaking 8k desktop wallpaper of ${subjectEn}, wide cinematic composition, dramatic lighting, razor sharp focus, rich textures, 8k uhd, masterpiece`;
+      else if (isPhoto) finalPrompt = `raw candid DSLR photograph, ${framing.startsWith('full body') ? 'full body shot of ' : ''}${subjectEn}, standing straight, natural golden hour sunlight, realistic skin texture with natural pores, sharp focus on detailed eyes and face, shallow depth of field, 85mm lens, f/1.8, 8k uhd, photorealistic`;
+      else finalPrompt = promptEn + (framing ? `, ${framing}` : '');
+      if (routing.loraName && !isPixel) finalPrompt += `, style of ${routing.loraName}`;
+      if (styleDescriptor) finalPrompt += `, ${styleDescriptor}`;
+      const wantsHorizontal = /horizontal|panoramic|panorámico|16:9|fondo de pantalla|wallpaper|para pc|escritorio/i.test(text);
       const imgAspect = wantsHorizontal ? '16:9' : (framing.startsWith('full body') ? '9:16' : '16:9');
       const img = await generateImage({ prompt: finalPrompt, params: { aspect: imgAspect, pollinationsKey: bkeys.image?.startsWith('sk_') ? bkeys.image : undefined } });
       const stamp = String(Date.now());
@@ -507,14 +541,19 @@ app.post('/api/chat', async (req, res) => {
       const secs = Math.round((Date.now() - tImg0) / 1000);
       const sizeTxt = origSize ? ` · resolución del motor ${origSize[0]}×${origSize[1]}${finalSize && finalSize[0] ? ` → ampliada a ${finalSize[0]}×${finalSize[1]} (upscale; no recupera detalle nuevo)` : ''}` : '';
       const who = routing.manual ? `🎯 Manual → ${routing.selectedName}` : `🧭 ${routing.selectedName}`;
+      const keyWarning = !pollKeyAvail
+        ? (img.provider === 'pollinations'
+          ? '\n⚠ Vista previa con el servidor gratuito de Pollinations (puede llevar marca). Falta POLLINATIONS_API_KEY para modo 8K HD sin deformaciones.'
+          : '\n⚠ Falta POLLINATIONS_API_KEY para modo 8K HD sin deformaciones (se usó otro proveedor disponible).')
+        : '';
       out = {
         source: 'image-provider', imageUrl: finalRel.startsWith('http') ? finalRel : relDownload(finalRel),
-        reply: `${who}: imagen generada con ${img.providerLabel || img.provider} en ${secs}s${sizeTxt}. Archivo: ${img.buffer ? 'Proyectos/' + finalRel : finalRel}.`,
+        reply: `${who}: imagen generada con ${img.providerLabel || img.provider} en ${secs}s${sizeTxt}. Archivo: ${img.buffer ? 'Proyectos/' + finalRel : finalRel}.${keyWarning}`,
         task: addTask({ type: 'generate-image', sessionKind: kind, prompt: text, status: 'completed', result: { url: finalRel.startsWith('http') ? finalRel : relDownload(finalRel), provider: img.provider, providerLabel: img.providerLabel, promptEn: finalPrompt, originalSize: origSize, finalSize, seconds: secs }, provider: img.provider }),
       };
     } catch (e) {
       const who = routing?.manual ? `🎯 Manual → ${routing.selectedName}` : `🧭 ${routing?.selectedName || 'Imagen'}`;
-      out = { source: 'airi-local', reply: `${who}: no pude generar la imagen (${String(e.message).slice(0, 220)}). No se inventó una imagen de reemplazo; faltan claves de proveedor de imagen (FAL_KEY/RUNWARE_API_KEY/IMAGE_API_URL) o cupo ZeroGPU para el Space.`, task: addTask({ type: 'generate-image', sessionKind: kind, prompt: text, status: 'failed', error: String(e.message).slice(0, 300) }) };
+      out = { source: 'airi-local', reply: `${who}: no pude generar la imagen (${String(e.message).slice(0, 220)}). No se inventó una imagen de reemplazo; faltan claves de proveedor de imagen (FAL_KEY/RUNWARE_API_KEY/IMAGE_API_URL) o cupo ZeroGPU para el Space.${pollKeyAvail ? '' : ' Falta POLLINATIONS_API_KEY para modo 8K HD sin deformaciones.'}`, task: addTask({ type: 'generate-image', sessionKind: kind, prompt: text, status: 'failed', error: String(e.message).slice(0, 300) }) };
     }
   }
   // Minecraft: mod/criatura/arma/paquete de texturas -> empaquetado REAL .mcaddon/.mcpack (BP+RP, geo.json, manifest v4)
@@ -573,8 +612,10 @@ app.post('/api/chat', async (req, res) => {
     const blocked = agentSteps.find((s) => s.status === 'blocked');
     out.reply += `\n\n∞ Agente persistente: ${done} paso(s) completados${blocked ? ` · bloqueado en «${blocked.stage}»: ${blocked.detail}` : agentSteps.length ? ' · cadena completada' : ''}.`;
   }
+  if (savedRefs.length) out.reply += `\n\n🧠 Memoria visual: guardé ${savedRefs.length} referencia(s) (${[...new Set(savedRefs.map((r) => r.category))].join(', ')}) en tu memoria visual local; las usaré en futuras generaciones parecidas.`;
+  out.visualRefsSaved = savedRefs.map((r) => ({ id: r.id, category: r.category }));
   if (mediaPaths.length) out.reply += `\n\n📎 Guardé ${mediaPaths.length} archivo(s) de audio/vídeo en Proyectos. Su análisis o transformación necesita el proveedor multimodal correspondiente (Gemma/LTX), que aún no está conectado; no se simuló el análisis.`;
-  conv.messages.push({ role: 'airi', content: out.reply, source: out.source, coordination: collaboration, routing: routing || undefined, imageUrl: out.imageUrl || undefined, downloads: out.downloads || undefined, reasoning: out.reasoning, agentSteps: out.agentSteps || undefined, at: nowISO() });
+  conv.messages.push({ role: 'airi', content: out.reply, source: out.source, coordination: collaboration, routing: routing || undefined, imageUrl: out.imageUrl || undefined, downloads: out.downloads || undefined, reasoning: out.reasoning, agentSteps: out.agentSteps || undefined, visualRefs: out.visualRefsSaved || undefined, at: nowISO() });
   conv.updatedAt = nowISO(); store.saveConversations(convs.slice(0, 100));
   res.json({ conversationId: conv.id, ...out, coordination: collaboration, routing });
 });
@@ -709,6 +750,22 @@ app.post('/api/setup/build', (_req, res) => {
     catch (e) { setupBuildState.state = 'error'; setupBuildState.error = e.message; }
   });
   res.json({ ok: true, building: true });
+});
+
+/* ---- Memoria visual de Airi: referencias analizadas localmente (sin enviarlas fuera) ---- */
+app.get('/api/visual/refs', (req, res) => res.json(listVisualRefs(String(req.query.category || ''))));
+app.get('/api/visual/profile', (_req, res) => res.json(visualProfileSummary()));
+app.post('/api/visual/analyze', async (req, res) => {
+  const rel = String(req.body?.imagePath || '');
+  const abs = safeJoin(PROJECTS_ROOT, rel);
+  if (!abs || !fs.existsSync(abs)) return res.status(400).json({ error: 'Imagen no encontrada en Proyectos (súbela primero desde el chat o /api/files/upload).' });
+  try {
+    const ref = await ingestVisualRef({ absPath: abs, hint: String(req.body?.hint || path.basename(abs)) });
+    res.json({ ok: true, ref });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.delete('/api/visual/refs/:id', (req, res) => {
+  deleteVisualRef(req.params.id) ? res.json({ ok: true }) : res.status(404).json({ error: 'Referencia no encontrada' });
 });
 
 app.post('/api/generators/arduino', (req, res) => {

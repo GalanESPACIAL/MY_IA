@@ -52,6 +52,9 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
   const [imgReady, setImgReady] = useState<Record<number, boolean>>({});
   const [imgErr, setImgErr] = useState<Record<number, boolean>>({});
   const [imgRetry, setImgRetry] = useState<Record<number, number>>({});
+  const [learnVisual, setLearnVisual] = useState(true);
+  const [showRefs, setShowRefs] = useState(false);
+  const [refsList, setRefsList] = useState<any[]>([]);
   const [imgProgress, setImgProgress] = useState(0);
   const [canvas, setCanvas] = useState<{ lang: string; code: string } | null>(null);
   const [canvasCode, setCanvasCode] = useState('');
@@ -59,6 +62,8 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
   const fileRef = useRef<HTMLInputElement>(null);
   const msgsRef = useRef<HTMLDivElement>(null);
 
+  const loadRefs = async () => { try { setRefsList((await api.visualRefs()) as any[]); } catch { /* noop */ } };
+  useEffect(() => { void loadRefs(); }, []);
   const loadConvs = async () => {
     try { const all = await api.conversations(); setConvs((all as any[]).filter((c) => String(c.sessionKind) === 'chat')); } catch { /* noop */ }
   };
@@ -184,6 +189,8 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
     setMsgs((m) => [...m, { role: 'user', content: text || '(imágenes adjuntas)', images: pendingImgs.map((p) => p.url) }]);
     try {
       const extra: any = { effort, persistent };
+      const hadImgs = pendingImgs.length > 0;
+      if (learnVisual) extra.learnVisual = true;
       if (pickedModel) extra.manualModel = pickedModel;
       if (quickMode) extra.preferredKind = quickMode;
       if (pendingImgs.length) {
@@ -202,7 +209,7 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
         ? { taskId: r.task.id, url: r.task.result?.url || '', name: r.task.result?.name }
         : undefined;
       setMsgs((m) => [...m, { role: 'airi', content: r.reply, source: r.source, routing: r.routing, coordination: r.coordination, imageUrl: r.imageUrl, downloads: r.downloads, reasoning: r.reasoning, agentSteps: r.agentSteps, model }]);
-      onTask?.(); void loadConvs();
+      onTask?.(); void loadConvs(); if (hadImgs) void loadRefs();
       try { setCreations(((await api.tasks('?type=generate-3d&status=completed&limit=6')) as any[])); } catch { /* noop */ }
     } catch (e: any) {
       setMsgs((m) => [...m, { role: 'airi', content: `El backend no responde (${e.message}). Inicia la API o el escritorio de MY_IA y reintento.`, source: 'error' }]);
@@ -293,7 +300,26 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
             <option value="max">♾ Esfuerzo: Máximo</option>
           </select>
           <button type="button" className={`qwen-persist${persistent ? ' on' : ''}`} onClick={() => setPersistent((v) => !v)} aria-pressed={persistent} title="Modo persistente: Nemotron encadena herramientas (2D → 3D → código) corrigiendo fallos hasta completar la tarea">∞ Modo Persistente (Agente)</button>
+          <button type="button" className={`qwen-persist${showRefs ? ' on' : ''}`} onClick={() => { setShowRefs((v) => !v); void loadRefs(); }} aria-pressed={showRefs} title="Referencias visuales que Airi ha aprendido de tus imágenes">🧠 Memoria visual{refsList.length ? ` (${refsList.length})` : ''}</button>
         </div>
+        {showRefs ? (
+          <div className="qwen-refspanel" aria-label="Memoria visual de Airi">
+            {refsList.length === 0 ? <p className="hint" style={{ margin: 0 }}>Sin referencias todavía. Adjunta una imagen con «🧠 Aprender de estas imágenes» activado y Airi guardará su estilo (colores, luz, textura y categoría).</p> : (
+              <div className="qwen-refgrid">
+                {refsList.map((r: any) => (
+                  <div key={r.id} className="qwen-refcard">
+                    <img src={`/api/files/download?path=${encodeURIComponent(r.file)}`} alt={r.category} />
+                    <div className="qwen-refmeta">
+                      <b>{r.category}</b>
+                      <span className="qwen-refcolors">{(r.profile?.palette || []).slice(0, 5).map((c: any) => <i key={c.hex} title={c.hex} style={{ background: c.hex }} />)}</span>
+                      <button type="button" className="qwen-mini" title="Eliminar de la memoria visual" aria-label="Eliminar referencia" onClick={async () => { try { await api.deleteVisualRef(r.id); void loadRefs(); } catch { /* noop */ } }}>🗑</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : null}
         {msgs.length > 0 || convId ? (
           <div className="qwen-chatbar">
             <span className="qwen-chat-title" title="Conversación abierta">{convs.find((c) => c.id === convId)?.title || 'Chat actual'}</span>
@@ -407,6 +433,9 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
                 <button type="button" onClick={() => { URL.revokeObjectURL(p.url); setPendingMedia((cur) => cur.filter((_, j) => j !== i)); }} aria-label="Quitar archivo">✕</button>
               </span>
             ))}
+            <label className="qwen-learn" title="Airi analiza estas imágenes localmente y guarda su estilo (colores, luz, textura) para usarlo en futuras generaciones. Sin enviarlas a servicios externos.">
+              <input type="checkbox" checked={learnVisual} onChange={(e) => setLearnVisual(e.target.checked)} /> 🧠 Aprender de estas imágenes
+            </label>
           </div>
         ) : null}
 

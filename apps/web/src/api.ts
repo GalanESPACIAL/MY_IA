@@ -92,6 +92,8 @@ export const api = {
     return d;
   },
   zipFiles: (files: string[]) => blob('/api/files/zip', { files }),
+  visualRefs: (category = '') => json('/api/visual/refs' + (category ? '?category=' + encodeURIComponent(category) : '')),
+  deleteVisualRef: (id: string) => json('/api/visual/refs/' + id, { method: 'DELETE' }),
   setupStatus: () => json('/api/setup/status'),
   setupBuild: () => json('/api/setup/build', { method: 'POST', body: '{}' }),
   setupPackage: () => json('/api/setup/package', { method: 'POST', body: '{}' }),

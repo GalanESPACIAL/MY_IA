@@ -951,3 +951,15 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { bord
 .qwen-gen-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--neon); animation: qwen-spin .8s linear infinite; }
 @keyframes qwen-spin { to { transform: rotate(360deg); } }
 .qwen-gen-err { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border: 1px dashed var(--warn); color: var(--warn); border-radius: 12px; padding: 12px; font-size: 12px; background: rgba(251,191,36,.06); }
+
+/* Memoria visual del chat: casilla de aprendizaje y panel de referencias */
+.qwen-learn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); text-transform: none; letter-spacing: 0; margin: 0; cursor: pointer; }
+.qwen-learn input { width: auto; accent-color: var(--neon); }
+.qwen-refspanel { width: 100%; max-width: 800px; border: 1px solid var(--line); border-radius: 12px; background: rgba(5,24,28,.55); padding: 10px; }
+.qwen-refgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.qwen-refcard { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: rgba(4,20,28,.85); }
+.qwen-refcard img { width: 100%; height: 64px; object-fit: cover; display: block; }
+.qwen-refmeta { display: flex; align-items: center; gap: 5px; padding: 4px 6px; font-size: 10.5px; }
+.qwen-refmeta b { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qwen-refcolors { display: inline-flex; gap: 2px; }
+.qwen-refcolors i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); display: inline-block; }
