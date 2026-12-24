@@ -152,7 +152,7 @@ async function imageVia(c, prompt, params) {
     const aspect = params?.aspect || '16:9';
     const rawPrompt = String(prompt || '');
     const model = /realist|fotorreal|photoreal/i.test(rawPrompt) ? 'flux-realism' : 'flux';
-    const wrapped = rawPrompt.includes('masterpiece') ? rawPrompt : `${rawPrompt}, sharp focus, high detail, clean anatomy, natural hands and proportions, high resolution, studio lighting`;
+    const wrapped = rawPrompt.includes('masterpiece') ? rawPrompt : `${rawPrompt}, 8k uhd, 8k resolution, ultra-detailed, razor sharp focus, intricate textures, masterpiece, sharp focus, high detail, clean anatomy, natural hands and proportions, high resolution, studio lighting`;
     const apiKey = String(params?.pollinationsKey || K.pollinations() || '');
     const seed = Math.floor(Math.random() * 1000000);
     let url; const headers = { 'User-Agent': 'MY_IA/1.4' };

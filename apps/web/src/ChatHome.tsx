@@ -343,7 +343,7 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
                         <img key={imgRetry[i] || 0} className={`qwen-gen-img ${imgFit[i] || 'fit'}`} src={m.imageUrl} alt="Imagen generada"
                           onLoad={() => setImgReady((r) => ({ ...r, [i]: true }))}
                           onError={() => setImgErr((e) => ({ ...e, [i]: true }))} />
-                        {!imgReady[i] ? <div className="qwen-gen-loading" role="status"><span className="qwen-gen-spin" aria-hidden="true" />Generando imagen en HD…</div> : null}
+                        {!imgReady[i] ? <div className="qwen-gen-loading" role="status"><span className="qwen-gen-spin" aria-hidden="true" />Generando imagen en 8K HD…</div> : null}
                       </div>
                     )}
                     <div className="qwen-gen-cap">¡Listo! 🌸</div>
@@ -383,8 +383,8 @@ export default function ChatHome({ welcome, voice, onTask, onOpenSession, onOpen
             {busy && creatingImg ? (
               <div className="qwen-msg airi">
                 <div className="qwen-msg-head"><b>Airi</b><span className="qwen-src">generando con {pickedModel ? 'el modelo elegido' : 'el coordinador'}</span></div>
-                <div className="qwen-creating" role="status" aria-label="Creando imagen">
-                  <span className="qwen-creating-label">Creando imagen</span>
+                <div className="qwen-creating" role="status" aria-label="Generando imagen en 8K HD">
+                  <span className="qwen-creating-label">Generando imagen en 8K HD</span>
                   <span className="qwen-creating-pct">{imgProgress}%</span>
                 </div>
               </div>

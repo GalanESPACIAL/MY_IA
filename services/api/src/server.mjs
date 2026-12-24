@@ -167,7 +167,8 @@ function imageSizeOf(buf) {
   return null;
 }
 
-/* Ampliación a 3840x2160 con Blender (recorte central 16:9 + escala). Es upscale: no recupera detalle nuevo. */
+/* Ampliación a 8K (7680x4320 panorámico o equivalente proporcional) con Blender.
+   El envío al proveedor se mantiene en su máximo aceptado; esto es upscale final (no recupera detalle nuevo). */
 const UPSCALE_PY = String.raw`
 import bpy, sys
 import numpy as np
@@ -208,11 +209,17 @@ def boxblur(a, r):
         hi = np.arange(2 * r + 1, 2 * r + 1 + x.shape[axis]); lo = hi - (2 * r + 1)
         return ((np.take(c, hi, axis=axis) - np.take(c, lo, axis=axis)) / (2 * r + 1)).astype(np.float32)
     return one_axis(one_axis(a, 1), 0)
-big = resize_axis(resize_axis(arr, 3840, 1), 2160, 0)
+ah, aw = arr.shape[:2]
+ar = aw / max(ah, 1)
+if ar >= 16 / 9:
+    out_w, out_h = 7680, max(2, int(7680 / ar))
+else:
+    out_h, out_w = 4320, max(2, int(4320 * ar))
+big = resize_axis(resize_axis(arr, out_w, 1), out_h, 0)
 big = np.clip(big, 0, 1)
 blur = boxblur(boxblur(big[:, :, :3], 2), 2)
 big[:, :, :3] = np.clip(big[:, :, :3] + 0.55 * (big[:, :, :3] - blur), 0, 1)
-out = bpy.data.images.new('up', 3840, 2160, alpha=False)
+out = bpy.data.images.new('up', out_w, out_h, alpha=False)
 out.pixels = big[::-1].ravel().astype(np.float32)
 sc = bpy.context.scene
 sc.view_settings.view_transform = 'Raw'
@@ -230,7 +237,7 @@ async function upscaleTo4K(srcAbs, dstAbs) {
     await new Promise((resolve, reject) => {
       const p = spawn(blender, ['-b', '--factory-startup', '--python', scriptPath, '--', srcAbs, dstAbs], { windowsHide: true });
       let out = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
-      const t = setTimeout(() => { try { p.kill(); } catch {} reject(new Error('upscale timeout')); }, 180000);
+      const t = setTimeout(() => { try { p.kill(); } catch {} reject(new Error('upscale timeout')); }, 600000);
       p.on('error', reject);
       p.on('close', (code) => { clearTimeout(t); if (code === 0 && out.includes('UPSCALE_OK') && fs.existsSync(dstAbs)) resolve(); else reject(new Error('upscale Blender ' + code + ': ' + out.slice(-200))); });
     });
@@ -263,8 +270,8 @@ function internalTranslatePrompt(text) {
   return t;
 }
 function ensurePromptQuality(s) {
-  const t = String(s || '').trim();
-  return /masterpiece/i.test(t) ? t : `${t.replace(/[,.\s]+$/, '')}, masterpiece, best quality, sharp focus, detailed face, natural anatomy, studio lighting`;
+  const t = String(s || '').replace(/\b4k\b/gi, '8k uhd').trim();
+  return /8k uhd/i.test(t) ? t : `${t.replace(/[,.\s]+$/, '')}, 8k uhd, 8k resolution, ultra-detailed, razor sharp focus, intricate textures, masterpiece, detailed face, natural anatomy, studio lighting`;
 }
 async function nemotronTranslate(text) {
   const key = process.env.NEMOTRON_API_KEY || '';
@@ -475,9 +482,9 @@ app.post('/api/chat', async (req, res) => {
         const origAbs = path.join(dirAbs, `${stamp}-original${origExt}`);
         fs.writeFileSync(origAbs, img.buffer);
         origSize = imageSizeOf(img.buffer);
-        const upAbs = path.join(dirAbs, `${stamp}-4k.png`);
+        const upAbs = path.join(dirAbs, `${stamp}-8k.png`);
         const up = await upscaleTo4K(origAbs, upAbs);
-        finalSize = up ? [3840, 2160] : origSize;
+        finalSize = up ? (imageSizeOf(fs.readFileSync(upAbs)) || [7680, 4320]) : origSize;
         finalRel = up ? `${dirRel}/${path.basename(upAbs)}` : `${dirRel}/${path.basename(origAbs)}`;
         resultRef = finalRel;
       } else {
